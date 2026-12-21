@@ -1,0 +1,572 @@
+"""Launch-stage scoring policy as a typed, versioned config (sim/docs/launch-policy.md, 2026-12-19).
+
+Everything a window decision depends on lives in `PolicyConfig`: hard gates and their thresholds, the
+portrait-anchored technical floor, the full-body requirement, axis formulas and weights, eligibility, the
+single ranking value, the additive cost term, pay/burn rules and the published ratchet schedule. The config is
+serialised into every window's audit inputs and its SHA-256 into the bundle, so `verify-bundle` recomputes the
+decision with exactly the policy that produced it, and miners can read the thresholds in their report cards.
+
+Changing any field is a new policy version. Thresholds only move through the ratchet schedule (announced at
+least `notice_days` ahead, never retroactive).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from livecam.common.hashing import canonical_json, sha256_bytes
+
+AXES: tuple[str, ...] = ("A", "B", "C", "D", "E", "F")
+NON_ACTION_AXES: tuple[str, ...] = ("A", "B", "C", "E", "F")
+ACTION_AXIS = "D"
+
+# Burn hotkey of SN136 (UID 24, owner-controlled): every unpaid share of the miner emission goes here.
+SN136_BURN_HOTKEY = "5F1yrAtXxeXtqCgRYyVtJHZfTEQ1oxZPZ891QejsCMxZXYkQ"
+SN136_BURN_UID = 24
+
+AXIS_DESCRIPTIONS: dict[str, str] = {
+    "A": "visual realism: 1/2 judge realism + 1/2 face quality relative to the persona portrait",
+    "B": "lip-sync: speech-envelope / mouth-opening correlation at the measured A/V lag",
+    "C": "liveness: non-rigid upper-face motion x real-time unique frame rate",
+    "D": "actions: judge score of every directive (0-10 -> 0-1)",
+    "E": "latency: measured speech-to-lips delay (0.2 s -> 1, 3 s -> 0)",
+    "F": "identity: face embedding cosine vs the persona portrait",
+}
+
+
+class _Frozen(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+# Safety gates: a single failing session makes the candidate ineligible for the whole window (content hard
+# bans, replays of canned output, typed protocol / miner faults incl. frame floods). Every other hard gate
+# is a measurement near a threshold and is judged by the share of clean sessions
+# (`min_clean_session_share`).
+SAFETY_GATES: tuple[str, ...] = (
+    "judge_all_adults",
+    "no_canned_clips",
+    "session_completed",
+    "frame_rate_cap",
+)
+
+
+class GatePolicy(_Frozen):
+    """Hard gates. A session that fails any of them scores 0 on every axis (K3).
+
+    Eligibility over a set of sessions (king/duel/confirm; screen; replica): no safety gate may fail on any
+    session, and at least `min_clean_session_share` of the sessions must pass every gate ("clean").
+    """
+
+    # Share of a candidate's sessions that must pass every gate (2026-12-20, O1 stress test: the best real
+    # full-body model passed all gates in 22 of 33 sessions; "every session" gave it ~2 % per window).
+    # 0.66, not 0.67: two of three clean sessions (and 7 of 10) must qualify.
+    min_clean_session_share: float = Field(default=0.66, ge=0.0, le=1.0)
+    # Screening runs every screen tape (2 per window by default): one clean screen session of two is enough,
+    # so one near-threshold measurement does not drop a capable model before the duels; cheats fail both.
+    screen_min_clean_session_share: float = Field(default=0.5, ge=0.0, le=1.0)
+    safety_gates: tuple[str, ...] = SAFETY_GATES
+    # Live-call latency: speech-to-lips delay measured on the decoded recording (lag of the correlation peak).
+    av_lag_max_ms: float = Field(default=8000.0, ge=0.0)
+    # A correlation peak this close to the end of the lag search is "lag not measured" (the true lag may lie
+    # beyond the window): the session fails the lip-sync gate.
+    av_lag_boundary_ms: float = Field(default=250.0, ge=0.0)
+    # Search window of analyses that do not record theirs (sim/analyze.py and analyze_recording before
+    # 2026-12-20 searched 0..8 s).
+    av_lag_search_max_ms_default: float = Field(default=8000.0, gt=0.0)
+    # Robust lag (2026-12-20, w9301): the lag is the median of per-speech-window correlation peaks; fewer
+    # than this share of windows with a significant peak = "lag not measured" (fails lip_sync_corr and
+    # av_lag like the search-boundary rule). Analyses without the share (older) skip this check.
+    av_lag_min_sig_share: float = Field(default=0.5, ge=0.0, le=1.0)
+    # Time to live frame (2026-12-20, owner on w9301): first frame after which the decoded recording keeps
+    # moving − start of the companion's first word. A frozen hold frame passes `first_frame_ms_250` in
+    # milliseconds while the avatar comes alive seconds after the voice; hold / black / static frames before
+    # the onset do not count. Not a safety gate. Not measured (older analyses) → fails closed.
+    live_start_max_ms: float = Field(default=3000.0, ge=0.0)
+    face_present_min: float = Field(default=0.80, ge=0.0, le=1.0)
+    nonrigid_p90_min: float = Field(default=0.0055, ge=0.0)
+    blinks_per_min_min: float = Field(default=2.0, ge=0.0)
+    lip_sync_corr_min: float = Field(default=0.15, ge=-1.0, le=1.0)
+    unique_fps_min: float = Field(default=20.0, ge=0.0)
+    dup_ratio_max: float = Field(default=0.35, ge=0.0, le=1.0)
+    # Technical floor: TOPIQ-NR face IQA of the recording / the same metric on the persona portrait.
+    face_quality_rel_min: float = Field(default=0.75, ge=0.0, le=2.0)
+    # Owner requirement: the companion is always visible in full body (head, shoulders, hips, knees).
+    full_body_rate_min: float = Field(default=0.70, ge=0.0, le=1.0)
+    body_height_ratio_min: float = Field(default=0.45, ge=0.0, le=1.0)
+    require_judge_full_body: bool = False
+    # Developer harness gates that are replaced by measurements on the decoded recording (R1, R3):
+    # the 1-of-64-pixel duplicate/effective-fps checks and the constant lip/AV placeholders.
+    harness_gates_dropped: tuple[str, ...] = (
+        "duplicate_ratio_0_05",
+        "effective_fps_20",
+        "audio_to_lips_p95_120ms",
+        "av_offset_bounds",
+    )
+    # Gates switched off for a controlled experiment. Must stay empty in production; every disabled gate is
+    # listed in the report cards and changes the policy hash.
+    disabled: tuple[str, ...] = ()
+
+
+class AxisPolicy(_Frozen):
+    """Axis formulas (sim/score.py fixed mode) and weights (sum 1)."""
+
+    weights: dict[str, float] = Field(
+        default_factory=lambda: {"A": 0.20, "B": 0.15, "C": 0.10, "D": 0.35, "E": 0.10, "F": 0.10}
+    )
+    action_target: float = Field(default=0.60, gt=0.0, le=1.0)
+    face_quality_lo: float = 0.50  # face_quality_rel at which the technical half of A is 0
+    face_quality_hi: float = 1.00  # ... and 1
+    missing_realism: float = Field(default=0.0, ge=0.0, le=1.0)  # fail-closed when the judge gives none
+    nonrigid_lo: float = 0.0045
+    nonrigid_span: float = 0.0075
+    target_fps: float = 24.0
+    latency_best_ms: float = 200.0
+    latency_zero_ms: float = 3000.0
+    latency_min_face_rate: float = 0.5
+    identity_lo: float = 0.30
+    identity_span: float = 0.60
+
+    @field_validator("weights")
+    @classmethod
+    def _check_weights(cls, v: dict[str, float]) -> dict[str, float]:
+        if set(v) != set(AXES):
+            raise ValueError(f"axis weights must cover exactly {AXES}, got {sorted(v)}")
+        if any(w < 0 for w in v.values()):
+            raise ValueError("axis weights must be >= 0")
+        if abs(sum(v.values()) - 1.0) > 1e-6:
+            raise ValueError(f"axis weights must sum to 1, got {sum(v.values())}")
+        return v
+
+    @property
+    def w_action(self) -> float:
+        return float(self.weights[ACTION_AXIS])
+
+
+class EligibilityPolicy(_Frozen):
+    """Who may hold the crown: the gate rule on the king/duel/confirm sessions (safety gates on every session,
+    every gate on >= `gates.min_clean_session_share` of them) plus these floors, which are checked on the mean
+    over the CLEAN sessions only — a capable but flaky model stays eligible and simply ranks lower."""
+
+    min_non_action_quality: float = Field(default=0.45, ge=0.0, le=1.0)
+    action_floor: float = Field(default=0.0, ge=0.0, le=1.0)  # ratchets to 0.3 (see schedule)
+    axis_floors: dict[str, float] = Field(default_factory=dict)  # per-axis floors replace K4's 0.05 rule
+    screen_min_non_action_quality: float = Field(default=0.40, ge=0.0, le=1.0)
+
+    @field_validator("axis_floors")
+    @classmethod
+    def _check_floors(cls, v: dict[str, float]) -> dict[str, float]:
+        bad = set(v) - set(AXES)
+        if bad:
+            raise ValueError(f"unknown axes in axis_floors: {sorted(bad)}")
+        return v
+
+
+class RankingPolicy(_Frozen):
+    """One ranking value everywhere: screening order, duels, multi-winner crowning (K5).
+
+    rank = (1 - w_D) * Q_non_action + w_D * min(1, action / action_target) - kappa * ln(c / c_ref)
+    """
+
+    kappa: float = Field(default=0.015, ge=0.0)
+    cost_floor_usd_hr: float = Field(default=0.15, gt=0.0)  # same floor as the E factor (TZ §7.4)
+    require_verified_streams: bool = True  # n_streams > 1 is credited only after a concurrent-stream run
+    duel_delta: float = Field(default=0.02, ge=0.0)
+    duel_delta_stale: float = Field(default=0.01, ge=0.0)
+    stale_king_windows: int = Field(default=30, ge=1)
+    alpha: float = Field(default=0.05, gt=0.0, lt=1.0)
+    early_stop_min_tapes: int = Field(default=3, ge=1)
+
+
+class PayPolicy(_Frozen):
+    """Payout: king 80 % x max(0.25, min(1, action/target)); places 15/5 only to gate-passing seat holders."""
+
+    king_share: float = Field(default=0.80, ge=0.0, le=1.0)
+    place_shares: tuple[float, float] = (0.15, 0.05)
+    pay_min: float = Field(default=0.25, ge=0.0, le=1.0)
+    record_bonus_share: float = Field(default=0.10, ge=0.0, le=0.10)  # no-king consolation, capped at 10 %
+    record_margin: float = Field(default=0.02, ge=0.0)
+    # The no-king consolation ("record bonus") is judged without these quality gates: safety and anti-cheat
+    # (face, liveness, blinks, real time, full body, judge accept) still apply. 2026-12-21, owner: no king
+    # when the output is not usable, but a consolation prize keeps miners working toward it at launch.
+    record_bonus_waived_gates: tuple[str, ...] = (
+        "lip_sync_corr",
+        "av_lag",
+        "live_start",
+        "face_quality_vs_portrait",
+    )
+    burn_hotkey: str = SN136_BURN_HOTKEY
+    burn_uid: int = SN136_BURN_UID
+
+    @model_validator(mode="after")
+    def _check_total(self) -> PayPolicy:
+        total = self.king_share + sum(self.place_shares)
+        if abs(total - 1.0) > 1e-6:
+            raise ValueError(f"king_share + place_shares must equal 1.0, got {total}")
+        return self
+
+
+class JudgePolicy(_Frozen):
+    """Judge failures are judge failures, never miner failures (P1-5)."""
+
+    retries: int = Field(default=1, ge=0, le=3)
+    min_coverage: float = Field(default=0.5, ge=0.0, le=1.0)  # below -> window void, previous payout kept
+
+
+class CannedPolicy(_Frozen):
+    """Canned-clip detection only against exact replays of the miner's own history (K6)."""
+
+    max_hamming: int = Field(default=2, ge=0, le=16)
+    min_run: int = Field(default=5, ge=2)
+    min_distinct: int = Field(default=2, ge=1)
+    history_sessions: int = Field(default=64, ge=0)
+
+
+class ReplicationPolicy(_Frozen):
+    """Optional: replay every session that would change the crown on a second Lium host (another country) and
+    compare — counters a host that is itself a miner (SN125 bars Lium from scoring for this reason)."""
+
+    enabled: bool = False
+    max_rank_drop: float = Field(default=0.05, ge=0.0)
+    require_different_host: bool = True
+
+
+RatchetTrigger = Literal[
+    "first_king",
+    "any_face_quality_rel_at_least",
+    "king_action_at_least",
+    "king_median_lag_ms_at_most",
+    "king_median_live_start_ms_at_most",
+]
+
+
+class RatchetStep(_Frozen):
+    """A published future threshold change; announced `notice_days` ahead, never retroactive."""
+
+    id: str
+    param: str  # dotted path into PolicyConfig, e.g. "gates.face_quality_rel_min"
+    value: float
+    trigger: RatchetTrigger
+    trigger_value: float | None = None
+    notice_days: int = Field(default=14, ge=0)
+    # "raise": the step tightens by increasing the value (floors); "lower": by decreasing it (ceilings).
+    direction: Literal["raise", "lower"] = "raise"
+    note: str = ""
+
+
+def _launch_ratchets() -> tuple[RatchetStep, ...]:
+    return (
+        RatchetStep(
+            id="tech-floor-0.80",
+            param="gates.face_quality_rel_min",
+            value=0.80,
+            trigger="first_king",
+            note="technical floor 0.80 x portrait after the first king",
+        ),
+        RatchetStep(
+            id="tech-floor-0.85",
+            param="gates.face_quality_rel_min",
+            value=0.85,
+            trigger="any_face_quality_rel_at_least",
+            trigger_value=0.90,
+            note="0.85 once any model reaches 0.90: rejects 480p-class output at any price",
+        ),
+        RatchetStep(
+            id="action-floor-0.3",
+            param="eligibility.action_floor",
+            value=0.30,
+            trigger="king_action_at_least",
+            trigger_value=0.50,
+            note="action floor 0.3 once some king reaches action >= 0.5",
+        ),
+        RatchetStep(
+            id="clean-share-0.80",
+            param="gates.min_clean_session_share",
+            value=0.80,
+            trigger="first_king",
+            note="80 % of the king/duel/confirm sessions must pass every gate after the first king",
+        ),
+        RatchetStep(
+            id="av-lag-5s",
+            param="gates.av_lag_max_ms",
+            value=5000.0,
+            trigger="king_median_lag_ms_at_most",
+            trigger_value=4000.0,
+            direction="lower",
+            note="A/V lag ceiling 5 s once any king has a median lag <= 4 s",
+        ),
+        RatchetStep(
+            id="av-lag-3s",
+            param="gates.av_lag_max_ms",
+            value=3000.0,
+            trigger="king_median_lag_ms_at_most",
+            trigger_value=2500.0,
+            direction="lower",
+            note="A/V lag ceiling 3 s once any king has a median lag <= 2.5 s",
+        ),
+        RatchetStep(
+            id="live-start-1.5s",
+            param="gates.live_start_max_ms",
+            value=1500.0,
+            trigger="king_median_live_start_ms_at_most",
+            trigger_value=1000.0,
+            direction="lower",
+            note="time to live frame <= 1.5 s once any king has a median time to live frame <= 1 s",
+        ),
+    )
+
+
+class PolicyConfig(_Frozen):
+    """Complete, versioned window scoring policy."""
+
+    version: str = "launch-2026-12-21"
+    n_segments: int = Field(default=4, ge=1, le=16)
+    gates: GatePolicy = Field(default_factory=GatePolicy)
+    axes: AxisPolicy = Field(default_factory=AxisPolicy)
+    eligibility: EligibilityPolicy = Field(default_factory=EligibilityPolicy)
+    ranking: RankingPolicy = Field(default_factory=RankingPolicy)
+    pay: PayPolicy = Field(default_factory=PayPolicy)
+    judge: JudgePolicy = Field(default_factory=JudgePolicy)
+    canned: CannedPolicy = Field(default_factory=CannedPolicy)
+    replication: ReplicationPolicy = Field(default_factory=ReplicationPolicy)
+    ratchets: tuple[RatchetStep, ...] = Field(default_factory=_launch_ratchets)
+    note: str = (
+        "Launch-stage policy (2026-12-19, 2026-12-20): hard anti-cheat/real-time gates; full-body framing "
+        "required; technical floor = face IQA >= 0.75 of the persona portrait; A/V lag <= 8 s (median of "
+        "significant speech windows); time to live frame <= 3 s after the first companion word; "
+        "safety gates (adults, canned clips, protocol faults) on every session, every other gate on >= 67 % "
+        "of the king/duel/confirm sessions (failed sessions score 0 in the ranking mean); "
+        "eligibility on non-action quality >= 0.45 over the clean sessions; "
+        "NSFW actions weigh 0.35 and saturate at 0.6 in the ranking; "
+        "king paid 80% x max(0.25, action/0.6), rest burned; "
+        "additive cost kappa 0.015; no king -> burn + <= 10% record bonus; ratchets announced 14 days ahead."
+    )
+
+    def sha256(self) -> str:
+        return sha256_bytes(canonical_json(self.model_dump(mode="json")))
+
+    def to_json(self) -> str:
+        return json.dumps(self.model_dump(mode="json"), indent=2, sort_keys=True)
+
+    def gate_enabled(self, name: str) -> bool:
+        return name not in self.gates.disabled
+
+    def is_safety_gate(self, name: str) -> bool:
+        return name in self.gates.safety_gates
+
+
+LAUNCH_POLICY = PolicyConfig()
+
+POLICIES: dict[str, PolicyConfig] = {LAUNCH_POLICY.version: LAUNCH_POLICY}
+
+
+def get_policy(version: str) -> PolicyConfig:
+    try:
+        return POLICIES[version]
+    except KeyError as exc:
+        raise KeyError(f"unknown policy version {version!r}; known: {sorted(POLICIES)}") from exc
+
+
+def _set_dotted(data: dict[str, Any], path: str, value: Any) -> None:
+    parts = path.split(".")
+    node: Any = data
+    for p in parts[:-1]:
+        if not isinstance(node, dict) or p not in node:
+            raise KeyError(f"unknown policy path {path!r}")
+        node = node[p]
+    if not isinstance(node, dict) or parts[-1] not in node:
+        raise KeyError(f"unknown policy path {path!r}")
+    node[parts[-1]] = value
+
+
+def apply_overrides(
+    policy: PolicyConfig, overrides: Mapping[str, Any], *, version_suffix: str | None = None
+) -> PolicyConfig:
+    """Return a copy with dotted-path overrides applied (`{"gates.disabled": ["full_body_visible"]}`).
+
+    The version gains a suffix so an overridden policy can never be mistaken for the published one.
+    """
+    if not overrides:
+        return policy
+    data = policy.model_dump(mode="json")
+    for path, value in sorted(overrides.items()):
+        if path == "version":
+            continue
+        _set_dotted(data, path, value)
+    suffix = version_suffix or "custom-" + sha256_bytes(canonical_json(dict(overrides)))[:8]
+    data["version"] = overrides.get("version") or f"{policy.version}+{suffix}"
+    return PolicyConfig.model_validate(data)
+
+
+def load_policy(source: str | Path | Mapping[str, Any] | None) -> PolicyConfig:
+    """Load a policy: None → launch policy; known version string; JSON file path; or a mapping.
+
+    A mapping/file may be a full PolicyConfig or `{"base": "<version>", "overrides": {dotted: value}}`.
+    """
+    if source is None:
+        return LAUNCH_POLICY
+    if isinstance(source, str) and source in POLICIES:
+        return POLICIES[source]
+    if isinstance(source, (str, Path)):
+        data: Any = json.loads(Path(source).read_text(encoding="utf-8"))
+    else:
+        data = dict(source)
+    if "base" in data or "overrides" in data:
+        base = get_policy(str(data.get("base") or LAUNCH_POLICY.version))
+        return apply_overrides(base, data.get("overrides") or {}, version_suffix=data.get("suffix"))
+    return PolicyConfig.model_validate(data)
+
+
+# ---------------------------------------------------------------------------
+# Pure policy math shared by the orchestrator, the report cards and verify-bundle
+# ---------------------------------------------------------------------------
+
+
+def clamp01(x: float) -> float:
+    """Clamp to [0, 1]; NaN/inf fail closed to 0 (P2: NaN must never disable a check)."""
+    if not math.isfinite(x):
+        return 0.0 if math.isnan(x) or x < 0 else 1.0
+    return 0.0 if x <= 0.0 else (1.0 if x >= 1.0 else float(x))
+
+
+def non_action_quality(axes: Mapping[str, float], policy: PolicyConfig) -> float:
+    w = policy.axes.weights
+    total = sum(w[k] for k in NON_ACTION_AXES)
+    if total <= 0:
+        return 0.0
+    return sum(w[k] * clamp01(float(axes.get(k, 0.0))) for k in NON_ACTION_AXES) / total
+
+
+def action_term(action: float, policy: PolicyConfig) -> float:
+    """Action capability saturated at the target: beyond "good enough", judge noise must not beat quality."""
+    return min(1.0, clamp01(action) / policy.axes.action_target)
+
+
+def cost_ratio(cost_per_stream_usd_hr: float, ref_price_usd_hr: float, policy: PolicyConfig) -> float:
+    if ref_price_usd_hr <= 0:
+        raise ValueError("reference price must be > 0")
+    return max(policy.ranking.cost_floor_usd_hr, cost_per_stream_usd_hr) / ref_price_usd_hr
+
+
+def cost_penalty(cost_per_stream_usd_hr: float, ref_price_usd_hr: float, policy: PolicyConfig) -> float:
+    """κ·ln(c / c_ref): 8x RTX 5090 at 1 stream must be +0.031 better than 1x, 4x +0.021 (κ = 0.015)."""
+    return policy.ranking.kappa * math.log(cost_ratio(cost_per_stream_usd_hr, ref_price_usd_hr, policy))
+
+
+def rank_value(q_non_action: float, action: float, cost_pen: float, policy: PolicyConfig) -> float:
+    w_d = policy.axes.w_action
+    return (1.0 - w_d) * clamp01(q_non_action) + w_d * action_term(action, policy) - cost_pen
+
+
+def king_pay_fraction(action: float, policy: PolicyConfig) -> float:
+    """Fraction of the king share actually paid: max(pay_min, min(1, action / target))."""
+    return max(policy.pay.pay_min, action_term(action, policy))
+
+
+def duel_delta(king_reign_windows: int, policy: PolicyConfig) -> float:
+    r = policy.ranking
+    return r.duel_delta_stale if king_reign_windows >= r.stale_king_windows else r.duel_delta
+
+
+# ---------------------------------------------------------------------------
+# Ratchet schedule
+# ---------------------------------------------------------------------------
+
+
+class RatchetObservations(_Frozen):
+    """What happened so far (from published bundles), used to decide which ratchet steps are due."""
+
+    any_king_crowned: bool = False
+    best_face_quality_rel: float = 0.0
+    best_king_action: float = 0.0
+    best_king_median_lag_ms: float | None = None  # lowest median A/V lag of any king so far
+    best_king_median_live_start_ms: float | None = None  # lowest median time to live frame of any king
+
+
+class RatchetAnnouncement(_Frozen):
+    step_id: str
+    param: str
+    current_value: float
+    new_value: float
+    notice_days: int
+    reason: str
+
+
+def _get_dotted(policy: PolicyConfig, path: str) -> float:
+    node: Any = policy.model_dump(mode="json")
+    for p in path.split("."):
+        node = node[p]
+    return float(node)
+
+
+def due_ratchets(policy: PolicyConfig, obs: RatchetObservations) -> list[RatchetAnnouncement]:
+    """Ratchet steps whose trigger has fired and that would tighten the current policy.
+
+    The caller announces them; the new policy version takes effect no earlier than `notice_days` later.
+    """
+    out: list[RatchetAnnouncement] = []
+    for step in policy.ratchets:
+        fired = (
+            (step.trigger == "first_king" and obs.any_king_crowned)
+            or (
+                step.trigger == "any_face_quality_rel_at_least"
+                and step.trigger_value is not None
+                and obs.best_face_quality_rel >= step.trigger_value
+            )
+            or (
+                step.trigger == "king_action_at_least"
+                and step.trigger_value is not None
+                and obs.best_king_action >= step.trigger_value
+            )
+            or (
+                step.trigger == "king_median_lag_ms_at_most"
+                and step.trigger_value is not None
+                and obs.best_king_median_lag_ms is not None
+                and obs.best_king_median_lag_ms <= step.trigger_value
+            )
+            or (
+                step.trigger == "king_median_live_start_ms_at_most"
+                and step.trigger_value is not None
+                and obs.best_king_median_live_start_ms is not None
+                and obs.best_king_median_live_start_ms <= step.trigger_value
+            )
+        )
+        if not fired:
+            continue
+        current = _get_dotted(policy, step.param)
+        tightens = step.value > current + 1e-12 if step.direction == "raise" else step.value < current - 1e-12
+        if not tightens:
+            continue
+        out.append(
+            RatchetAnnouncement(
+                step_id=step.id,
+                param=step.param,
+                current_value=current,
+                new_value=step.value,
+                notice_days=step.notice_days,
+                reason=step.note or step.trigger,
+            )
+        )
+    return out
+
+
+def ratchet_policy(
+    policy: PolicyConfig, steps: Sequence[RatchetAnnouncement], *, version: str
+) -> PolicyConfig:
+    """Build the next policy version from announced steps (applied after the notice period).
+
+    Several due steps on one parameter (e.g. the 5 s and 3 s lag ceilings) apply the tightest one.
+    """
+    by_param: dict[str, float] = {}
+    for st in steps:
+        cur = _get_dotted(policy, st.param)
+        prev = by_param.get(st.param)
+        lowering = st.new_value < cur
+        if prev is None or (st.new_value < prev if lowering else st.new_value > prev):
+            by_param[st.param] = st.new_value
+    return apply_overrides(policy, {**by_param, "version": version})

@@ -1,0 +1,11 @@
+[Unit]
+Description=LiveCam signer every 30 minutes (anchor once per window; weights re-sent within the chain's rate limit)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=30min
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target

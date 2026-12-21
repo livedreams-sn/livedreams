@@ -1,0 +1,33 @@
+# LiveCam follower (auditor) validator: CPU only, ~1 vCPU / 1 GB RAM, no model API keys.
+#
+#   cp deploy/env/follower.env.example deploy/docker/follower.env   # fill in, chmod 600
+#   mkdir -p wallets && cp -r ~/.bittensor/wallets/<name> wallets/  # hotkey + coldkeypub.txt only, NEVER the coldkey
+#   docker compose -f deploy/docker/compose.follower.yml up -d --build
+#   docker compose -f deploy/docker/compose.follower.yml logs -f
+#
+# Dry run until LIVECAM_FOLLOW_EXECUTE=1 in follower.env. Docs: docs/validators/follower.md
+services:
+  follower:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      target: follower
+    image: livecam-validator:follower
+    restart: unless-stopped
+    env_file: ./follower.env
+    environment:
+      BT_WALLET_PATH: /var/lib/livecam/.bittensor/wallets
+    volumes:
+      - follower-state:/var/lib/livecam
+      - ${LIVECAM_WALLETS_DIR:-../../wallets}:/var/lib/livecam/.bittensor/wallets:ro
+    command: ["validator", "follow", "--interval-s", "1200", "--timeout", "600"]
+    mem_limit: 1g
+    cpus: 1.0
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  follower-state:

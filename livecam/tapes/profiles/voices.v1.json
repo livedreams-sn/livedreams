@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "note": "Persona voices. One voice per persona and speaker for the whole tape (picked from the tape seed). ElevenLabs: Voice Library voices from the LiveDreams companion catalog (src/lib/companion/voices.ts), checked 2026-12-19 via GET /v1/voices/{id}: category professional, notice period 730 days, not legacy. Default (premade) voices are refused: ElevenLabs retires them on 2026-12-31, and the factory's old ids now resolve to other voices (Elli -> 'Peter', a male voice; Antoni/Arnold -> premade 'Adam').",
+  "elevenlabs": {
+    "model_id": "eleven_v4_turbo",
+    "voice_settings": {"stability": 0.5, "similarity_boost": 0.85, "style": 0, "use_speaker_boost": true},
+    "companion": [
+      {"voice_id": "WAhoMTNdLdMoq1j3wf3I", "name": "Hope", "accent": "American"},
+      {"voice_id": "4tRn1lSkEn13EVTuqb0g", "name": "Serafina", "accent": "American"},
+      {"voice_id": "tQ4MEZFJOzsahSEEZtHK", "name": "Ivanna", "accent": "American"},
+      {"voice_id": "uIZsnBL0YK1S5j69bAih", "name": "Samantha", "accent": "American"},
+      {"voice_id": "7YaUDeaStRuoYg3FKsmU", "name": "Callie", "accent": "American"},
+      {"voice_id": "d3MFdIuCfbAIwiu7jC4a", "name": "Anya", "accent": "American"},
+      {"voice_id": "wNvqdMNs9MLd1PG6uWuY", "name": "Clara", "accent": "American"},
+      {"voice_id": "Se2Vw1WbHmGbBbyWTuu4", "name": "Allison", "accent": "British"},
+      {"voice_id": "KoVIHoyLDrQyd4pGalbs", "name": "Autumn", "accent": "American"},
+      {"voice_id": "O4fnkotIypvedJqBp4yb", "name": "Alexis", "accent": "British"},
+      {"voice_id": "VhxAIIZM8IRmnl5fyeyk", "name": "Valory", "accent": "British"}
+    ],
+    "user": [
+      {"voice_id": "65dhNaIr3Y4ovumVtdy0", "name": "Drew", "accent": "American"},
+      {"voice_id": "VU16byTywsWv5JpI8rbc", "name": "Ash", "accent": "American"},
+      {"voice_id": "24EI9FmmGvJruwUi7TJM", "name": "Lowy", "accent": "American"},
+      {"voice_id": "EkK5I93UQWFDigLMpZcX", "name": "James", "accent": "American"},
+      {"voice_id": "UaYTS0wayjmO9KD1LR4R", "name": "Asher", "accent": "British"},
+      {"voice_id": "kqVT88a5QfII1HNAEPTJ", "name": "Declan", "accent": "American"}
+    ],
+    "retired_voice_ids": [
+      "21m00Tcm4TlvDq8ikWAM", "EXAVITQu4vr4xnSDxMaL", "MF3mGyEYCl7XYWbV9V6O", "AZnzlk1XvdvUeBnXmlld",
+      "TxGEqnHWrfWFTfGW9XjX", "ErXwobaYiN019PkySvjV", "VR6AewLTigWG4xSOukaG",
+      "hpp4J3VqNfWAUOO0d1Us", "CwhRBWXzGAHq8TQ4Fs17", "FGY2WhTYpPnrIDTdsKH5", "IKne3meq5aSn9XLyUdCD",
+      "JBFqnCBsd6RMkjVDRZzb", "N2lVS1w4EtoT3dr4eOWO", "SAz9YHcvj6GT2YYXdXww", "SOYHLrjzK2X1ezoPC6cr",
+      "TX3LPaxmHKxFdv7VOQHJ", "Xb7hH8MSUJpSbSDYk0k2", "XrExE9yKIg1WjnnlVkGX", "bIHbv24MWmeRgasZH58o",
+      "cgSgspJ2msm6clMCkdW9", "cjVigY5qzO86Huf0OWal", "iP95p4xoKVk53GoZ742B", "nPczCjzI2devNBz1zQrb",
+      "onwK4e9ZLuTAKqWW03F9", "pFZP5JQG7iQjIQuC4Bku", "pNInz6obpgDQGcFmaJgB", "pqHfZKP75CvOlQylNhV4"
+    ]
+  },
+  "local": {
+    "companion_timbres": [
+      "soft breathy timbre, medium-low pitch, slow seductive pacing",
+      "warm husky timbre, low pitch, unhurried sultry pacing",
+      "bright clear timbre, slightly higher pitch, playful flirty pacing",
+      "smooth velvety timbre, medium pitch, calm intimate pacing",
+      "light airy timbre, medium-high pitch, giggly teasing pacing"
+    ],
+    "companion_accents": ["American", "American", "British", "Australian", "light Spanish"],
+    "user_timbres": [
+      "relaxed timbre, medium-low pitch, casual conversational pacing",
+      "deep warm timbre, low pitch, calm pacing",
+      "friendly bright timbre, medium pitch, lively pacing"
+    ],
+    "reference_text": "Hey, it's me. I'm so glad you called tonight. I've been lying here thinking about you, and honestly, I couldn't wait to hear your voice. Get comfortable, take a deep breath, and tell me everything about your day."
+  }
+}

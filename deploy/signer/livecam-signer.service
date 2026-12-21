@@ -1,0 +1,20 @@
+[Unit]
+Description=LiveCam signer: anchor the newest window bundle and set weights from its recomputation (ops key, Validate proxy)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=livecam
+Group=livecam
+WorkingDirectory=/opt/livecam-validator
+Environment=PYTHONUNBUFFERED=1 HOME=/var/lib/livecam-validator LIVECAM_SIGNER_ENV=/opt/livecam-validator/signer.env LIVECAM_SIGNER_STATE_DIR=/var/lib/livecam-validator/signer
+ExecStart=/opt/livecam-validator/deploy/signer/run-signer.sh
+StandardOutput=append:/var/log/livecam-validator/signer.log
+StandardError=append:/var/log/livecam-validator/signer.log
+TimeoutStartSec=20min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ReadWritePaths=/var/lib/livecam-validator /var/log/livecam-validator

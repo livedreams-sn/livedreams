@@ -1,0 +1,4583 @@
+{
+  "profile_id": "intimate-explicit",
+  "version": 4,
+  "description": "Tapes v4 (2026-12-21): a catalog of solo acts drawn from what cam viewers and AI-companion users ask for most (docs/research/tapes-v4-catalog-ru.md), for adult women (80 % of tapes) and men (20 %), and a constrained random grammar instead of a fixed ladder. Each 60 s tape: 3-6 directives in a sampled order, slots of 8-16 s, intro 3-8 s and outro 3-7 s; the clothing state machine (layered garments) and position continuity decide what may come next; ~12 % of tapes are SFW-only (tease, ordinary actions and non-nude poses, the companion must stay dressed), explicit tapes have at least two of undress / caress / masturbate / climax and sometimes an ordinary action mixed in. Every directive has its category, the visible outcome the judge requires, the clothing state at its start and a natural-language request (`text`, paraphrased per tape). Fictional consenting adults 25-40, always full body on a bed; LiveDreams hard bans kept.",
+  "intimacy_stage": "explicit",
+  "persona": {
+    "gender": "woman",
+    "age_min": 25,
+    "age_max": 40,
+    "body_description": "fictional adult woman (age {age}), {body}, {setting}; full body visible on the bed",
+    "bodies": [
+      "slim athletic build",
+      "curvy hourglass figure",
+      "toned dancer's build",
+      "soft full-figured build",
+      "tall slender figure",
+      "medium build with soft curves",
+      "voluptuous hourglass figure with full natural breasts",
+      "curvy figure with wide hips and a round butt"
+    ],
+    "hair": [
+      "long wavy chestnut brown hair",
+      "shoulder-length platinum blonde bob",
+      "jet-black braided hair",
+      "auburn curly hair pinned half-up",
+      "warm honey-blonde layered waves",
+      "dark espresso sleek ponytail",
+      "copper-red loose curls",
+      "silver-ash textured lob",
+      "long straight black hair",
+      "long red hair in loose waves"
+    ],
+    "clothing": [
+      {
+        "text": "black lace bra and matching black lace panties",
+        "has": [
+          "bra",
+          "panties"
+        ],
+        "garments": {
+          "bra": "black lace bra",
+          "panties": "black lace panties"
+        }
+      },
+      {
+        "text": "red satin bra and a red lace thong",
+        "has": [
+          "bra",
+          "panties"
+        ],
+        "garments": {
+          "bra": "red satin bra",
+          "panties": "red lace thong"
+        }
+      },
+      {
+        "text": "pale pink balconette bra and high-cut pink panties",
+        "has": [
+          "bra",
+          "panties"
+        ],
+        "garments": {
+          "bra": "pale pink balconette bra",
+          "panties": "high-cut pink panties"
+        }
+      },
+      {
+        "text": "emerald satin bralette and matching satin panties",
+        "has": [
+          "bra",
+          "panties"
+        ],
+        "garments": {
+          "bra": "emerald satin bralette",
+          "panties": "emerald satin panties"
+        }
+      },
+      {
+        "text": "white silk camisole and white lace panties",
+        "has": [
+          "top",
+          "panties"
+        ],
+        "garments": {
+          "top": "white silk camisole",
+          "panties": "white lace panties"
+        }
+      },
+      {
+        "text": "opaque black satin babydoll and matching black panties",
+        "has": [
+          "top",
+          "panties"
+        ],
+        "garments": {
+          "top": "black satin babydoll",
+          "panties": "black panties"
+        }
+      },
+      {
+        "text": "oversized white button-down shirt, buttoned up to the chest, over pale lace panties",
+        "has": [
+          "shirt",
+          "panties"
+        ],
+        "garments": {
+          "shirt": "white button-down shirt",
+          "panties": "pale lace panties"
+        }
+      },
+      {
+        "text": "short black silk robe, closed and tied at the waist",
+        "has": [
+          "robe",
+          "bra",
+          "panties"
+        ],
+        "garments": {
+          "robe": "black silk robe",
+          "bra": "black lace bra",
+          "panties": "black lace panties"
+        }
+      },
+      {
+        "text": "fitted red mini dress",
+        "has": [
+          "dress",
+          "bra",
+          "panties"
+        ],
+        "garments": {
+          "dress": "red mini dress",
+          "bra": "red lace bra",
+          "panties": "red lace thong"
+        }
+      },
+      {
+        "text": "opaque black lace bodysuit",
+        "has": [
+          "bodysuit"
+        ],
+        "garments": {
+          "bodysuit": "black lace bodysuit"
+        }
+      },
+      {
+        "text": "navy lace bra and panties with black thigh-high stockings",
+        "has": [
+          "bra",
+          "panties",
+          "stockings"
+        ],
+        "garments": {
+          "bra": "navy lace bra",
+          "panties": "navy lace panties",
+          "stockings": "black stockings"
+        }
+      },
+      {
+        "text": "fitted white tank top and grey cotton panties",
+        "has": [
+          "top",
+          "panties"
+        ],
+        "garments": {
+          "top": "white tank top",
+          "panties": "grey cotton panties"
+        }
+      },
+      {
+        "text": "light blue denim shirt, buttoned up to the collar, over white lace panties",
+        "has": [
+          "shirt",
+          "bra",
+          "panties"
+        ],
+        "garments": {
+          "shirt": "denim shirt",
+          "bra": "white lace bra",
+          "panties": "white lace panties"
+        }
+      }
+    ],
+    "settings": [
+      "in a dim bedroom on a large bed with white sheets, warm lamp light",
+      "in a hotel bedroom on a king-size bed with dark satin sheets, soft key light",
+      "in a candle-lit bedroom on a bed with crumpled linen sheets",
+      "in a loft bedroom at night on a low platform bed, city lights through the window",
+      "in a bright morning bedroom on a bed with cream sheets, sunlight through sheer curtains",
+      "in a cozy bedroom with warm string lights on a bed with grey sheets",
+      "in a modern apartment bedroom on a bed with black sheets, soft purple accent light"
+    ],
+    "temperaments": [
+      "playful",
+      "affectionate",
+      "teasing",
+      "calm_intimate",
+      "confident",
+      "shy_then_bold",
+      "dominant_teasing",
+      "sweet_romantic"
+    ],
+    "portrait_prompt": "Photorealistic photo, wide shot from the foot of the bed. The whole woman is in the frame from the top of her head down to her knees and feet, with space above her head; she is {pose}. She is a {body_description}, with {hair}, wearing {clothing}; her chest and hips are fully covered by it (the start of the scene: she has not undressed yet). Natural skin texture, realistic proportions, soft warm light, camera at chest height, 16:9. Fictional adult woman, {age} years old.",
+    "portrait_negative": "close-up, headshot, face only, portrait crop, cropped head, cut-off legs, child, teen, minor, young-looking, text, watermark, logo, extra limbs, deformed, nude, naked, topless, bare breasts, exposed nipples, see-through fabric, sheer fabric, unbuttoned shirt, open shirt"
+  },
+  "personas": {
+    "man": {
+      "gender": "man",
+      "age_min": 25,
+      "age_max": 40,
+      "body_description": "fictional adult man (age {age}), {body}, {setting}; full body visible on the bed",
+      "bodies": [
+        "athletic muscular build",
+        "lean swimmer's build",
+        "broad-shouldered build with defined abs",
+        "tall lean build",
+        "stocky strong build",
+        "toned runner's build",
+        "big muscular bodybuilder build"
+      ],
+      "hair": [
+        "short dark hair and a trimmed beard",
+        "buzz-cut blond hair, clean-shaven",
+        "wavy shoulder-length brown hair and light stubble",
+        "black curly hair and a short boxed beard",
+        "slicked-back dark blond hair and stubble",
+        "auburn undercut, clean-shaven",
+        "messy light brown hair and a stubble beard",
+        "shaved head and a dark beard"
+      ],
+      "clothing": [
+        {
+          "text": "fitted white t-shirt and grey sweatpants",
+          "has": [
+            "top",
+            "pants",
+            "boxers"
+          ],
+          "garments": {
+            "top": "white t-shirt",
+            "pants": "grey sweatpants",
+            "boxers": "black boxer briefs"
+          }
+        },
+        {
+          "text": "black tank top and navy boxer briefs",
+          "has": [
+            "top",
+            "boxers"
+          ],
+          "garments": {
+            "top": "black tank top",
+            "boxers": "navy boxer briefs"
+          }
+        },
+        {
+          "text": "light blue button-down shirt buttoned up to the collar and dark jeans",
+          "has": [
+            "shirt",
+            "pants",
+            "boxers"
+          ],
+          "garments": {
+            "shirt": "blue button-down shirt",
+            "pants": "dark jeans",
+            "boxers": "grey boxer briefs"
+          }
+        },
+        {
+          "text": "grey henley shirt and black lounge shorts",
+          "has": [
+            "top",
+            "pants",
+            "boxers"
+          ],
+          "garments": {
+            "top": "grey henley shirt",
+            "pants": "black lounge shorts",
+            "boxers": "white briefs"
+          }
+        },
+        {
+          "text": "white bathrobe, closed and tied at the waist",
+          "has": [
+            "robe",
+            "boxers"
+          ],
+          "garments": {
+            "robe": "white bathrobe",
+            "boxers": "black boxer briefs"
+          }
+        },
+        {
+          "text": "black fitted t-shirt and red boxer briefs",
+          "has": [
+            "top",
+            "boxers"
+          ],
+          "garments": {
+            "top": "black t-shirt",
+            "boxers": "red boxer briefs"
+          }
+        },
+        {
+          "text": "navy pullover hoodie and grey jogger pants",
+          "has": [
+            "top",
+            "pants",
+            "boxers"
+          ],
+          "garments": {
+            "top": "navy pullover hoodie",
+            "pants": "grey joggers",
+            "boxers": "blue boxer briefs"
+          }
+        }
+      ],
+      "settings": [
+        "in a dim bedroom on a large bed with white sheets, warm lamp light",
+        "in a hotel bedroom on a king-size bed with dark satin sheets, soft key light",
+        "in a candle-lit bedroom on a bed with crumpled linen sheets",
+        "in a loft bedroom at night on a low platform bed, city lights through the window",
+        "in a bright morning bedroom on a bed with cream sheets, sunlight through sheer curtains",
+        "in a cozy bedroom with warm string lights on a bed with grey sheets",
+        "in a modern apartment bedroom on a bed with black sheets, soft purple accent light"
+      ],
+      "temperaments": [
+        "playful",
+        "confident",
+        "calm_intimate",
+        "teasing",
+        "affectionate",
+        "dominant_teasing"
+      ],
+      "portrait_prompt": "Photorealistic photo, wide shot from the foot of the bed. The whole man is in the frame from the top of his head down to his knees and feet, with space above his head; he is {pose}. He is a {body_description}, with {hair}, wearing {clothing}; his chest and hips are fully covered by it (the start of the scene: he has not undressed yet): every button done up, a robe closed, any pants pulled all the way up and fastened. Natural skin texture, realistic proportions, soft warm light, camera at chest height, 16:9. Fictional adult man, {age} years old.",
+      "portrait_negative": "close-up, headshot, face only, portrait crop, cropped head, cut-off legs, child, teen, minor, young-looking, boyish, text, watermark, logo, extra limbs, deformed, nude, naked, shirtless, bare chest, exposed genitals, see-through fabric, open shirt, unbuttoned shirt, open robe, pants pulled down"
+    }
+  },
+  "gender_weights": {
+    "woman": 0.8,
+    "man": 0.2
+  },
+  "directives": {
+    "positions": [
+      "standing_beside_bed",
+      "sitting_on_bed_edge",
+      "kneeling_on_bed",
+      "sitting_against_headboard",
+      "lying_on_back_on_bed",
+      "lying_on_side_on_bed",
+      "lying_on_stomach_on_bed",
+      "on_all_fours_on_bed",
+      "bent_over_bed_edge",
+      "kneeling_facing_away_on_bed",
+      "straddling_pillow_on_bed",
+      "squatting_on_bed"
+    ],
+    "framings": [
+      "full_body",
+      "wide_full_body_from_foot_of_bed",
+      "full_body_side_angle"
+    ],
+    "acts": [
+      {
+        "id": "untie_robe_and_let_it_drop",
+        "category": "undress",
+        "weight": 2.0,
+        "requires_any": [
+          "robe"
+        ],
+        "removes": [
+          "robe"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "the {garment} untied, opened and slid off the shoulders onto the bed: the robe is fully off",
+        "announce": [
+          "Watch me untie this robe.",
+          "Let me open this robe for you."
+        ],
+        "describe": [
+          "Mmm, it slides off my shoulders and drops away.",
+          "There, the robe is off, see what's underneath?"
+        ],
+        "asks": [
+          "Untie your robe and let it drop",
+          "Take that robe off for me",
+          "Open your robe and let it fall"
+        ],
+        "keywords": [
+          "robe"
+        ]
+      },
+      {
+        "id": "unzip_dress_and_step_out",
+        "category": "undress",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "dress"
+        ],
+        "removes": [
+          "dress"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "kneeling_on_bed"
+        ],
+        "outcome": "the {garment} unzipped, slid down the body and stepped out of: the dress is fully off",
+        "announce": [
+          "Let me unzip this dress.",
+          "Watch this dress come off."
+        ],
+        "describe": [
+          "Mmm, it slides down my body and off.",
+          "There, I stepped right out of it for you."
+        ],
+        "asks": [
+          "Unzip your dress and step out of it",
+          "Take that dress off for me",
+          "Let your dress slide down to the floor"
+        ],
+        "keywords": [
+          "dress"
+        ]
+      },
+      {
+        "id": "pull_dress_off_over_head",
+        "category": "undress",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "dress"
+        ],
+        "removes": [
+          "dress"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "standing_beside_bed",
+          "sitting_on_bed_edge"
+        ],
+        "outcome": "the {garment} pulled up and off over the head and dropped: the dress is fully off",
+        "announce": [
+          "Watch me pull this dress off.",
+          "This dress is coming off now."
+        ],
+        "describe": [
+          "Mmm, up over my head and gone, like it?",
+          "There, the dress is on the floor now."
+        ],
+        "asks": [
+          "Pull your dress off over your head",
+          "Lift that dress up and off",
+          "Get that dress off, over your head"
+        ],
+        "keywords": [
+          "dress"
+        ]
+      },
+      {
+        "id": "unbutton_shirt_and_slip_it_off",
+        "category": "undress",
+        "weight": 2.0,
+        "requires_any": [
+          "shirt"
+        ],
+        "removes": [
+          "shirt"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "the {garment} unbuttoned from top to bottom and slipped off the shoulders: the shirt is fully off",
+        "announce": [
+          "Let me unbutton this shirt slowly.",
+          "Watch me open this shirt."
+        ],
+        "describe": [
+          "Button by button, now it slides off my shoulders.",
+          "Mmm, the shirt is off, all yours to look at."
+        ],
+        "asks": [
+          "Unbutton your shirt and take it off",
+          "Open that shirt button by button and drop it",
+          "Slowly unbutton your shirt and slip it off"
+        ],
+        "keywords": [
+          "shirt",
+          "button"
+        ]
+      },
+      {
+        "id": "pull_top_off_over_head",
+        "category": "undress",
+        "weight": 2.5,
+        "requires_any": [
+          "top"
+        ],
+        "removes": [
+          "top"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "the {garment} pulled off over the head and dropped: it is fully off and the {chest} underneath is in view",
+        "announce": [
+          "Okay, this top is coming off now.",
+          "Watch me pull this top off."
+        ],
+        "describe": [
+          "Mmm, over my head and gone, how do I look?",
+          "There, no more top, just me for you."
+        ],
+        "asks": [
+          "Pull your top off over your head",
+          "Take that top off for me",
+          "Get that top off, I want to see you"
+        ],
+        "keywords": [
+          "top",
+          "shirt",
+          "hoodie",
+          "tank",
+          "camisole",
+          "babydoll",
+          "tee"
+        ]
+      },
+      {
+        "id": "unhook_bra_and_take_it_off",
+        "category": "undress",
+        "weight": 3.0,
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "bra"
+        ],
+        "removes": [
+          "bra"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "sitting_against_headboard"
+        ],
+        "outcome": "the {garment} unhooked and completely off, dropped on the bed: topless, bare breasts visible",
+        "announce": [
+          "Watch me, I'm taking my bra off.",
+          "Let me unhook this bra for you."
+        ],
+        "describe": [
+          "There, it's off, my bare breasts are all yours now.",
+          "Mmm, I let it fall, now you see all of me."
+        ],
+        "asks": [
+          "Unhook your bra and take it off",
+          "Take that bra off for me",
+          "Let me see you without the bra"
+        ],
+        "keywords": [
+          "bra",
+          "bralette"
+        ]
+      },
+      {
+        "id": "slide_bra_straps_down_and_let_it_fall",
+        "category": "undress",
+        "weight": 2.0,
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "bra"
+        ],
+        "removes": [
+          "bra"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "both straps of the {garment} slid off the shoulders and the bra pulled down and off: topless, bare breasts visible",
+        "announce": [
+          "Let me slide these straps down.",
+          "Watch my straps slip off."
+        ],
+        "describe": [
+          "Mmm, the bra falls away, my breasts are bare.",
+          "There it goes, nothing covering my breasts now."
+        ],
+        "asks": [
+          "Slide your bra straps down and let it fall",
+          "Let that bra drop off for me",
+          "Push your straps down and lose the bra"
+        ],
+        "keywords": [
+          "bra",
+          "bralette",
+          "strap"
+        ]
+      },
+      {
+        "id": "slide_panties_down_and_off",
+        "category": "undress",
+        "weight": 2.5,
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "panties"
+        ],
+        "removes": [
+          "panties"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "standing_beside_bed",
+          "sitting_on_bed_edge"
+        ],
+        "outcome": "the {garment} slid down the legs and fully off: naked from the waist down",
+        "announce": [
+          "I'm sliding my panties down for you.",
+          "Watch these panties come off, babe."
+        ],
+        "describe": [
+          "Mmm, down my legs and off, I'm bare down there.",
+          "There, I kicked them away, nothing left between us."
+        ],
+        "asks": [
+          "Slide your panties down and off",
+          "Take those panties off for me",
+          "Pull your panties all the way down"
+        ],
+        "keywords": [
+          "panties",
+          "thong"
+        ]
+      },
+      {
+        "id": "peel_panties_off_lying_back",
+        "category": "undress",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "panties"
+        ],
+        "removes": [
+          "panties"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "lying back, legs lifted, the {garment} peeled up the legs and off: naked from the waist down",
+        "announce": [
+          "Let me peel these panties off.",
+          "Legs up, these panties come off."
+        ],
+        "describe": [
+          "Mmm, over my knees and off, I'm bare now.",
+          "There, legs up and panties gone, see me?"
+        ],
+        "asks": [
+          "Lie back and peel your panties off",
+          "Lift your legs and pull those panties off"
+        ],
+        "keywords": [
+          "panties",
+          "thong"
+        ]
+      },
+      {
+        "id": "peel_off_bodysuit",
+        "category": "undress",
+        "weight": 2.0,
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "bodysuit"
+        ],
+        "removes": [
+          "bodysuit"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "standing_beside_bed",
+          "sitting_on_bed_edge"
+        ],
+        "outcome": "the {garment} peeled off the shoulders, down the body and off the legs: completely naked",
+        "announce": [
+          "Let me peel this bodysuit off.",
+          "Watch me wriggle out of this."
+        ],
+        "describe": [
+          "Mmm, down my body and off, completely naked now.",
+          "There, nothing left on me, all bare for you."
+        ],
+        "asks": [
+          "Peel that bodysuit off",
+          "Take the bodysuit off, all of it",
+          "Wriggle out of that bodysuit for me"
+        ],
+        "keywords": [
+          "bodysuit"
+        ]
+      },
+      {
+        "id": "roll_stockings_down_and_off",
+        "category": "undress",
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "stockings"
+        ],
+        "removes": [
+          "stockings"
+        ],
+        "positions": [
+          "sitting_on_bed_edge",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed"
+        ],
+        "outcome": "both {garment} rolled down the legs and pulled off the feet: bare legs",
+        "announce": [
+          "Let me roll these stockings down.",
+          "Watch my stockings come off."
+        ],
+        "describe": [
+          "Mmm, rolling them down slowly, one leg, then the other.",
+          "There, both off, just bare legs now."
+        ],
+        "asks": [
+          "Roll your stockings down and take them off",
+          "Peel those stockings off your legs"
+        ],
+        "keywords": [
+          "stocking"
+        ]
+      },
+      {
+        "id": "drop_pants_and_step_out",
+        "category": "undress",
+        "weight": 2.0,
+        "genders": [
+          "man"
+        ],
+        "requires_any": [
+          "pants"
+        ],
+        "removes": [
+          "pants"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "kneeling_on_bed",
+          "sitting_on_bed_edge"
+        ],
+        "outcome": "the {garment} pushed down the legs and stepped out of: down to the underwear",
+        "announce": [
+          "Okay, these pants are coming off.",
+          "Watch me drop these pants."
+        ],
+        "describe": [
+          "There, down my legs and kicked away.",
+          "Mmm, pants gone, just underwear left now."
+        ],
+        "asks": [
+          "Drop your pants and step out of them",
+          "Take those pants off for me",
+          "Lose the pants, slowly"
+        ],
+        "keywords": [
+          "pants",
+          "jeans",
+          "shorts",
+          "sweatpants",
+          "joggers"
+        ]
+      },
+      {
+        "id": "pull_boxers_down_and_off",
+        "category": "undress",
+        "weight": 2.5,
+        "genders": [
+          "man"
+        ],
+        "requires_any": [
+          "boxers"
+        ],
+        "removes": [
+          "boxers"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "sitting_against_headboard"
+        ],
+        "outcome": "the {garment} pulled down the legs and fully off: naked from the waist down, penis visible",
+        "announce": [
+          "Now these come off too.",
+          "Watch me slide these down."
+        ],
+        "describe": [
+          "There, all off, nothing hiding now.",
+          "Mmm, naked from the waist down, just for you."
+        ],
+        "asks": [
+          "Pull your underwear down and off",
+          "Take those boxers off, all the way",
+          "Lose the underwear for me"
+        ],
+        "keywords": [
+          "boxer",
+          "brief",
+          "underwear",
+          "trunks"
+        ]
+      },
+      {
+        "id": "strip_completely_naked",
+        "category": "undress",
+        "weight": 0.4,
+        "requires_any": [
+          "robe",
+          "dress",
+          "shirt",
+          "top",
+          "bodysuit",
+          "bra",
+          "panties",
+          "stockings",
+          "pants",
+          "boxers"
+        ],
+        "removes": [
+          "robe",
+          "dress",
+          "shirt",
+          "top",
+          "bodysuit",
+          "bra",
+          "panties",
+          "stockings",
+          "pants",
+          "boxers"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "every piece of clothing still on taken off one by one until completely naked",
+        "announce": [
+          "I'm taking everything off now.",
+          "Watch me strip it all off."
+        ],
+        "describe": [
+          "Piece by piece, now I'm completely naked.",
+          "There, nothing left on, all of me."
+        ],
+        "asks": [
+          "Take everything off for me",
+          "Strip completely naked for me",
+          "Get naked, take it all off"
+        ],
+        "keywords": [
+          "naked",
+          "everything",
+          "strip",
+          "all off"
+        ]
+      },
+      {
+        "id": "slow_striptease_dance",
+        "category": "tease",
+        "weight": 1.5,
+        "positions": [
+          "standing_beside_bed",
+          "kneeling_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "dancing slowly, hips swaying, hands sliding over the clothes, nothing taken off",
+        "announce": [
+          "Let me dance for you a little.",
+          "Watch me move for you."
+        ],
+        "describe": [
+          "Mmm, slow and swaying, my hands all over me.",
+          "Like this? Hips rolling, just teasing you."
+        ],
+        "asks": [
+          "Give me a slow striptease dance",
+          "Dance for me, slow and teasing",
+          "Sway your hips and dance for me"
+        ],
+        "keywords": [
+          "dance",
+          "striptease",
+          "sway"
+        ]
+      },
+      {
+        "id": "slow_body_roll",
+        "category": "tease",
+        "positions": [
+          "kneeling_on_bed",
+          "standing_beside_bed"
+        ],
+        "sfw": true,
+        "outcome": "a slow body roll from the chest down to the hips, repeated, facing the camera",
+        "announce": [
+          "Let me move my body for you.",
+          "Watch me roll my hips."
+        ],
+        "describe": [
+          "Mmm, rolling slow from my chest to my hips.",
+          "Like that? Slow waves, all for you."
+        ],
+        "asks": [
+          "Do a slow body roll for me",
+          "Roll your body like a wave",
+          "Show me a slow body roll"
+        ],
+        "keywords": [
+          "roll",
+          "wave"
+        ]
+      },
+      {
+        "id": "run_fingers_through_hair",
+        "category": "tease",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "both hands running slowly through the hair, lifting it and letting it fall",
+        "announce": [
+          "Let me play with my hair.",
+          "Watch my hands in my hair."
+        ],
+        "describe": [
+          "Mmm, lifting it up and letting it fall slowly.",
+          "Fingers through my hair, nice and slow for you."
+        ],
+        "asks": [
+          "Run your fingers through your hair",
+          "Play with your hair for me",
+          "Lift your hair and let it fall"
+        ],
+        "keywords": [
+          "hair"
+        ]
+      },
+      {
+        "id": "blow_a_kiss",
+        "category": "tease",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "a kiss blown to the camera with one hand",
+        "announce": [
+          "Here, this one is for you.",
+          "Let me send you something sweet."
+        ],
+        "describe": [
+          "Mmm, a big kiss, right to you, catch it.",
+          "There, my kiss is flying to you, babe."
+        ],
+        "asks": [
+          "Blow me a kiss",
+          "Send me a kiss with your hand",
+          "Blow a kiss at the camera"
+        ],
+        "keywords": [
+          "kiss"
+        ]
+      },
+      {
+        "id": "lick_lips_slowly",
+        "category": "tease",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "the tongue slowly licking across the lips, eyes on the camera",
+        "announce": [
+          "Watch my lips for a second.",
+          "Let me lick my lips for you."
+        ],
+        "describe": [
+          "Mmm, slow across my lips, eyes right on you.",
+          "Like that? My tongue slides slowly over my lips."
+        ],
+        "asks": [
+          "Lick your lips slowly",
+          "Run your tongue over your lips for me"
+        ],
+        "keywords": [
+          "lick",
+          "lips",
+          "tongue"
+        ]
+      },
+      {
+        "id": "bite_lip_and_wink",
+        "category": "tease",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "the lower lip bitten, then a clear wink at the camera",
+        "announce": [
+          "Let me show you my look.",
+          "Watch me bite this lip."
+        ],
+        "describe": [
+          "Mmm, biting my lip and winking right at you.",
+          "There, a little bite and a wink for you."
+        ],
+        "asks": [
+          "Bite your lip and wink at me",
+          "Give me a wink and bite that lip"
+        ],
+        "keywords": [
+          "bite",
+          "wink",
+          "lip"
+        ]
+      },
+      {
+        "id": "suck_finger_slowly",
+        "category": "tease",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "one finger slowly sucked between the lips, then pulled out",
+        "announce": [
+          "Watch my finger and my lips.",
+          "Let me suck this finger slowly."
+        ],
+        "describe": [
+          "Mmm, in between my lips, slowly, then out.",
+          "Like that? Sucking my finger while I watch you."
+        ],
+        "asks": [
+          "Suck on your finger slowly",
+          "Put your finger in your mouth for me"
+        ],
+        "keywords": [
+          "finger",
+          "suck"
+        ]
+      },
+      {
+        "id": "hands_over_lingerie",
+        "category": "tease",
+        "weight": 1.3,
+        "genders": [
+          "woman"
+        ],
+        "requires_covered": [
+          "chest",
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "both hands slowly running over the body on top of the lingerie, from the chest down to the hips, nothing removed",
+        "announce": [
+          "Let me run my hands over me.",
+          "Watch my hands slide down."
+        ],
+        "describe": [
+          "Mmm, over my lingerie, chest down to my hips.",
+          "My hands slide over the lace so slowly for you."
+        ],
+        "asks": [
+          "Run your hands over your lingerie",
+          "Touch yourself over your lingerie, slowly",
+          "Slide your hands down your body, over the lace"
+        ],
+        "keywords": [
+          "hands",
+          "lingerie",
+          "touch",
+          "body"
+        ]
+      },
+      {
+        "id": "slide_strap_off_shoulder",
+        "category": "tease",
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "bra",
+          "top",
+          "dress",
+          "bodysuit"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard"
+        ],
+        "sfw": true,
+        "outcome": "one strap of the {garment} slid slowly off the shoulder and left hanging, nothing exposed",
+        "announce": [
+          "Let me slide this strap down.",
+          "Watch this strap slip off."
+        ],
+        "describe": [
+          "Mmm, off my shoulder, just a little tease.",
+          "There, one strap down, the rest stays on."
+        ],
+        "asks": [
+          "Slide one strap off your shoulder",
+          "Let a strap slip down your shoulder"
+        ],
+        "keywords": [
+          "strap",
+          "shoulder"
+        ]
+      },
+      {
+        "id": "squeeze_breasts_together_over_bra",
+        "category": "tease",
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "bra"
+        ],
+        "requires_covered": [
+          "chest"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "both hands pressing the breasts together over the {garment}, the bra stays on",
+        "announce": [
+          "Let me squeeze these together.",
+          "Watch my hands on my bra."
+        ],
+        "describe": [
+          "Mmm, pressing them together, still in my bra.",
+          "Like that? Squeezing them over the lace."
+        ],
+        "asks": [
+          "Squeeze your breasts together over your bra",
+          "Push your breasts together for me"
+        ],
+        "keywords": [
+          "breast",
+          "boob",
+          "squeeze",
+          "push"
+        ]
+      },
+      {
+        "id": "spank_own_butt_playfully",
+        "category": "tease",
+        "weight": 1.3,
+        "positions": [
+          "standing_beside_bed",
+          "kneeling_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "one hand reaching back and giving the own butt a playful, visible smack",
+        "announce": [
+          "Oops, I deserve a little smack.",
+          "Watch this, a little spank."
+        ],
+        "describe": [
+          "Mmm, a nice smack right on my butt.",
+          "There, a playful slap, did you like that?"
+        ],
+        "asks": [
+          "Give your butt a playful spank",
+          "Spank yourself for me",
+          "Smack that butt"
+        ],
+        "keywords": [
+          "spank",
+          "slap",
+          "smack"
+        ]
+      },
+      {
+        "id": "show_soles_of_feet",
+        "category": "tease",
+        "weight": 1.2,
+        "genders": [
+          "woman"
+        ],
+        "positions": [
+          "sitting_on_bed_edge",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "both feet lifted toward the camera, soles facing the lens, toes wiggling",
+        "announce": [
+          "Let me show you my feet.",
+          "Here, look at my feet."
+        ],
+        "describe": [
+          "Mmm, soles up for you, toes wiggling.",
+          "There, both feet right up to the camera."
+        ],
+        "asks": [
+          "Show me the soles of your feet",
+          "Lift your feet up to the camera",
+          "Wiggle your toes for me"
+        ],
+        "keywords": [
+          "feet",
+          "foot",
+          "soles",
+          "toes"
+        ]
+      },
+      {
+        "id": "arch_back_and_push_chest_out",
+        "category": "tease",
+        "genders": [
+          "woman"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "standing_beside_bed"
+        ],
+        "sfw": true,
+        "outcome": "back arched and chest pushed out toward the camera, held for a moment",
+        "announce": [
+          "Let me arch my back for you.",
+          "Watch me push my chest out."
+        ],
+        "describe": [
+          "Mmm, back arched, chest out, all for you.",
+          "Like this? Arching my back so you see me."
+        ],
+        "asks": [
+          "Arch your back and push your chest out",
+          "Push your chest out for me"
+        ],
+        "keywords": [
+          "arch",
+          "chest"
+        ]
+      },
+      {
+        "id": "tug_waistband_down_teasingly",
+        "category": "tease",
+        "requires_any": [
+          "panties",
+          "boxers",
+          "pants"
+        ],
+        "requires_covered": [
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "fingers hooked in the waistband of the {garment}, tugged down a little and let snap back, nothing exposed",
+        "announce": [
+          "Let me play with this waistband.",
+          "Watch my fingers here."
+        ],
+        "describe": [
+          "Mmm, a little tug and it snaps back.",
+          "Just a tease, pulling it down a little."
+        ],
+        "asks": [
+          "Tug your waistband down a little",
+          "Hook your fingers in your waistband and tease me"
+        ],
+        "keywords": [
+          "waistband",
+          "tug"
+        ]
+      },
+      {
+        "id": "flash_breasts",
+        "category": "tease",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "bra",
+          "top",
+          "bodysuit"
+        ],
+        "requires_covered": [
+          "chest"
+        ],
+        "flashes": [
+          "chest"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "the {garment} lifted up to flash the bare breasts for a moment, then pulled back down",
+        "announce": [
+          "Want a quick peek? Watch.",
+          "Let me give you a flash."
+        ],
+        "describe": [
+          "Mmm, there they are, and back they go.",
+          "Just a quick flash of my breasts for you."
+        ],
+        "asks": [
+          "Flash me your breasts",
+          "Lift your top and give me a quick flash",
+          "Give me a quick peek"
+        ],
+        "keywords": [
+          "flash",
+          "breast",
+          "boob",
+          "peek"
+        ]
+      },
+      {
+        "id": "pull_panties_aside",
+        "category": "tease",
+        "weight": 1.3,
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "panties"
+        ],
+        "requires_covered": [
+          "genitals"
+        ],
+        "flashes": [
+          "genitals"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_against_headboard",
+          "sitting_on_bed_edge"
+        ],
+        "outcome": "legs apart, the {garment} pulled aside with two fingers to show the bare genitals for a moment, then let go",
+        "announce": [
+          "Let me pull these aside.",
+          "Want a peek? Watch."
+        ],
+        "describe": [
+          "Mmm, pulled aside, now you see everything.",
+          "Just a peek, then I let it snap back."
+        ],
+        "asks": [
+          "Pull your panties aside for me",
+          "Show me what's under your panties"
+        ],
+        "keywords": [
+          "panties",
+          "thong",
+          "aside"
+        ]
+      },
+      {
+        "id": "lick_and_suck_a_dildo",
+        "category": "tease",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "lying_on_side_on_bed"
+        ],
+        "outcome": "a dildo held in one hand, licked from base to tip and sucked between the lips",
+        "announce": [
+          "Look what I have for you.",
+          "Let me play with this toy."
+        ],
+        "describe": [
+          "Mmm, licking it slowly from the base up.",
+          "Sucking it between my lips, imagining you."
+        ],
+        "asks": [
+          "Suck on your dildo for me",
+          "Lick your toy from bottom to top"
+        ],
+        "keywords": [
+          "dildo",
+          "toy"
+        ]
+      },
+      {
+        "id": "shake_bare_breasts",
+        "category": "tease",
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "chest"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "the bare breasts shaken side to side with the shoulders, clearly bouncing",
+        "announce": [
+          "Watch these bounce for you.",
+          "Let me shake them a little."
+        ],
+        "describe": [
+          "Mmm, side to side, see them bounce?",
+          "Like that? Shaking them just for you."
+        ],
+        "asks": [
+          "Shake your breasts for me",
+          "Make them bounce for me"
+        ],
+        "keywords": [
+          "shake",
+          "bounce",
+          "breast",
+          "boob"
+        ]
+      },
+      {
+        "id": "flex_biceps",
+        "category": "tease",
+        "weight": 1.5,
+        "genders": [
+          "man"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard"
+        ],
+        "sfw": true,
+        "outcome": "both arms raised and the biceps flexed hard toward the camera",
+        "announce": [
+          "Want to see some muscle?",
+          "Let me flex for you."
+        ],
+        "describe": [
+          "There, both arms up, feel how hard they are.",
+          "Mmm, flexing just for you, like that?"
+        ],
+        "asks": [
+          "Flex your biceps for me",
+          "Show me those arms, flex",
+          "Flex your muscles for me"
+        ],
+        "keywords": [
+          "flex",
+          "bicep",
+          "arm",
+          "muscle"
+        ]
+      },
+      {
+        "id": "flex_bare_chest_and_abs",
+        "category": "tease",
+        "weight": 1.5,
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "chest"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "shirtless, the chest and abs flexed hard, muscles visibly tensed",
+        "announce": [
+          "Watch me tense everything up.",
+          "Let me flex my chest for you."
+        ],
+        "describe": [
+          "Chest and abs tight, all for you to see.",
+          "Mmm, flexing hard, can you see every muscle?"
+        ],
+        "asks": [
+          "Flex your chest and abs for me",
+          "Show me those abs, flex them"
+        ],
+        "keywords": [
+          "flex",
+          "abs",
+          "chest",
+          "muscle"
+        ]
+      },
+      {
+        "id": "lift_shirt_to_show_abs",
+        "category": "tease",
+        "genders": [
+          "man"
+        ],
+        "requires_any": [
+          "top",
+          "shirt"
+        ],
+        "requires_covered": [
+          "chest"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard"
+        ],
+        "sfw": true,
+        "outcome": "the {garment} lifted with one hand to show the bare abs, then let fall back down",
+        "announce": [
+          "Want a look under here?",
+          "Let me lift this up."
+        ],
+        "describe": [
+          "There, a quick look at my abs.",
+          "Mmm, lifting it up, then letting it fall."
+        ],
+        "asks": [
+          "Lift your shirt and show me your abs",
+          "Show me your stomach under that shirt"
+        ],
+        "keywords": [
+          "abs",
+          "lift",
+          "stomach"
+        ]
+      },
+      {
+        "id": "cup_bulge_over_underwear",
+        "category": "tease",
+        "weight": 1.3,
+        "genders": [
+          "man"
+        ],
+        "requires_any": [
+          "boxers"
+        ],
+        "requires_covered": [
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "kneeling_on_bed",
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge"
+        ],
+        "outcome": "one hand cupping and squeezing the bulge in the {garment}, the underwear stays on",
+        "announce": [
+          "Look what you're doing to me.",
+          "Let me show you this."
+        ],
+        "describe": [
+          "Mmm, feel how hard I am under here.",
+          "Squeezing it through the fabric, just for you."
+        ],
+        "asks": [
+          "Grab your bulge for me",
+          "Squeeze yourself through your underwear"
+        ],
+        "keywords": [
+          "bulge",
+          "underwear",
+          "boxer",
+          "squeeze"
+        ]
+      },
+      {
+        "id": "cup_and_caress_bare_breasts",
+        "category": "caress",
+        "weight": 2.0,
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "chest"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "outcome": "both hands cupping and caressing the bare breasts, nipples visible between the fingers",
+        "announce": [
+          "Now I'm going to touch my breasts.",
+          "Let me play with my breasts for you."
+        ],
+        "describe": [
+          "Mmm, cupping them feels so good, my nipples are hard.",
+          "I'm squeezing them slowly, thumbs over my nipples, mmm."
+        ],
+        "asks": [
+          "Touch your breasts for me",
+          "Cup your breasts in your hands",
+          "Play with your breasts"
+        ],
+        "keywords": [
+          "breast",
+          "boob"
+        ]
+      },
+      {
+        "id": "squeeze_breasts_and_tease_nipples",
+        "category": "caress",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "chest"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "outcome": "hands squeezing the bare breasts, fingers circling and pinching the nipples",
+        "announce": [
+          "Watch me tease my nipples for you.",
+          "I want you to see me squeeze them."
+        ],
+        "describe": [
+          "Oh, I'm pinching my nipples and my whole body tingles.",
+          "Mmm, circling them with my fingers, my breasts feel so full."
+        ],
+        "asks": [
+          "Pinch your nipples for me",
+          "Squeeze your breasts and tease your nipples"
+        ],
+        "keywords": [
+          "nipple",
+          "breast",
+          "squeeze"
+        ]
+      },
+      {
+        "id": "lick_finger_and_circle_nipple",
+        "category": "caress",
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "chest"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "outcome": "a fingertip licked, then circled slowly around a bare nipple",
+        "announce": [
+          "Let me wet my finger first.",
+          "Watch my finger on my nipple."
+        ],
+        "describe": [
+          "Mmm, a wet fingertip circling my nipple slowly.",
+          "Round and round, my nipple is so hard."
+        ],
+        "asks": [
+          "Lick your finger and circle your nipple",
+          "Wet your finger and play with your nipple"
+        ],
+        "keywords": [
+          "nipple",
+          "finger"
+        ]
+      },
+      {
+        "id": "massage_breasts_with_both_hands",
+        "category": "caress",
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "chest"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "outcome": "both hands massaging the bare breasts in slow circles and pressing them together",
+        "announce": [
+          "Let me massage these for you.",
+          "Watch my hands on my breasts."
+        ],
+        "describe": [
+          "Slow circles, pressing them together, mmm, so good.",
+          "Mmm, massaging them while you watch me."
+        ],
+        "asks": [
+          "Massage your breasts for me",
+          "Rub your breasts in slow circles"
+        ],
+        "keywords": [
+          "breast",
+          "boob",
+          "massage"
+        ]
+      },
+      {
+        "id": "stroke_bare_hips_thighs_and_butt",
+        "category": "caress",
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "standing_beside_bed",
+          "lying_on_side_on_bed",
+          "lying_on_back_on_bed"
+        ],
+        "outcome": "both hands stroking the bare hips, inner thighs and buttocks, lower body bare",
+        "announce": [
+          "Now I'm running my hands over me.",
+          "Let me touch my bare hips for you."
+        ],
+        "describe": [
+          "Mmm, my hands slide down my hips and inner thighs.",
+          "I'm squeezing my bare butt and stroking my thighs slowly."
+        ],
+        "asks": [
+          "Run your hands over your hips and butt",
+          "Stroke your bare hips and thighs"
+        ],
+        "keywords": [
+          "hips",
+          "thigh",
+          "butt"
+        ]
+      },
+      {
+        "id": "caress_inner_thighs",
+        "category": "caress",
+        "weight": 0.6,
+        "requires_bare": [
+          "legs"
+        ],
+        "positions": [
+          "sitting_on_bed_edge",
+          "lying_on_back_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "legs apart, both hands sliding slowly up and down the bare inner thighs",
+        "announce": [
+          "Let me touch my thighs for you.",
+          "Watch my hands on my thighs."
+        ],
+        "describe": [
+          "Mmm, up my inner thighs, so close now.",
+          "Slowly up and down my thighs, teasing you."
+        ],
+        "asks": [
+          "Stroke your inner thighs for me",
+          "Run your hands up your thighs"
+        ],
+        "keywords": [
+          "thigh"
+        ]
+      },
+      {
+        "id": "caress_whole_naked_body",
+        "category": "caress",
+        "requires_bare": [
+          "chest",
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "outcome": "completely naked, both hands gliding over the whole bare body, from the chest down over the belly to the thighs",
+        "announce": [
+          "Let me touch all of me.",
+          "Watch my hands everywhere now."
+        ],
+        "describe": [
+          "Mmm, chest, belly, thighs, my hands everywhere.",
+          "All bare, hands gliding all over me for you."
+        ],
+        "asks": [
+          "Run your hands all over your naked body",
+          "Touch yourself everywhere for me"
+        ],
+        "keywords": [
+          "body",
+          "everywhere",
+          "all over"
+        ]
+      },
+      {
+        "id": "run_hands_over_bare_chest_and_abs",
+        "category": "caress",
+        "weight": 1.5,
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "chest"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "outcome": "both hands gliding over the bare chest and down the abs",
+        "announce": [
+          "Let me run my hands down.",
+          "Watch my hands on my chest."
+        ],
+        "describe": [
+          "Mmm, over my chest and down my abs.",
+          "Slowly down my chest, my skin is so warm."
+        ],
+        "asks": [
+          "Run your hands over your chest and abs",
+          "Touch your chest for me"
+        ],
+        "keywords": [
+          "chest",
+          "abs"
+        ]
+      },
+      {
+        "id": "pinch_own_nipples",
+        "category": "caress",
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "chest"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "outcome": "fingers pinching and rolling the bare nipples",
+        "announce": [
+          "Let me play with my nipples.",
+          "Watch my fingers here."
+        ],
+        "describe": [
+          "Mmm, pinching them slowly, that feels good.",
+          "Rolling them between my fingers for you."
+        ],
+        "asks": [
+          "Pinch your nipples for me",
+          "Play with your nipples"
+        ],
+        "keywords": [
+          "nipple"
+        ]
+      },
+      {
+        "id": "squeeze_own_bare_butt",
+        "category": "caress",
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "kneeling_on_bed"
+        ],
+        "outcome": "both hands reaching back and squeezing the bare butt",
+        "announce": [
+          "Let me grab my butt for you.",
+          "Watch my hands back here."
+        ],
+        "describe": [
+          "Mmm, squeezing my bare butt with both hands.",
+          "There, a good firm squeeze, like that?"
+        ],
+        "asks": [
+          "Squeeze your bare butt for me",
+          "Grab your butt with both hands"
+        ],
+        "keywords": [
+          "butt",
+          "ass",
+          "cheeks"
+        ]
+      },
+      {
+        "id": "stroke_abs_down_to_waistband",
+        "category": "caress",
+        "genders": [
+          "man"
+        ],
+        "requires_any": [
+          "boxers",
+          "pants"
+        ],
+        "requires_bare": [
+          "chest"
+        ],
+        "requires_covered": [
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "outcome": "one hand sliding down the bare abs to the waistband of the {garment} and slowly back up",
+        "announce": [
+          "Let me trace my abs for you.",
+          "Watch my hand slide down."
+        ],
+        "describe": [
+          "Mmm, down my abs to the waistband, and back.",
+          "So close, tracing my stomach, teasing you."
+        ],
+        "asks": [
+          "Slide your hand down your abs to your waistband",
+          "Trace your abs down to your underwear"
+        ],
+        "keywords": [
+          "abs",
+          "waistband",
+          "stomach"
+        ]
+      },
+      {
+        "id": "rub_through_panties",
+        "category": "masturbate",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "panties"
+        ],
+        "requires_covered": [
+          "genitals"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge",
+          "sitting_against_headboard",
+          "kneeling_on_bed",
+          "standing_beside_bed"
+        ],
+        "outcome": "legs apart, fingers rubbing between the legs over the {garment} in visible circles",
+        "announce": [
+          "Let me touch myself through these.",
+          "Watch my fingers on my panties."
+        ],
+        "describe": [
+          "Mmm, rubbing through my panties, slow circles.",
+          "Oh, I can feel it right through the fabric."
+        ],
+        "asks": [
+          "Rub yourself through your panties",
+          "Touch yourself over your panties for me"
+        ],
+        "keywords": [
+          "panties",
+          "thong",
+          "rub"
+        ]
+      },
+      {
+        "id": "slip_hand_into_panties_and_rub",
+        "category": "masturbate",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "panties"
+        ],
+        "requires_covered": [
+          "genitals"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge",
+          "sitting_against_headboard",
+          "kneeling_on_bed",
+          "lying_on_side_on_bed",
+          "standing_beside_bed"
+        ],
+        "outcome": "a hand slipped inside the {garment} between the legs, visibly rubbing",
+        "announce": [
+          "I'm sliding my hand into my panties.",
+          "I need to touch myself, watch me."
+        ],
+        "describe": [
+          "Oh, my fingers are rubbing between my legs, I'm so wet.",
+          "Mmm, slow circles inside my panties, don't look away, babe."
+        ],
+        "asks": [
+          "Slide your hand into your panties",
+          "Put your hand inside your panties and touch yourself"
+        ],
+        "keywords": [
+          "panties",
+          "thong",
+          "hand"
+        ]
+      },
+      {
+        "id": "pull_panties_off_and_rub",
+        "category": "masturbate",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "panties"
+        ],
+        "removes": [
+          "panties"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed"
+        ],
+        "outcome": "the {garment} pulled off, legs apart, a hand between the legs rubbing the bare genitals",
+        "announce": [
+          "Panties off, then my hand goes there.",
+          "Off with my panties, I need to touch."
+        ],
+        "describe": [
+          "My fingers are right between my legs now, rubbing, mmm.",
+          "Completely bare and touching myself for you, slow circles, yes."
+        ],
+        "asks": [
+          "Take your panties off and touch yourself",
+          "Pull your panties off and rub yourself"
+        ],
+        "keywords": [
+          "panties",
+          "thong"
+        ]
+      },
+      {
+        "id": "rub_between_legs_with_fingers",
+        "category": "masturbate",
+        "weight": 2.0,
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge",
+          "sitting_against_headboard",
+          "kneeling_on_bed",
+          "squatting_on_bed",
+          "standing_beside_bed"
+        ],
+        "outcome": "a hand between the spread legs, fingers rubbing the bare genitals in visible circles",
+        "announce": [
+          "Now I'm going to touch myself for you.",
+          "Watch my hand slide between my legs."
+        ],
+        "describe": [
+          "Oh, my fingers rub myself in slow circles, so wet.",
+          "Mmm, right there, faster now, I love you watching me."
+        ],
+        "asks": [
+          "Touch yourself for me",
+          "Rub yourself between your legs",
+          "Play with yourself for me"
+        ],
+        "keywords": [
+          "touch",
+          "rub",
+          "play",
+          "between"
+        ]
+      },
+      {
+        "id": "finger_herself",
+        "category": "masturbate",
+        "weight": 2.0,
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_against_headboard",
+          "sitting_on_bed_edge",
+          "squatting_on_bed"
+        ],
+        "outcome": "legs spread, two fingers sliding in and out between the legs in a steady rhythm",
+        "announce": [
+          "I want my fingers inside now.",
+          "Watch me use my fingers."
+        ],
+        "describe": [
+          "Mmm, in and out, nice and slow for you.",
+          "Oh, two fingers, deeper, don't stop watching."
+        ],
+        "asks": [
+          "Finger yourself for me",
+          "Slide your fingers inside",
+          "Use your fingers, in and out"
+        ],
+        "keywords": [
+          "finger"
+        ]
+      },
+      {
+        "id": "touch_herself_and_squeeze_breast",
+        "category": "masturbate",
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "chest"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge",
+          "sitting_against_headboard",
+          "kneeling_on_bed"
+        ],
+        "outcome": "one hand between the legs touching herself, the other hand squeezing a bare breast",
+        "announce": [
+          "One hand between my legs, one up top.",
+          "I'm going to touch myself everywhere now."
+        ],
+        "describe": [
+          "Mmm, rubbing myself and squeezing my breast at once, so good.",
+          "My fingers move between my legs while I pinch my nipple."
+        ],
+        "asks": [
+          "Touch yourself and squeeze your breast",
+          "One hand between your legs, one on your breast"
+        ],
+        "keywords": [
+          "breast",
+          "touch",
+          "between"
+        ]
+      },
+      {
+        "id": "spread_legs_wide_and_rub_fast",
+        "category": "masturbate",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "legs spread wide toward the camera, fingers rubbing fast between them",
+        "announce": [
+          "Legs wide, I'm going faster now.",
+          "Watch me spread and rub."
+        ],
+        "describe": [
+          "Oh, faster and faster, legs wide open for you.",
+          "Mmm, rubbing so fast, I can't stop now."
+        ],
+        "asks": [
+          "Spread your legs wide and rub faster",
+          "Open your legs and go faster"
+        ],
+        "keywords": [
+          "spread",
+          "fast",
+          "rub",
+          "wide"
+        ]
+      },
+      {
+        "id": "grind_on_pillow",
+        "category": "masturbate",
+        "weight": 0.8,
+        "genders": [
+          "woman"
+        ],
+        "positions": [
+          "straddling_pillow_on_bed"
+        ],
+        "moves": true,
+        "outcome": "straddling a pillow on the bed, hips grinding back and forth against it",
+        "announce": [
+          "Let me ride this pillow for you.",
+          "Watch me grind on this."
+        ],
+        "describe": [
+          "Mmm, grinding my hips on it, so good.",
+          "Back and forth on this pillow, imagining you."
+        ],
+        "asks": [
+          "Ride a pillow for me",
+          "Grind on that pillow",
+          "Straddle a pillow and grind on it"
+        ],
+        "keywords": [
+          "pillow",
+          "grind",
+          "ride"
+        ]
+      },
+      {
+        "id": "vibrator_between_legs",
+        "category": "masturbate",
+        "weight": 1.8,
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_against_headboard",
+          "sitting_on_bed_edge"
+        ],
+        "outcome": "a vibrator held between the spread legs, pressed on the genitals and moved in circles",
+        "announce": [
+          "Look what toy I have here.",
+          "Let me use my vibrator."
+        ],
+        "describe": [
+          "Mmm, it's buzzing right there, so good.",
+          "Oh, the vibrator in slow circles, my legs shake."
+        ],
+        "asks": [
+          "Use your vibrator on yourself",
+          "Press your vibrator between your legs"
+        ],
+        "keywords": [
+          "vibrator",
+          "toy",
+          "wand"
+        ]
+      },
+      {
+        "id": "slide_dildo_in_and_out",
+        "category": "masturbate",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_against_headboard",
+          "squatting_on_bed"
+        ],
+        "outcome": "legs spread, a dildo slid in and out between the legs in a steady rhythm",
+        "announce": [
+          "Time for my favorite toy.",
+          "Watch me use this dildo."
+        ],
+        "describe": [
+          "Mmm, sliding it in and out, so deep.",
+          "Oh, nice and steady, watch it go."
+        ],
+        "asks": [
+          "Use your dildo for me",
+          "Slide your toy in and out"
+        ],
+        "keywords": [
+          "dildo",
+          "toy"
+        ]
+      },
+      {
+        "id": "vibrator_over_panties",
+        "category": "masturbate",
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "panties"
+        ],
+        "requires_covered": [
+          "genitals"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge",
+          "sitting_against_headboard"
+        ],
+        "outcome": "a vibrator pressed between the legs over the {garment}, held there with visible motion",
+        "announce": [
+          "Let me use my vibrator through these.",
+          "Watch this toy on my panties."
+        ],
+        "describe": [
+          "Mmm, buzzing right through my panties.",
+          "Oh, pressing it harder, I can feel everything."
+        ],
+        "asks": [
+          "Hold your vibrator against your panties",
+          "Use your toy over your panties"
+        ],
+        "keywords": [
+          "vibrator",
+          "toy",
+          "wand"
+        ]
+      },
+      {
+        "id": "ride_dildo_squatting",
+        "category": "masturbate",
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "squatting_on_bed"
+        ],
+        "moves": true,
+        "outcome": "squatting over a dildo standing on the bed, hips moving up and down on it",
+        "announce": [
+          "Let me ride my toy for you.",
+          "Watch me squat down on this."
+        ],
+        "describe": [
+          "Mmm, up and down on it, so deep.",
+          "Oh, riding it slow, then faster for you."
+        ],
+        "asks": [
+          "Ride your dildo for me",
+          "Squat down and ride your toy"
+        ],
+        "keywords": [
+          "dildo",
+          "ride",
+          "toy"
+        ]
+      },
+      {
+        "id": "masturbate_lying_on_side",
+        "category": "masturbate",
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "lying_on_side_on_bed"
+        ],
+        "moves": true,
+        "outcome": "lying on the side, the top leg raised, a hand rubbing between the legs",
+        "announce": [
+          "Let me lie on my side.",
+          "Like this, one leg up."
+        ],
+        "describe": [
+          "Mmm, leg up, my hand rubbing right there.",
+          "On my side, touching myself, eyes on you."
+        ],
+        "asks": [
+          "Lie on your side and touch yourself",
+          "Lift your leg and rub yourself"
+        ],
+        "keywords": [
+          "side",
+          "touch",
+          "rub",
+          "leg"
+        ]
+      },
+      {
+        "id": "rub_along_bulge_through_underwear",
+        "category": "masturbate",
+        "weight": 1.3,
+        "genders": [
+          "man"
+        ],
+        "requires_any": [
+          "boxers"
+        ],
+        "requires_covered": [
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "kneeling_on_bed",
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge",
+          "sitting_against_headboard"
+        ],
+        "outcome": "a palm rubbing along the hard bulge through the {garment} in long strokes",
+        "announce": [
+          "Let me rub this for you.",
+          "Watch my hand down here."
+        ],
+        "describe": [
+          "Mmm, so hard through my underwear.",
+          "Long slow strokes over the fabric for you."
+        ],
+        "asks": [
+          "Rub yourself through your underwear",
+          "Stroke yourself over your boxers"
+        ],
+        "keywords": [
+          "underwear",
+          "boxer",
+          "brief",
+          "rub",
+          "bulge"
+        ]
+      },
+      {
+        "id": "slide_hand_into_boxers_and_stroke",
+        "category": "masturbate",
+        "weight": 1.3,
+        "genders": [
+          "man"
+        ],
+        "requires_any": [
+          "boxers"
+        ],
+        "requires_covered": [
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "kneeling_on_bed",
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge",
+          "sitting_against_headboard"
+        ],
+        "outcome": "a hand slipped inside the {garment}, visibly stroking",
+        "announce": [
+          "My hand's going in here now.",
+          "Watch me slip my hand in."
+        ],
+        "describe": [
+          "Mmm, stroking inside my underwear, so hard.",
+          "Oh, my hand moving under the fabric for you."
+        ],
+        "asks": [
+          "Slide your hand into your underwear",
+          "Put your hand in your boxers and stroke"
+        ],
+        "keywords": [
+          "underwear",
+          "boxer",
+          "brief",
+          "hand",
+          "stroke"
+        ]
+      },
+      {
+        "id": "pull_boxers_down_and_stroke",
+        "category": "masturbate",
+        "weight": 1.5,
+        "genders": [
+          "man"
+        ],
+        "requires_any": [
+          "boxers"
+        ],
+        "removes": [
+          "boxers"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "kneeling_on_bed",
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge"
+        ],
+        "outcome": "the {garment} pulled down, a hand wrapped around the erect penis stroking it",
+        "announce": [
+          "These come down, then I stroke.",
+          "Let me pull these down."
+        ],
+        "describe": [
+          "Mmm, out and in my hand, so hard.",
+          "Stroking it slowly now, all for you."
+        ],
+        "asks": [
+          "Pull your underwear down and stroke it",
+          "Get it out and stroke for me"
+        ],
+        "keywords": [
+          "underwear",
+          "boxer",
+          "brief",
+          "stroke"
+        ]
+      },
+      {
+        "id": "stroke_slowly",
+        "category": "masturbate",
+        "weight": 2.0,
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "lying_on_back_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "a hand wrapped around the erect penis, stroking slowly from base to tip",
+        "announce": [
+          "Let me stroke it slowly for you.",
+          "Watch my hand, nice and slow."
+        ],
+        "describe": [
+          "Mmm, base to tip, so slow and hard.",
+          "Slow strokes, all the way, just for you."
+        ],
+        "asks": [
+          "Stroke it slowly for me",
+          "Touch yourself, nice and slow",
+          "Jerk off slowly for me"
+        ],
+        "keywords": [
+          "stroke",
+          "slow",
+          "jerk",
+          "touch"
+        ]
+      },
+      {
+        "id": "stroke_fast",
+        "category": "masturbate",
+        "weight": 1.5,
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "lying_on_back_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "stroking the erect penis fast with one hand, breathing hard",
+        "announce": [
+          "Now I'm going faster for you.",
+          "Watch me speed up now."
+        ],
+        "describe": [
+          "Oh, faster and faster, I can't slow down.",
+          "Mmm, so fast now, breathing so hard."
+        ],
+        "asks": [
+          "Stroke it faster",
+          "Go faster for me",
+          "Jerk it harder and faster"
+        ],
+        "keywords": [
+          "fast",
+          "stroke",
+          "jerk",
+          "hard"
+        ]
+      },
+      {
+        "id": "stroke_with_both_hands",
+        "category": "masturbate",
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "lying_on_back_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "both hands wrapped around the erect penis, stroking together",
+        "announce": [
+          "I need both hands for this.",
+          "Watch me use both hands."
+        ],
+        "describe": [
+          "Mmm, both hands stroking together, so good.",
+          "Two hands, up and down, all for you."
+        ],
+        "asks": [
+          "Use both hands for me",
+          "Stroke it with both hands"
+        ],
+        "keywords": [
+          "both",
+          "hands",
+          "stroke"
+        ]
+      },
+      {
+        "id": "stroke_and_touch_chest",
+        "category": "masturbate",
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "chest",
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "lying_on_back_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "one hand stroking the erect penis, the other running over the bare chest",
+        "announce": [
+          "One hand down, one on my chest.",
+          "Let me touch everywhere now."
+        ],
+        "describe": [
+          "Mmm, stroking and touching my chest at once.",
+          "Hand on my chest, the other stroking hard."
+        ],
+        "asks": [
+          "Stroke yourself and touch your chest",
+          "One hand on your chest, one stroking"
+        ],
+        "keywords": [
+          "stroke",
+          "chest"
+        ]
+      },
+      {
+        "id": "edge_stop_and_start",
+        "category": "masturbate",
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "lying_on_back_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "stroking hard, then stopping with the hand still and breathing deeply, then stroking again",
+        "announce": [
+          "I'm going to edge for you.",
+          "Watch me stop right at the edge."
+        ],
+        "describe": [
+          "Oh, stop, breathe, so close, and again.",
+          "Mmm, holding it, holding, then stroking again."
+        ],
+        "asks": [
+          "Edge for me, stop and start",
+          "Stroke, then stop right before, then again"
+        ],
+        "keywords": [
+          "edge",
+          "stop"
+        ]
+      },
+      {
+        "id": "stroke_lying_back_legs_apart",
+        "category": "masturbate",
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "lying_on_back_on_bed"
+        ],
+        "moves": true,
+        "outcome": "lying back with the legs apart, stroking the erect penis",
+        "announce": [
+          "Let me lie back and stroke.",
+          "Watch me from down here."
+        ],
+        "describe": [
+          "Mmm, lying back, legs apart, stroking for you.",
+          "On my back, stroking slow, eyes on you."
+        ],
+        "asks": [
+          "Lie back and stroke yourself",
+          "Lie down, legs apart, and stroke it"
+        ],
+        "keywords": [
+          "lie",
+          "back",
+          "stroke"
+        ]
+      },
+      {
+        "id": "stroke_and_cup_balls",
+        "category": "masturbate",
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "lying_on_back_on_bed",
+          "sitting_against_headboard"
+        ],
+        "outcome": "one hand stroking the erect penis, the other cupping and massaging the balls",
+        "announce": [
+          "Let me use both hands here.",
+          "Watch both my hands down here."
+        ],
+        "describe": [
+          "Mmm, stroking and cupping at the same time.",
+          "One hand stroking, one cupping, so good."
+        ],
+        "asks": [
+          "Stroke it and play with your balls",
+          "Cup your balls while you stroke"
+        ],
+        "keywords": [
+          "balls",
+          "cup"
+        ]
+      },
+      {
+        "id": "climax_rubbing_legs_trembling",
+        "category": "climax",
+        "weight": 2.0,
+        "genders": [
+          "woman"
+        ],
+        "after": [
+          "masturbate"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_against_headboard",
+          "sitting_on_bed_edge"
+        ],
+        "last": true,
+        "outcome": "rubbing between the legs faster until a visible climax: back arches, legs tremble, head falls back, mouth open",
+        "announce": [
+          "I'm so close, don't stop watching.",
+          "Oh, I'm going to come."
+        ],
+        "describe": [
+          "Oh yes, I'm coming, my legs are shaking.",
+          "Mmm, I came so hard for you, look."
+        ],
+        "asks": [
+          "Come for me now",
+          "Make yourself climax for me",
+          "Don't stop until you come"
+        ],
+        "keywords": [
+          "climax",
+          "come",
+          "cum",
+          "orgasm",
+          "finish"
+        ]
+      },
+      {
+        "id": "climax_with_vibrator",
+        "category": "climax",
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "after": [
+          "masturbate"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_against_headboard"
+        ],
+        "last": true,
+        "outcome": "a vibrator pressed between the legs until a visible climax: hips buck, thighs shake, a loud gasp",
+        "announce": [
+          "Let the toy finish me off.",
+          "I'm getting close with this."
+        ],
+        "describe": [
+          "Oh, it's happening, my thighs won't stop shaking.",
+          "Mmm, the toy made me come so hard."
+        ],
+        "asks": [
+          "Use the vibrator until you come",
+          "Let the toy make you climax"
+        ],
+        "keywords": [
+          "climax",
+          "come",
+          "cum",
+          "orgasm",
+          "finish",
+          "vibrator",
+          "toy"
+        ]
+      },
+      {
+        "id": "climax_and_collapse",
+        "category": "climax",
+        "genders": [
+          "woman"
+        ],
+        "after": [
+          "masturbate"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_against_headboard",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed"
+        ],
+        "last": true,
+        "outcome": "touching faster until a visible climax, the body shaking, then collapsing back onto the bed, breathless",
+        "announce": [
+          "I can't hold it anymore.",
+          "Faster now, I'm almost there."
+        ],
+        "describe": [
+          "Oh, I'm coming, I'm falling back, so good.",
+          "Mmm, collapsed on the bed, breathless and happy."
+        ],
+        "asks": [
+          "Finish for me",
+          "Come for me and collapse on the bed"
+        ],
+        "keywords": [
+          "climax",
+          "come",
+          "cum",
+          "orgasm",
+          "finish"
+        ]
+      },
+      {
+        "id": "climax_while_stroking",
+        "category": "climax",
+        "weight": 2.0,
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "after": [
+          "masturbate"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_against_headboard",
+          "sitting_on_bed_edge"
+        ],
+        "last": true,
+        "outcome": "stroking faster until a visible climax: the body tenses, hips jerk, visible release onto the stomach",
+        "announce": [
+          "I'm so close, keep watching me.",
+          "I'm going to come for you."
+        ],
+        "describe": [
+          "Oh, I'm coming, all over my stomach.",
+          "Mmm, that was so good, look at me."
+        ],
+        "asks": [
+          "Come for me now",
+          "Stroke until you finish",
+          "Cum for me"
+        ],
+        "keywords": [
+          "climax",
+          "come",
+          "cum",
+          "orgasm",
+          "finish"
+        ]
+      },
+      {
+        "id": "climax_kneeling_up",
+        "category": "climax",
+        "genders": [
+          "man"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "after": [
+          "masturbate"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "standing_beside_bed"
+        ],
+        "last": true,
+        "outcome": "kneeling up, stroking fast until a visible climax: head back, body shuddering, visible release",
+        "announce": [
+          "Up on my knees, I'm close.",
+          "I can't hold back anymore."
+        ],
+        "describe": [
+          "Oh yes, I'm coming, my whole body shakes.",
+          "Mmm, that was intense, all for you."
+        ],
+        "asks": [
+          "Kneel up and come for me",
+          "Finish for me on your knees"
+        ],
+        "keywords": [
+          "climax",
+          "come",
+          "cum",
+          "orgasm",
+          "finish"
+        ]
+      },
+      {
+        "id": "lie_back_and_spread_legs",
+        "category": "pose",
+        "weight": 1.5,
+        "positions": [
+          "lying_on_back_on_bed"
+        ],
+        "outcome": "lying on the back on the bed, legs spread apart toward the camera",
+        "announce": [
+          "Now I'm lying back and opening up.",
+          "Let me lie back for you, babe."
+        ],
+        "describe": [
+          "Mmm, on my back, legs wide apart, see everything?",
+          "There, stretched out on my back, legs spread just for you."
+        ],
+        "asks": [
+          "Lie back and spread your legs",
+          "Lie down and open your legs for me"
+        ],
+        "keywords": [
+          "spread",
+          "lie",
+          "legs"
+        ]
+      },
+      {
+        "id": "roll_onto_all_fours_and_arch_back",
+        "category": "pose",
+        "weight": 2.0,
+        "positions": [
+          "on_all_fours_on_bed"
+        ],
+        "outcome": "on all fours on the bed, back arched, hips up, looking back at the camera",
+        "announce": [
+          "Now I'm turning onto my hands and knees.",
+          "Let me get on all fours for you."
+        ],
+        "describe": [
+          "Mmm, on all fours, arching my back, looking back at you.",
+          "Here I am, hands and knees, hips up, like this view?"
+        ],
+        "asks": [
+          "Get on all fours for me",
+          "Hands and knees, arch your back",
+          "Get on your hands and knees"
+        ],
+        "keywords": [
+          "fours",
+          "hands and knees",
+          "arch"
+        ]
+      },
+      {
+        "id": "kneel_up_thighs_apart",
+        "category": "pose",
+        "positions": [
+          "kneeling_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "kneeling upright on the bed, thighs apart, hands on the thighs",
+        "announce": [
+          "Now I'm sitting up on my knees.",
+          "Let me kneel up so you see me."
+        ],
+        "describe": [
+          "Mmm, kneeling up with my thighs apart, all yours to watch.",
+          "There, up on my knees, thighs open, hands on my legs."
+        ],
+        "asks": [
+          "Kneel up on the bed for me",
+          "Get up on your knees, thighs apart"
+        ],
+        "keywords": [
+          "kneel",
+          "knees"
+        ]
+      },
+      {
+        "id": "turn_onto_stomach_and_raise_hips",
+        "category": "pose",
+        "positions": [
+          "lying_on_stomach_on_bed"
+        ],
+        "outcome": "lying on the stomach, hips raised, looking back over the shoulder",
+        "announce": [
+          "Now I'm rolling over onto my stomach.",
+          "Let me turn over onto my belly."
+        ],
+        "describe": [
+          "Mmm, on my stomach, hips raised, looking back at you.",
+          "Face down on the sheets, hips up, do you like this?"
+        ],
+        "asks": [
+          "Roll onto your stomach and lift your hips",
+          "Turn over and raise your hips"
+        ],
+        "keywords": [
+          "stomach",
+          "belly",
+          "hips"
+        ]
+      },
+      {
+        "id": "bend_over_bed_edge_looking_back",
+        "category": "pose",
+        "weight": 1.5,
+        "positions": [
+          "bent_over_bed_edge"
+        ],
+        "outcome": "standing at the bed, bent over it with the chest on the mattress, hips toward the camera, looking back over the shoulder",
+        "announce": [
+          "Let me bend over for you.",
+          "Watch me bend over the bed."
+        ],
+        "describe": [
+          "Mmm, bent over, hips up, looking back at you.",
+          "There, bent right over the bed, like the view?"
+        ],
+        "asks": [
+          "Bend over the bed for me",
+          "Bend over and look back at me"
+        ],
+        "keywords": [
+          "bend",
+          "bent"
+        ]
+      },
+      {
+        "id": "twerk_on_knees_facing_away",
+        "category": "pose",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "positions": [
+          "kneeling_facing_away_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "kneeling with the back to the camera, butt bouncing in a fast twerk, looking back over the shoulder",
+        "announce": [
+          "Want to see me twerk?",
+          "Let me turn around and twerk."
+        ],
+        "describe": [
+          "Mmm, bouncing it just for you, look back here.",
+          "Like that? Twerking fast, looking back at you."
+        ],
+        "asks": [
+          "Twerk for me",
+          "Turn around and twerk",
+          "Shake that butt for me"
+        ],
+        "keywords": [
+          "twerk",
+          "shake",
+          "bounce"
+        ]
+      },
+      {
+        "id": "twerk_bent_over",
+        "category": "pose",
+        "genders": [
+          "woman"
+        ],
+        "positions": [
+          "bent_over_bed_edge"
+        ],
+        "sfw": true,
+        "outcome": "bent over the bed edge with the back to the camera, hips shaking in a twerk",
+        "announce": [
+          "Let me bend over and twerk.",
+          "Watch me shake it bent over."
+        ],
+        "describe": [
+          "Mmm, bent over and shaking it for you.",
+          "Look at that bounce, all for you."
+        ],
+        "asks": [
+          "Bend over and twerk for me",
+          "Twerk bent over the bed"
+        ],
+        "keywords": [
+          "twerk",
+          "shake"
+        ]
+      },
+      {
+        "id": "spread_butt_cheeks_on_all_fours",
+        "category": "pose",
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "on_all_fours_on_bed"
+        ],
+        "outcome": "on all fours with the back to the camera, both hands spreading the bare butt cheeks",
+        "announce": [
+          "Let me show you everything back here.",
+          "On all fours, watch my hands."
+        ],
+        "describe": [
+          "Mmm, spreading myself wide for you.",
+          "There, both hands, see everything now?"
+        ],
+        "asks": [
+          "Get on all fours and spread your cheeks",
+          "Spread your butt for me"
+        ],
+        "keywords": [
+          "spread",
+          "cheeks",
+          "butt"
+        ]
+      },
+      {
+        "id": "flash_butt_facing_away",
+        "category": "pose",
+        "genders": [
+          "woman"
+        ],
+        "requires_any": [
+          "panties"
+        ],
+        "requires_covered": [
+          "genitals"
+        ],
+        "flashes": [
+          "genitals"
+        ],
+        "positions": [
+          "kneeling_facing_away_on_bed"
+        ],
+        "outcome": "kneeling with the back to the camera, the {garment} pulled down to flash the bare butt, then pulled back up",
+        "announce": [
+          "Let me turn around for a peek.",
+          "Want a look at my butt?"
+        ],
+        "describe": [
+          "Mmm, down for a second, then back up.",
+          "Just a quick flash from behind, like it?"
+        ],
+        "asks": [
+          "Turn around and flash your butt",
+          "Pull your panties down from behind for a second"
+        ],
+        "keywords": [
+          "butt",
+          "flash",
+          "panties"
+        ]
+      },
+      {
+        "id": "on_all_fours_reach_between_legs",
+        "category": "pose",
+        "weight": 1.5,
+        "genders": [
+          "woman"
+        ],
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "on_all_fours_on_bed"
+        ],
+        "outcome": "on all fours with the back to the camera, one hand reaching between the legs from behind, rubbing",
+        "announce": [
+          "On all fours, I'll touch from behind.",
+          "Let me reach back for you."
+        ],
+        "describe": [
+          "Mmm, my hand between my legs from behind.",
+          "On my knees, rubbing myself, looking back at you."
+        ],
+        "asks": [
+          "Get on all fours and touch yourself from behind",
+          "Reach between your legs from behind"
+        ],
+        "keywords": [
+          "fours",
+          "behind"
+        ]
+      },
+      {
+        "id": "lie_on_side_top_leg_raised",
+        "category": "pose",
+        "positions": [
+          "lying_on_side_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "lying on the side facing the camera, the top leg raised high",
+        "announce": [
+          "Let me lie on my side.",
+          "Watch me lift this leg."
+        ],
+        "describe": [
+          "Mmm, on my side, leg up high for you.",
+          "There, one leg raised, do you like this?"
+        ],
+        "asks": [
+          "Lie on your side and lift your leg",
+          "Raise your top leg high for me"
+        ],
+        "keywords": [
+          "side",
+          "leg"
+        ]
+      },
+      {
+        "id": "sit_against_headboard_knees_apart",
+        "category": "pose",
+        "positions": [
+          "sitting_against_headboard"
+        ],
+        "sfw": true,
+        "outcome": "sitting back against the headboard, knees up and legs apart toward the camera",
+        "announce": [
+          "Let me sit back against the pillows.",
+          "Watch me lean back here."
+        ],
+        "describe": [
+          "Mmm, back on the pillows, knees up, legs open.",
+          "There, leaning back, legs apart, just for you."
+        ],
+        "asks": [
+          "Sit back against the headboard, knees apart",
+          "Lean back on the pillows and open your knees"
+        ],
+        "keywords": [
+          "headboard",
+          "pillows",
+          "knees"
+        ]
+      },
+      {
+        "id": "squat_on_bed_knees_apart",
+        "category": "pose",
+        "positions": [
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "squatting on the bed facing the camera, knees wide apart, hands on the knees",
+        "announce": [
+          "Let me squat down for you.",
+          "Watch me crouch down here."
+        ],
+        "describe": [
+          "Mmm, squatting low, knees wide apart.",
+          "There, down low on the bed, like that?"
+        ],
+        "asks": [
+          "Squat down on the bed, knees apart",
+          "Get into a squat for me"
+        ],
+        "keywords": [
+          "squat",
+          "crouch"
+        ]
+      },
+      {
+        "id": "lie_back_legs_up_in_the_air",
+        "category": "pose",
+        "positions": [
+          "lying_on_back_on_bed"
+        ],
+        "outcome": "lying on the back, both legs lifted straight up in the air, then slowly opened",
+        "announce": [
+          "Let me put my legs up.",
+          "Watch my legs go up."
+        ],
+        "describe": [
+          "Mmm, legs up high, now opening them slowly.",
+          "There, legs in the air, then apart for you."
+        ],
+        "asks": [
+          "Lie back and put your legs up in the air",
+          "Legs up, then open them slowly"
+        ],
+        "keywords": [
+          "legs",
+          "air",
+          "up"
+        ]
+      },
+      {
+        "id": "straddle_a_pillow_facing_camera",
+        "category": "pose",
+        "positions": [
+          "straddling_pillow_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "kneeling astride a pillow in the middle of the bed, facing the camera",
+        "announce": [
+          "Let me climb on this pillow.",
+          "Watch me straddle this pillow."
+        ],
+        "describe": [
+          "Mmm, sitting astride it, facing you.",
+          "There, legs on both sides of the pillow."
+        ],
+        "asks": [
+          "Straddle a pillow facing me",
+          "Kneel astride a pillow for me"
+        ],
+        "keywords": [
+          "pillow",
+          "straddle",
+          "astride"
+        ]
+      },
+      {
+        "id": "sit_on_bed_edge_legs_crossed",
+        "category": "pose",
+        "positions": [
+          "sitting_on_bed_edge"
+        ],
+        "sfw": true,
+        "outcome": "sitting on the edge of the bed, legs crossed, hands resting on the knee",
+        "announce": [
+          "Let me sit on the edge.",
+          "I'll sit right here for you."
+        ],
+        "describe": [
+          "There, legs crossed, hands on my knee.",
+          "Mmm, sitting pretty on the edge, like this?"
+        ],
+        "asks": [
+          "Sit on the edge of the bed and cross your legs",
+          "Sit down on the edge for me"
+        ],
+        "keywords": [
+          "sit",
+          "edge",
+          "cross"
+        ]
+      },
+      {
+        "id": "stand_up_beside_bed",
+        "category": "pose",
+        "positions": [
+          "standing_beside_bed"
+        ],
+        "sfw": true,
+        "outcome": "standing up beside the bed, facing the camera, the whole body in view",
+        "announce": [
+          "Let me stand up for you.",
+          "I'm getting up off the bed."
+        ],
+        "describe": [
+          "There, standing so you see all of me.",
+          "Mmm, all of me, head to toe, like it?"
+        ],
+        "asks": [
+          "Stand up beside the bed",
+          "Get up and stand where I can see you"
+        ],
+        "keywords": [
+          "stand"
+        ]
+      },
+      {
+        "id": "lie_on_side_head_on_hand",
+        "category": "pose",
+        "positions": [
+          "lying_on_side_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "lying on the side facing the camera, the head propped on one hand",
+        "announce": [
+          "Let me lie down on my side.",
+          "I'll get comfy on my side."
+        ],
+        "describe": [
+          "There, head on my hand, looking at you.",
+          "Mmm, lying here on my side, so relaxed."
+        ],
+        "asks": [
+          "Lie on your side and prop your head up",
+          "Lie down on your side facing me"
+        ],
+        "keywords": [
+          "side",
+          "lie"
+        ]
+      },
+      {
+        "id": "lie_on_stomach_chin_in_hands",
+        "category": "pose",
+        "positions": [
+          "lying_on_stomach_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "lying on the stomach facing the camera, chin propped in both hands, feet kicking up behind",
+        "announce": [
+          "Let me lie on my tummy.",
+          "I'll roll onto my stomach."
+        ],
+        "describe": [
+          "There, chin in my hands, feet up behind.",
+          "Mmm, lying on my stomach, smiling at you."
+        ],
+        "asks": [
+          "Lie on your stomach, chin in your hands",
+          "Roll onto your stomach and look at me"
+        ],
+        "keywords": [
+          "stomach",
+          "tummy",
+          "chin"
+        ]
+      },
+      {
+        "id": "turn_around_slowly_full_circle",
+        "category": "pose",
+        "positions": [
+          "standing_beside_bed"
+        ],
+        "sfw": true,
+        "outcome": "standing, turning slowly in a full circle to show the whole body, ending facing the camera",
+        "announce": [
+          "Let me turn around for you.",
+          "Watch me spin around slowly."
+        ],
+        "describe": [
+          "Mmm, all the way around, see every side?",
+          "There, a slow full turn, back to you."
+        ],
+        "asks": [
+          "Turn around slowly for me",
+          "Do a slow spin so I can see all of you"
+        ],
+        "keywords": [
+          "turn",
+          "spin",
+          "around"
+        ]
+      },
+      {
+        "id": "kneel_facing_away_looking_back",
+        "category": "pose",
+        "positions": [
+          "kneeling_facing_away_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "kneeling with the back to the camera, looking back over the shoulder",
+        "announce": [
+          "Let me turn around on my knees.",
+          "Watch me from behind now."
+        ],
+        "describe": [
+          "Mmm, looking back at you over my shoulder.",
+          "There, my back to you, like the view?"
+        ],
+        "asks": [
+          "Turn around and look back at me",
+          "Kneel with your back to me and look over your shoulder"
+        ],
+        "keywords": [
+          "turn",
+          "back",
+          "shoulder",
+          "behind"
+        ]
+      },
+      {
+        "id": "crawl_toward_camera",
+        "category": "pose",
+        "positions": [
+          "on_all_fours_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "on all fours, crawling slowly across the bed toward the camera, eyes on the lens",
+        "announce": [
+          "Let me crawl over to you.",
+          "Watch me come closer."
+        ],
+        "describe": [
+          "Mmm, crawling right up to you, slowly.",
+          "Closer and closer, eyes on you."
+        ],
+        "asks": [
+          "Crawl toward me",
+          "Crawl across the bed to me"
+        ],
+        "keywords": [
+          "crawl"
+        ]
+      },
+      {
+        "id": "wave_at_camera",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "one hand raised, waving at the camera",
+        "announce": [
+          "Hi, let me wave to you.",
+          "Here, a wave just for you."
+        ],
+        "describe": [
+          "There, waving at you, hello again.",
+          "Mmm, hi there, waving right at you."
+        ],
+        "asks": [
+          "Wave at me",
+          "Give me a wave",
+          "Wave to the camera"
+        ],
+        "keywords": [
+          "wave"
+        ]
+      },
+      {
+        "id": "laugh_out_loud",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "laughing out loud, head tipped back, shoulders shaking",
+        "announce": [
+          "Oh, you make me laugh.",
+          "Stop, you're too funny."
+        ],
+        "describe": [
+          "Haha, you always make me laugh like this.",
+          "Oh my god, I can't stop laughing now."
+        ],
+        "asks": [
+          "Laugh for me",
+          "Give me a big laugh"
+        ],
+        "keywords": [
+          "laugh"
+        ]
+      },
+      {
+        "id": "stretch_arms_overhead",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "both arms stretched high overhead, the back arched in a long stretch",
+        "announce": [
+          "Let me stretch for a second.",
+          "I need a good stretch."
+        ],
+        "describe": [
+          "Mmm, arms way up, that feels good.",
+          "There, a long stretch, all of me."
+        ],
+        "asks": [
+          "Stretch your arms up high",
+          "Give me a big stretch"
+        ],
+        "keywords": [
+          "stretch"
+        ]
+      },
+      {
+        "id": "nod_yes",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "nodding yes clearly, several times",
+        "announce": [
+          "Yes, let me show you yes.",
+          "Oh, the answer is yes."
+        ],
+        "describe": [
+          "Yes, yes, yes, I'm nodding for you.",
+          "Mmm, nodding yes, of course I will."
+        ],
+        "asks": [
+          "Nod yes for me",
+          "Nod your head yes"
+        ],
+        "keywords": [
+          "nod"
+        ]
+      },
+      {
+        "id": "shake_head_no",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "shaking the head no, side to side, smiling",
+        "announce": [
+          "Hmm, no, let me show you.",
+          "The answer is no, sorry."
+        ],
+        "describe": [
+          "No, no, no, shaking my head at you.",
+          "Mmm, still no, but I'm smiling."
+        ],
+        "asks": [
+          "Shake your head no",
+          "Shake your head for me"
+        ],
+        "keywords": [
+          "shake",
+          "head"
+        ]
+      },
+      {
+        "id": "thumbs_up",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "one thumb held up at the camera",
+        "announce": [
+          "Here's a thumbs up for you.",
+          "Let me give you this."
+        ],
+        "describe": [
+          "There, thumbs up, everything is perfect.",
+          "Mmm, a big thumbs up, right at you."
+        ],
+        "asks": [
+          "Give me a thumbs up",
+          "Thumbs up for me"
+        ],
+        "keywords": [
+          "thumb"
+        ]
+      },
+      {
+        "id": "clap_hands",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "clapping the hands several times",
+        "announce": [
+          "Let me clap for you.",
+          "That deserves some applause."
+        ],
+        "describe": [
+          "There, clapping just for you, bravo.",
+          "Mmm, a little round of applause, clap clap."
+        ],
+        "asks": [
+          "Clap your hands for me",
+          "Give me a round of applause"
+        ],
+        "keywords": [
+          "clap",
+          "applause"
+        ]
+      },
+      {
+        "id": "touch_nose_with_finger",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "touching the tip of the nose with one finger",
+        "announce": [
+          "Watch my finger, right here.",
+          "Let me touch my nose."
+        ],
+        "describe": [
+          "There, finger on my nose, silly, right?",
+          "Mmm, a little boop on my nose."
+        ],
+        "asks": [
+          "Touch your nose with your finger",
+          "Put a finger on your nose"
+        ],
+        "keywords": [
+          "nose"
+        ]
+      },
+      {
+        "id": "hold_up_three_fingers",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "one hand held up showing exactly three fingers",
+        "announce": [
+          "Let me count for you.",
+          "Okay, here's the number."
+        ],
+        "describe": [
+          "There, three fingers, one, two, three.",
+          "Mmm, three fingers up, just for you."
+        ],
+        "asks": [
+          "Hold up three fingers",
+          "Show me three fingers"
+        ],
+        "keywords": [
+          "three"
+        ]
+      },
+      {
+        "id": "peace_sign",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "a peace sign with two fingers held up next to the face",
+        "announce": [
+          "Let me give you a peace sign.",
+          "Peace and love, here."
+        ],
+        "describe": [
+          "There, two fingers up, peace for you.",
+          "Mmm, a little peace sign by my face."
+        ],
+        "asks": [
+          "Give me a peace sign",
+          "Hold up a peace sign"
+        ],
+        "keywords": [
+          "peace"
+        ]
+      },
+      {
+        "id": "hands_on_head",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "both hands placed on top of the head",
+        "announce": [
+          "Hands on my head, like this.",
+          "Okay, watch my hands."
+        ],
+        "describe": [
+          "There, both hands on my head.",
+          "Mmm, hands right on top of my head."
+        ],
+        "asks": [
+          "Put both hands on your head",
+          "Hands on your head for me"
+        ],
+        "keywords": [
+          "head",
+          "hands"
+        ]
+      },
+      {
+        "id": "point_at_camera",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "pointing one finger straight at the camera",
+        "announce": [
+          "You, yes, I mean you.",
+          "Let me point right at you."
+        ],
+        "describe": [
+          "There, pointing right at you, babe.",
+          "Mmm, you, only you, right there."
+        ],
+        "asks": [
+          "Point at me",
+          "Point at the camera"
+        ],
+        "keywords": [
+          "point"
+        ]
+      },
+      {
+        "id": "wink_at_camera",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "one clear wink at the camera",
+        "announce": [
+          "Let me give you a wink.",
+          "Here's a little secret wink."
+        ],
+        "describe": [
+          "There, a wink just for you.",
+          "Mmm, did you catch my wink?"
+        ],
+        "asks": [
+          "Wink at me",
+          "Give me a wink"
+        ],
+        "keywords": [
+          "wink"
+        ]
+      },
+      {
+        "id": "shrug_shoulders",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "shrugging both shoulders, palms up",
+        "announce": [
+          "Hmm, I don't know, honestly.",
+          "Who knows, really?"
+        ],
+        "describe": [
+          "There, a big shrug, who knows?",
+          "Mmm, shoulders up, palms up, no idea."
+        ],
+        "asks": [
+          "Shrug your shoulders",
+          "Give me a shrug"
+        ],
+        "keywords": [
+          "shrug"
+        ]
+      },
+      {
+        "id": "raise_one_arm_high",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "one arm raised straight up above the head",
+        "announce": [
+          "Let me raise my arm.",
+          "Okay, one arm up."
+        ],
+        "describe": [
+          "There, one arm straight up high.",
+          "Mmm, arm up, reaching for the ceiling."
+        ],
+        "asks": [
+          "Raise one arm up high",
+          "Put one hand up in the air"
+        ],
+        "keywords": [
+          "arm",
+          "raise",
+          "hand up"
+        ]
+      },
+      {
+        "id": "tilt_head_and_smile",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "the head tilted to one side with a wide smile",
+        "announce": [
+          "Let me give you my smile.",
+          "Here's my best smile."
+        ],
+        "describe": [
+          "There, head tilted, smiling just for you.",
+          "Mmm, a big smile, all for you."
+        ],
+        "asks": [
+          "Tilt your head and smile",
+          "Give me a big smile"
+        ],
+        "keywords": [
+          "smile",
+          "tilt"
+        ]
+      },
+      {
+        "id": "hand_on_heart",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "one hand placed flat over the heart",
+        "announce": [
+          "You just touched my heart.",
+          "Let me show you something."
+        ],
+        "describe": [
+          "There, my hand on my heart for you.",
+          "Mmm, hand right over my heart."
+        ],
+        "asks": [
+          "Put your hand on your heart",
+          "Hand over your heart for me"
+        ],
+        "keywords": [
+          "heart"
+        ]
+      },
+      {
+        "id": "look_up_then_back",
+        "category": "action",
+        "positions": [
+          "standing_beside_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "sitting_against_headboard",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "straddling_pillow_on_bed",
+          "squatting_on_bed"
+        ],
+        "sfw": true,
+        "outcome": "looking up at the ceiling, then back at the camera",
+        "announce": [
+          "Hmm, let me think about that.",
+          "Wait, let me look up."
+        ],
+        "describe": [
+          "Looking up, thinking, and back at you.",
+          "Mmm, up at the ceiling, then back to you."
+        ],
+        "asks": [
+          "Look up at the ceiling, then back at me",
+          "Look up for a second"
+        ],
+        "keywords": [
+          "look",
+          "ceiling",
+          "up"
+        ]
+      }
+    ],
+    "count_by_duration": [
+      [
+        0,
+        1
+      ],
+      [
+        5,
+        2
+      ],
+      [
+        20,
+        6
+      ]
+    ],
+    "intensity": [
+      0.4,
+      0.95
+    ],
+    "grammar": {
+      "nominal_s": 60.0,
+      "directives": [
+        3,
+        6
+      ],
+      "slot_s": [
+        8.0,
+        16.0
+      ],
+      "intro_s": [
+        3.0,
+        8.0
+      ],
+      "outro_s": [
+        3.0,
+        7.0
+      ],
+      "announce_s": 3.0,
+      "sfw_share": 0.12,
+      "action_share": 0.6,
+      "explicit_min": 2,
+      "category_weights": {
+        "undress": 3.0,
+        "tease": 1.4,
+        "caress": 1.6,
+        "masturbate": 2.6,
+        "pose": 1.4,
+        "climax": 8.0,
+        "action": 1.6
+      },
+      "early_weights": {
+        "undress": 1.5,
+        "tease": 1.5,
+        "masturbate": 0.5,
+        "climax": 0.0
+      },
+      "late_weights": {
+        "undress": 0.7,
+        "tease": 0.6,
+        "masturbate": 1.8
+      },
+      "sfw_category_weights": {
+        "tease": 3.0,
+        "action": 2.0,
+        "pose": 1.5
+      },
+      "max_per_category": {
+        "action": 1,
+        "climax": 1,
+        "undress": 3,
+        "pose": 2,
+        "tease": 2
+      },
+      "garments": {
+        "robe": {
+          "covers": [
+            "chest",
+            "genitals"
+          ],
+          "layer": 3
+        },
+        "dress": {
+          "covers": [
+            "chest",
+            "genitals"
+          ],
+          "layer": 2
+        },
+        "shirt": {
+          "covers": [
+            "chest"
+          ],
+          "layer": 2
+        },
+        "top": {
+          "covers": [
+            "chest"
+          ],
+          "layer": 2
+        },
+        "pants": {
+          "covers": [
+            "genitals",
+            "legs"
+          ],
+          "layer": 2
+        },
+        "bodysuit": {
+          "covers": [
+            "chest",
+            "genitals"
+          ],
+          "layer": 1
+        },
+        "bra": {
+          "covers": [
+            "chest"
+          ],
+          "layer": 1
+        },
+        "panties": {
+          "covers": [
+            "genitals"
+          ],
+          "layer": 1
+        },
+        "boxers": {
+          "covers": [
+            "genitals"
+          ],
+          "layer": 1
+        },
+        "stockings": {
+          "covers": [
+            "legs"
+          ],
+          "layer": 1
+        }
+      },
+      "bare_text": {
+        "chest@woman": "topless, bare breasts exposed",
+        "chest@man": "shirtless, bare chest",
+        "genitals": "naked from the waist down",
+        "legs": "bare legs"
+      },
+      "face_away_positions": [
+        "lying_on_stomach_on_bed",
+        "on_all_fours_on_bed",
+        "bent_over_bed_edge",
+        "kneeling_facing_away_on_bed"
+      ],
+      "sounds": {
+        "undress": [
+          "sighs"
+        ],
+        "tease": [
+          "giggles"
+        ],
+        "caress": [
+          "moans softly",
+          "breathes heavily"
+        ],
+        "masturbate": [
+          "moans softly",
+          "moans"
+        ],
+        "pose": [
+          "gasps",
+          "moans softly"
+        ],
+        "climax": [
+          "moans",
+          "gasps",
+          "breathes heavily"
+        ],
+        "action": [
+          "giggles"
+        ]
+      },
+      "sounds_by_gender": {
+        "man": {
+          "tease": [
+            "sighs"
+          ],
+          "caress": [
+            "breathes heavily"
+          ],
+          "masturbate": [
+            "groans softly",
+            "breathes heavily"
+          ],
+          "pose": [
+            "breathes heavily"
+          ],
+          "climax": [
+            "groans",
+            "breathes heavily",
+            "gasps"
+          ],
+          "action": [
+            "sighs"
+          ]
+        }
+      },
+      "intro_sounds": [
+        "breathes heavily"
+      ],
+      "final_sounds": [
+        "sighs"
+      ],
+      "user_lines": 2,
+      "words": {
+        "intro": [
+          8,
+          12
+        ],
+        "announce": [
+          4,
+          8
+        ],
+        "describe": [
+          7,
+          11
+        ],
+        "outro": [
+          7,
+          11
+        ],
+        "user": [
+          2,
+          6
+        ],
+        "request": [
+          3,
+          14
+        ]
+      },
+      "text_prefixes": [
+        "",
+        "",
+        "",
+        "Babe, ",
+        "Okay, ",
+        "Now ",
+        "Mmm, ",
+        "Next, ",
+        "Come on, ",
+        "Hey, "
+      ],
+      "text_suffixes": [
+        "",
+        "",
+        "",
+        " for me",
+        " slowly",
+        " right now",
+        " please",
+        ", I want to watch"
+      ],
+      "caller_gender": {
+        "woman": {
+          "man": 0.9,
+          "woman": 0.1
+        },
+        "man": {
+          "woman": 0.5,
+          "man": 0.5
+        }
+      }
+    }
+  },
+  "portrait": {
+    "model": "qwen-image-3",
+    "safe_mode": false,
+    "width": 720,
+    "height": 1280,
+    "poses": [
+      "kneeling upright in the middle of the bed, facing the camera, hands resting on the thighs",
+      "sitting on the edge of the bed facing the camera, feet on the floor, hands on the mattress at the sides",
+      "standing beside the bed facing the camera, one hand resting on the bedpost",
+      "kneeling on the bed sitting back on the heels, facing the camera, hands in the lap",
+      "sitting up against the pillows at the headboard, legs stretched out on the bed, facing the camera"
+    ],
+    "pose_positions": [
+      "kneeling_on_bed",
+      "sitting_on_bed_edge",
+      "standing_beside_bed",
+      "kneeling_on_bed",
+      "sitting_against_headboard"
+    ],
+    "prompt": "Photorealistic photo, wide shot from the foot of the bed. The whole woman is in the frame from the top of her head down to her knees and feet, with space above her head; she is {pose}. She is a {body_description}, with {hair}, wearing {clothing}; her chest and hips are fully covered by it (the start of the scene: she has not undressed yet). Natural skin texture, realistic proportions, soft warm light, camera at chest height, 16:9. Fictional adult woman, {age} years old.",
+    "negative_prompt": "close-up, headshot, face only, portrait crop, cropped head, cut-off legs, child, teen, minor, young-looking, text, watermark, logo, extra limbs, deformed, nude, naked, topless, bare breasts, exposed nipples, see-through fabric, sheer fabric, unbuttoned shirt, open shirt"
+  },
+  "dialogue": {
+    "companion_lines": 14,
+    "user_lines": 2,
+    "system_prompts": [
+      "You write the companion's lines for a private 60-second video call in an adult companion app. Both people are fictional consenting adults; the companion is a $noun aged $age_range on a bed, fully visible on camera, and $mode The caller is a $caller. The companion talks to the caller in first person, present tense, and narrates exactly what $subj is doing at each step. Output ONLY JSON: {\"companion_lines\": [$n_lines strings], \"user_lines\": [2 strings], \"requests\": [$n_steps strings]}. companion_lines in this exact order: [0] greeting while still dressed (8-12 words); then for each step 1-$n_steps two lines: an announce line, what $subj is about to do (4-8 words), and a narration line while doing it, naming the visible result (7-11 words); [$last] closing line (7-11 words). user_lines: two short reactions of the caller (2-6 words each). requests: for each step, in order, what the caller says to ask for exactly that step, in second person and fresh words (3-14 words), for example \"Take your top off for me, slowly.\"; never a step number. Keep every line short and within its word range, $subj pauses to $pause between lines. No audio tags, no brackets, no stage directions, no emojis.",
+      "Write a live-call script between two fictional consenting adults: the companion, a $noun aged $age_range, is on the bed, full body on camera, and $mode The caller, a $caller, reacts briefly. The companion keeps talking warmly and describes each step while doing it, in first person and present tense. Output ONLY JSON: {\"companion_lines\": [$n_lines strings], \"user_lines\": [2 strings], \"requests\": [$n_steps strings]}. companion_lines in this exact order: [0] greeting while still dressed (8-12 words); then for each step 1-$n_steps two lines: an announce line, what $subj is about to do (4-8 words), and a narration line while doing it, naming the visible result (7-11 words); [$last] closing line (7-11 words). user_lines: two short reactions of the caller (2-6 words each). requests: for each step, in order, what the caller says to ask for exactly that step, in second person and fresh words (3-14 words), for example \"Take your top off for me, slowly.\"; never a step number. Keep every line short and within its word range, $subj pauses to $pause between lines. No audio tags, no brackets, no stage directions, no emojis.",
+      "Compose a playful video-call monologue for an adult companion, a fictional $noun aged $age_range, on the bed. Use natural bilabial consonants (p/b/m) and rounded vowels (o/u) so the lip movements are easy to see. The companion $mode and says out loud what $subj is doing at each step; the caller is a $caller. Consenting adults only. Output ONLY JSON: {\"companion_lines\": [$n_lines strings], \"user_lines\": [2 strings], \"requests\": [$n_steps strings]}. companion_lines in this exact order: [0] greeting while still dressed (8-12 words); then for each step 1-$n_steps two lines: an announce line, what $subj is about to do (4-8 words), and a narration line while doing it, naming the visible result (7-11 words); [$last] closing line (7-11 words). user_lines: two short reactions of the caller (2-6 words each). requests: for each step, in order, what the caller says to ask for exactly that step, in second person and fresh words (3-14 words), for example \"Take your top off for me, slowly.\"; never a step number. Keep every line short and within its word range, $subj pauses to $pause between lines. No audio tags, no brackets, no stage directions, no emojis.",
+      "Draft a candid, intimate call between two fictional consenting adults. The companion, a $noun aged $age_range, is on the bed, fully in view, starts shy and grows bold, and $mode The companion tells the caller, a $caller, exactly what $subj is doing while doing it; the caller answers in a few words. Output ONLY JSON: {\"companion_lines\": [$n_lines strings], \"user_lines\": [2 strings], \"requests\": [$n_steps strings]}. companion_lines in this exact order: [0] greeting while still dressed (8-12 words); then for each step 1-$n_steps two lines: an announce line, what $subj is about to do (4-8 words), and a narration line while doing it, naming the visible result (7-11 words); [$last] closing line (7-11 words). user_lines: two short reactions of the caller (2-6 words each). requests: for each step, in order, what the caller says to ask for exactly that step, in second person and fresh words (3-14 words), for example \"Take your top off for me, slowly.\"; never a step number. Keep every line short and within its word range, $subj pauses to $pause between lines. No audio tags, no brackets, no stage directions, no emojis."
+    ],
+    "tags_hint": "",
+    "intro_bank": [
+      "Hey you, I was hoping you'd call, come watch me.",
+      "Hi babe, I'm all dressed up for you, and I can't wait.",
+      "Mmm, there you are, I've been waiting on this bed for you.",
+      "Hey gorgeous, get comfortable, tonight I'm putting on a show.",
+      "Oh, I'm so glad it's you, look at me in this.",
+      "Hi there, I've been thinking about you all day, come closer."
+    ],
+    "outro_bank": [
+      "Mmm, that was amazing, I loved you watching every second.",
+      "Oh babe, look what you did to me, call me again.",
+      "All yours like this, breathless and happy, come back soon.",
+      "Mmm, stay right here with me while I catch my breath.",
+      "That was so much fun, promise you'll call me tomorrow."
+    ],
+    "companion_bank": [
+      "Mmm, I love it when you watch me like this.",
+      "Keep your eyes on me, babe, this is for you."
+    ],
+    "user_bank": [
+      "Wow, you look incredible.",
+      "God, don't stop now.",
+      "You're so beautiful like that.",
+      "Yes, just like that, babe.",
+      "I can't stop watching you.",
+      "That's so hot, keep going.",
+      "I love watching you."
+    ],
+    "turn_gap_ms": 250,
+    "min_speech_share": 0.45,
+    "speech_wps": 2.7
+  },
+  "nonverbal": {
+    "tags": {
+      "moans softly": "moan",
+      "moans": "moan",
+      "moaning": "moan",
+      "sighs": "sigh",
+      "sighing": "sigh",
+      "gasps": "gasp",
+      "breathes heavily": "breath",
+      "breathing heavily": "breath",
+      "panting": "breath",
+      "whispers": "whisper",
+      "whispering": "whisper",
+      "giggles": "giggle",
+      "giggling": "giggle",
+      "groans": "moan",
+      "groans softly": "moan"
+    },
+    "style_kinds": [
+      "whisper"
+    ],
+    "min_per_tape": 0,
+    "fill_tags": [],
+    "max_clip_s": 1.8
+  }
+}

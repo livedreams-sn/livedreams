@@ -1,0 +1,10 @@
+/var/log/livecam-validator/*.log {
+    daily
+    rotate 14
+    maxsize 200M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}

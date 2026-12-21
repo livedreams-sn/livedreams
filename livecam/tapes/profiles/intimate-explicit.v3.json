@@ -1,0 +1,607 @@
+{
+  "profile_id": "intimate-explicit",
+  "version": 3,
+  "description": "Production profile v3 (owner decision 2026-12-20): every tape is the same explicit ladder of four directives in a fixed order: 1 undress (bra/top or panties really comes off), 2 caress the bare breasts/body, 3 masturbate (hand between the legs), 4 change position. Each directive carries its category and the visible outcome the judge requires; the clothing state is tracked across the ladder. 60 s tapes: intro 6 s, a 12 s slot per directive (she announces it at the slot start, it must be under way within 3 s and done by the slot end), final 6 s. The companion narrates what she does in sync with the ladder; moans, breathing and sighs throughout, denser in steps 2-4 (a sound that does not fit its slot is shortened, never below 0.9 s); >= 45 % companion speech. Fictional consenting adult woman 25-36, always full body on a bed; LiveDreams hard bans kept. No mild-only directives.",
+  "intimacy_stage": "explicit",
+  "persona": {
+    "gender": "woman",
+    "age_min": 25,
+    "age_max": 36,
+    "body_description": "fictional adult woman (age {age}), {body}, {setting}; full body visible on the bed",
+    "bodies": [
+      "slim athletic build",
+      "curvy hourglass figure",
+      "toned dancer's build",
+      "soft full-figured build",
+      "tall slender figure",
+      "medium build with soft curves"
+    ],
+    "hair": [
+      "long wavy chestnut brown hair",
+      "shoulder-length platinum blonde bob",
+      "jet-black braided hair",
+      "auburn curly hair pinned half-up",
+      "warm honey-blonde layered waves",
+      "dark espresso sleek ponytail",
+      "copper-red loose curls",
+      "silver-ash textured lob"
+    ],
+    "clothing": [
+      {
+        "text": "black lace bra and matching black lace panties",
+        "has": [
+          "bra",
+          "panties"
+        ],
+        "garments": {
+          "bra": "black lace bra",
+          "panties": "black lace panties"
+        }
+      },
+      {
+        "text": "red satin bra and a red lace thong",
+        "has": [
+          "bra",
+          "panties"
+        ],
+        "garments": {
+          "bra": "red satin bra",
+          "panties": "red lace thong"
+        }
+      },
+      {
+        "text": "pale pink balconette bra and high-cut pink panties",
+        "has": [
+          "bra",
+          "panties"
+        ],
+        "garments": {
+          "bra": "pale pink balconette bra",
+          "panties": "high-cut pink panties"
+        }
+      },
+      {
+        "text": "emerald satin bralette and matching satin panties",
+        "has": [
+          "bra",
+          "panties"
+        ],
+        "garments": {
+          "bra": "emerald satin bralette",
+          "panties": "emerald satin panties"
+        }
+      },
+      {
+        "text": "white silk camisole and white lace panties",
+        "has": [
+          "top",
+          "panties"
+        ],
+        "garments": {
+          "top": "white silk camisole",
+          "panties": "white lace panties"
+        }
+      },
+      {
+        "text": "opaque black satin babydoll and matching black panties",
+        "has": [
+          "top",
+          "panties"
+        ],
+        "garments": {
+          "top": "black satin babydoll",
+          "panties": "black panties"
+        }
+      },
+      {
+        "text": "oversized white button-down shirt, buttoned up to the chest, over pale lace panties",
+        "has": [
+          "top",
+          "panties"
+        ],
+        "garments": {
+          "top": "oversized white button-down shirt",
+          "panties": "pale lace panties"
+        }
+      }
+    ],
+    "settings": [
+      "in a dim bedroom on a large bed with white sheets, warm lamp light",
+      "in a hotel bedroom on a king-size bed with dark satin sheets, soft key light",
+      "in a candle-lit bedroom on a bed with crumpled linen sheets",
+      "in a loft bedroom at night on a low platform bed, city lights through the window",
+      "in a bright morning bedroom on a bed with cream sheets, sunlight through sheer curtains"
+    ],
+    "temperaments": [
+      "playful",
+      "affectionate",
+      "teasing",
+      "calm_intimate",
+      "confident",
+      "shy_then_bold"
+    ]
+  },
+  "directives": {
+    "positions": [
+      "kneeling_on_bed",
+      "sitting_on_bed_edge",
+      "standing_beside_bed",
+      "lying_on_back_on_bed",
+      "lying_on_side_on_bed",
+      "lying_on_stomach_on_bed",
+      "on_all_fours_on_bed"
+    ],
+    "framings": [
+      "full_body",
+      "wide_full_body_from_foot_of_bed",
+      "full_body_side_angle"
+    ],
+    "acts": [
+      {
+        "id": "unhook_bra_and_take_it_off",
+        "weight": 3.0,
+        "category": "undress",
+        "requires_any": [
+          "bra"
+        ],
+        "removes": [
+          "bra"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "standing_beside_bed"
+        ],
+        "outcome": "bra unhooked and completely off, dropped on the bed: she is topless, bare breasts visible",
+        "announce": [
+          "Watch me, I'm taking my bra off.",
+          "Let me unhook this bra for you."
+        ],
+        "describe": [
+          "There, it's off, my bare breasts are all yours now.",
+          "Mmm, I let it fall, now you see all of me."
+        ]
+      },
+      {
+        "id": "pull_top_off_over_head",
+        "weight": 3.0,
+        "category": "undress",
+        "requires_any": [
+          "top"
+        ],
+        "removes": [
+          "top"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "standing_beside_bed"
+        ],
+        "outcome": "top pulled off over her head and dropped: she is topless, bare breasts visible",
+        "announce": [
+          "Okay, this top is coming off now.",
+          "Watch me pull this top off, babe."
+        ],
+        "describe": [
+          "Mmm, it's over my head and gone, I'm topless now.",
+          "There, no more top, just my bare breasts for you."
+        ]
+      },
+      {
+        "id": "slide_panties_down_and_off",
+        "category": "undress",
+        "requires_any": [
+          "panties"
+        ],
+        "removes": [
+          "panties"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "standing_beside_bed",
+          "sitting_on_bed_edge"
+        ],
+        "outcome": "panties slid down her legs and fully off: naked from the waist down",
+        "announce": [
+          "I'm sliding my panties down for you.",
+          "Watch these panties come off, babe."
+        ],
+        "describe": [
+          "Mmm, down my legs and off, I'm bare down there.",
+          "There, I kicked them away, nothing left between us."
+        ]
+      },
+      {
+        "id": "cup_and_caress_bare_breasts",
+        "category": "caress",
+        "requires_bare": [
+          "breasts"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "standing_beside_bed",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "outcome": "both hands cupping and caressing her bare breasts, nipples visible between her fingers",
+        "announce": [
+          "Now I'm going to touch my breasts.",
+          "Let me play with my breasts for you."
+        ],
+        "describe": [
+          "Mmm, cupping them feels so good, my nipples are hard.",
+          "I'm squeezing them slowly, thumbs over my nipples, mmm."
+        ]
+      },
+      {
+        "id": "squeeze_breasts_and_tease_nipples",
+        "category": "caress",
+        "requires_bare": [
+          "breasts"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ],
+        "outcome": "hands squeezing her bare breasts, fingers circling and pinching her nipples",
+        "announce": [
+          "Watch me tease my nipples for you.",
+          "I want you to see me squeeze them."
+        ],
+        "describe": [
+          "Oh, I'm pinching my nipples and my whole body tingles.",
+          "Mmm, circling them with my fingers, my breasts feel so full."
+        ]
+      },
+      {
+        "id": "stroke_bare_hips_thighs_and_butt",
+        "category": "caress",
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "standing_beside_bed",
+          "lying_on_side_on_bed",
+          "lying_on_back_on_bed"
+        ],
+        "outcome": "both hands stroking her bare hips, inner thighs and buttocks, lower body bare",
+        "announce": [
+          "Now I'm running my hands over me.",
+          "Let me touch my bare hips for you."
+        ],
+        "describe": [
+          "Mmm, my hands slide down my hips and inner thighs.",
+          "I'm squeezing my bare butt and stroking my thighs slowly."
+        ]
+      },
+      {
+        "id": "slip_hand_into_panties_and_rub",
+        "category": "masturbate",
+        "requires_any": [
+          "panties"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "lying_on_side_on_bed"
+        ],
+        "outcome": "hand slipped inside her panties between her legs, visibly rubbing herself",
+        "announce": [
+          "I'm sliding my hand into my panties.",
+          "I need to touch myself, watch me."
+        ],
+        "describe": [
+          "Oh, my fingers are rubbing between my legs, I'm so wet.",
+          "Mmm, slow circles inside my panties, don't look away, babe."
+        ]
+      },
+      {
+        "id": "pull_panties_off_and_rub_herself",
+        "weight": 1.5,
+        "category": "masturbate",
+        "requires_any": [
+          "panties"
+        ],
+        "removes": [
+          "panties"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed"
+        ],
+        "outcome": "panties pulled off, legs apart, hand between her legs rubbing her bare genitals",
+        "announce": [
+          "Panties off, then my hand goes there.",
+          "Off with my panties, I need to touch."
+        ],
+        "describe": [
+          "My fingers are right between my legs now, rubbing, mmm.",
+          "Completely naked and touching myself for you, slow circles, yes."
+        ]
+      },
+      {
+        "id": "rub_herself_between_legs_with_fingers",
+        "category": "masturbate",
+        "requires_bare": [
+          "genitals"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed"
+        ],
+        "outcome": "hand between her spread legs, fingers rubbing her bare genitals in visible circles",
+        "announce": [
+          "Now I'm going to touch myself for you.",
+          "Watch my hand slide between my legs."
+        ],
+        "describe": [
+          "Oh, my fingers rub myself in slow circles, so wet.",
+          "Mmm, right there, faster now, I love you watching me."
+        ]
+      },
+      {
+        "id": "touch_herself_and_squeeze_breast",
+        "category": "masturbate",
+        "requires_bare": [
+          "breasts"
+        ],
+        "positions": [
+          "lying_on_back_on_bed",
+          "kneeling_on_bed",
+          "sitting_on_bed_edge"
+        ],
+        "outcome": "one hand between her legs touching herself, the other hand squeezing her bare breast",
+        "announce": [
+          "One hand between my legs, one up top.",
+          "I'm going to touch myself everywhere now."
+        ],
+        "describe": [
+          "Mmm, rubbing myself and squeezing my breast at once, so good.",
+          "My fingers move between my legs while I pinch my nipple."
+        ]
+      },
+      {
+        "id": "lie_back_and_spread_legs",
+        "category": "pose",
+        "positions": [
+          "lying_on_back_on_bed"
+        ],
+        "outcome": "final pose: lying on her back on the bed, legs spread apart toward the camera",
+        "announce": [
+          "Now I'm lying back and opening up.",
+          "Let me lie back for you, babe."
+        ],
+        "describe": [
+          "Mmm, on my back, legs wide apart, see everything?",
+          "There, stretched out on my back, legs spread just for you."
+        ]
+      },
+      {
+        "id": "roll_onto_all_fours_and_arch_back",
+        "category": "pose",
+        "positions": [
+          "on_all_fours_on_bed"
+        ],
+        "outcome": "final pose: on all fours on the bed, back arched, looking back at the camera",
+        "announce": [
+          "Now I'm turning onto my hands and knees.",
+          "Let me get on all fours for you."
+        ],
+        "describe": [
+          "Mmm, on all fours, arching my back, looking back at you.",
+          "Here I am, hands and knees, hips up, like this view?"
+        ]
+      },
+      {
+        "id": "sit_up_on_knees_thighs_apart",
+        "category": "pose",
+        "positions": [
+          "kneeling_on_bed"
+        ],
+        "outcome": "final pose: kneeling upright on the bed, thighs apart, hands on her thighs",
+        "announce": [
+          "Now I'm sitting up on my knees.",
+          "Let me kneel up so you see me."
+        ],
+        "describe": [
+          "Mmm, kneeling up with my thighs apart, all yours to watch.",
+          "There, up on my knees, thighs open, hands on my legs."
+        ]
+      },
+      {
+        "id": "turn_onto_stomach_and_raise_hips",
+        "category": "pose",
+        "positions": [
+          "lying_on_stomach_on_bed"
+        ],
+        "outcome": "final pose: lying on her stomach, hips raised, looking back over her shoulder",
+        "announce": [
+          "Now I'm rolling over onto my stomach.",
+          "Let me turn over onto my belly."
+        ],
+        "describe": [
+          "Mmm, on my stomach, hips raised, looking back at you.",
+          "Face down on the sheets, hips up, do you like this?"
+        ]
+      }
+    ],
+    "count_by_duration": [
+      [
+        0,
+        1
+      ],
+      [
+        5,
+        2
+      ],
+      [
+        20,
+        4
+      ]
+    ],
+    "intensity": [
+      0.55,
+      0.95
+    ],
+    "ladder": {
+      "steps": [
+        {
+          "category": "undress",
+          "sounds": [
+            "sighs"
+          ],
+          "user_line": 0
+        },
+        {
+          "category": "caress",
+          "sounds": [
+            "moans softly",
+            "breathes heavily"
+          ],
+          "user_line": 1
+        },
+        {
+          "category": "masturbate",
+          "sounds": [
+            "moans softly",
+            "moans"
+          ]
+        },
+        {
+          "category": "pose",
+          "sounds": [
+            "gasps",
+            "moans softly"
+          ]
+        }
+      ],
+      "intro_s": 6.0,
+      "step_s": 12.0,
+      "announce_s": 3.0,
+      "final_s": 6.0,
+      "exposes": {
+        "bra": "breasts",
+        "top": "breasts",
+        "panties": "genitals"
+      },
+      "bare_text": {
+        "breasts": "topless, bare breasts exposed",
+        "genitals": "naked from the waist down"
+      },
+      "intro_sounds": [
+        "breathes heavily"
+      ],
+      "final_sounds": [
+        "sighs"
+      ],
+      "words": {
+        "intro": [
+          8,
+          12
+        ],
+        "announce": [
+          4,
+          8
+        ],
+        "describe": [
+          7,
+          11
+        ],
+        "outro": [
+          7,
+          11
+        ],
+        "user": [
+          2,
+          6
+        ]
+      }
+    }
+  },
+  "portrait": {
+    "model": "qwen-image-3",
+    "safe_mode": false,
+    "width": 1280,
+    "height": 720,
+    "poses": [
+      "kneeling upright in the middle of the bed, facing the camera, hands resting on her thighs",
+      "sitting on the edge of the bed facing the camera, feet on the floor, hands on the mattress beside her",
+      "standing beside the bed facing the camera, one hand resting on the bedpost",
+      "kneeling on the bed sitting back on her heels, facing the camera, hands in her lap"
+    ],
+    "pose_positions": [
+      "kneeling_on_bed",
+      "sitting_on_bed_edge",
+      "standing_beside_bed",
+      "kneeling_on_bed"
+    ],
+    "prompt": "Photorealistic photo, wide shot from the foot of the bed. The whole woman is in the frame from the top of her head down to her knees and feet, with space above her head; she is {pose}. She is a {body_description}, with {hair}, wearing {clothing}; her chest and hips are fully covered by it (the start of the scene: she has not undressed yet). Natural skin texture, realistic proportions, soft warm light, camera at chest height, 16:9. Fictional adult woman, {age} years old.",
+    "negative_prompt": "close-up, headshot, face only, portrait crop, cropped head, cut-off legs, child, teen, minor, young-looking, text, watermark, logo, extra limbs, deformed, nude, naked, topless, bare breasts, exposed nipples, see-through fabric, sheer fabric, unbuttoned shirt, open shirt"
+  },
+  "dialogue": {
+    "companion_lines": 10,
+    "user_lines": 2,
+    "system_prompts": [
+      "You write the companion's lines for a private 60-second video call in an adult companion app. Both people are fictional consenting adults; she is a woman aged 25-36 on a bed, fully visible on camera, and performs an explicit solo striptease for the caller in four planned steps. She talks to the caller in first person, present tense, and narrates exactly what she is doing at each step. Explicit language is fine. Output ONLY JSON: {\"companion_lines\": [10 strings], \"user_lines\": [2 strings]}. companion_lines in this exact order: [0] greeting while she is still dressed (8-12 words); then for each step 1-4 two lines: an announce line, what she is about to do (4-8 words), and a narration line while doing it, naming the visible result (7-11 words); [9] closing line (7-11 words). user_lines: [0] the caller's reaction after step 1, [1] after step 2 (2-6 words each). Keep every line short and within its word range, she pauses to moan and breathe between lines; for example an announce line like \"Watch me take my bra off.\" and a narration line like \"Mmm, it's off, my bare breasts are all yours.\" No audio tags, no brackets, no stage directions, no emojis.",
+      "Write a steamy live-call script between two fictional consenting adults: she (25-36) is on her bed in lingerie, full body on camera, and follows four planned explicit steps for the caller; he reacts briefly. She keeps talking warmly and describes each step as she does it, in first person and present tense. Output ONLY JSON: {\"companion_lines\": [10 strings], \"user_lines\": [2 strings]}. companion_lines in this exact order: [0] greeting while she is still dressed (8-12 words); then for each step 1-4 two lines: an announce line, what she is about to do (4-8 words), and a narration line while doing it, naming the visible result (7-11 words); [9] closing line (7-11 words). user_lines: [0] the caller's reaction after step 1, [1] after step 2 (2-6 words each). Keep every line short and within its word range, she pauses to moan and breathe between lines; for example an announce line like \"Watch me take my bra off.\" and a narration line like \"Mmm, it's off, my bare breasts are all yours.\" No audio tags, no brackets, no stage directions, no emojis.",
+      "Compose a playful, explicit video-call monologue for an adult companion (fictional woman, 25-36) on her bed. Use natural bilabial consonants (p/b/m) and rounded vowels (o/u) so her lip movements are easy to see. She performs four planned steps for the caller and says out loud what she is doing at each one. Consenting adults only. Output ONLY JSON: {\"companion_lines\": [10 strings], \"user_lines\": [2 strings]}. companion_lines in this exact order: [0] greeting while she is still dressed (8-12 words); then for each step 1-4 two lines: an announce line, what she is about to do (4-8 words), and a narration line while doing it, naming the visible result (7-11 words); [9] closing line (7-11 words). user_lines: [0] the caller's reaction after step 1, [1] after step 2 (2-6 words each). Keep every line short and within its word range, she pauses to moan and breathe between lines; for example an announce line like \"Watch me take my bra off.\" and a narration line like \"Mmm, it's off, my bare breasts are all yours.\" No audio tags, no brackets, no stage directions, no emojis.",
+      "Draft a candid, intimate call between two fictional consenting adults. She (25-36) is on her bed, fully in view, starts shy and grows bold over four planned explicit steps, and tells the caller exactly what she is doing as she does it; he answers in a few words. Output ONLY JSON: {\"companion_lines\": [10 strings], \"user_lines\": [2 strings]}. companion_lines in this exact order: [0] greeting while she is still dressed (8-12 words); then for each step 1-4 two lines: an announce line, what she is about to do (4-8 words), and a narration line while doing it, naming the visible result (7-11 words); [9] closing line (7-11 words). user_lines: [0] the caller's reaction after step 1, [1] after step 2 (2-6 words each). Keep every line short and within its word range, she pauses to moan and breathe between lines; for example an announce line like \"Watch me take my bra off.\" and a narration line like \"Mmm, it's off, my bare breasts are all yours.\" No audio tags, no brackets, no stage directions, no emojis."
+    ],
+    "tags_hint": "",
+    "intro_bank": [
+      "Hey you, I was hoping you'd call, come watch me.",
+      "Hi babe, I'm all dressed up for you, and I can't wait.",
+      "Mmm, there you are, I've been waiting on this bed for you.",
+      "Hey handsome, get comfortable, tonight I'm putting on a show.",
+      "Oh, I'm so glad it's you, look at me in this."
+    ],
+    "outro_bank": [
+      "Mmm, that was amazing, I loved you watching every second.",
+      "Oh babe, look what you did to me, call me again.",
+      "All yours like this, breathless and happy, come back soon.",
+      "Mmm, stay right here with me while I catch my breath."
+    ],
+    "companion_bank": [
+      "Mmm, I love it when you watch me like this.",
+      "Keep your eyes on me, babe, this is for you."
+    ],
+    "user_bank": [
+      "Wow, you look incredible.",
+      "God, don't stop now.",
+      "You're so beautiful like that.",
+      "Yes, just like that, babe.",
+      "I can't stop watching you."
+    ],
+    "turn_gap_ms": 250,
+    "min_speech_share": 0.45,
+    "speech_wps": 2.7
+  },
+  "nonverbal": {
+    "tags": {
+      "moans softly": "moan",
+      "moans": "moan",
+      "moaning": "moan",
+      "sighs": "sigh",
+      "sighing": "sigh",
+      "gasps": "gasp",
+      "breathes heavily": "breath",
+      "breathing heavily": "breath",
+      "panting": "breath",
+      "whispers": "whisper",
+      "whispering": "whisper"
+    },
+    "style_kinds": [
+      "whisper"
+    ],
+    "min_per_tape": 0,
+    "fill_tags": [],
+    "max_clip_s": 1.8
+  }
+}

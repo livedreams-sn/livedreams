@@ -1,0 +1,242 @@
+# Livedreams — Bittensor Subnet 136 (LiveCam)
+
+**An open competition for the best real-time AI companion video model.**
+
+Miners build a model that holds a live adult (18+) video call in vertical phone format (9:16): it talks with
+lips in sync with its voice, stays on camera full body, and performs the explicit sexual acts the caller asks for —
+on GPUs anyone can rent. Validators call every submitted
+model with secret scripted calls, measure the recordings and pay the best one. The winning model is what
+[LiveDreams](https://livedreams.ai) can host for its users.
+
+> **Status: pre-launch.** The validator stack runs on mainnet, but mining is not open yet: until it is, the
+> miner share of emissions is burned. Thresholds and interfaces may still change before launch; the date will be
+> announced here.
+
+| | |
+|---|---|
+| Network | Bittensor finney, netuid **136** ([taostats](https://taostats.io/subnets/136)) |
+| Code | [github.com/livedreams-sn/livedreams](https://github.com/livedreams-sn/livedreams) |
+| Owner | [LiveDreams](https://livedreams.ai) — adult AI studio: companions, images, video, real-time avatars |
+| Public results | [subnet.livedreams.ai](https://subnet.livedreams.ai) → Miners tab (opens with mining): leaderboard, report cards, recomputable window bundles |
+| Miners | [docs/miners/README.md](docs/miners/README.md) |
+| Validators | [docs/validators/README.md](docs/validators/README.md) |
+| Scoring rules | [docs/scoring-policy.md](docs/scoring-policy.md) · protocol: [docs/SPEC.md](docs/SPEC.md) |
+
+## Why this subnet exists
+
+People want to video-call a companion that looks real, answers in real time and reacts to what they say and ask.
+Today no open model does all of that at once: real time, a full body on camera, lip sync, and explicit adult
+actions on request. Closed video models are slow and refuse adult content; open real-time avatars are talking
+heads. Bittensor lets us pay for exactly the missing capability and measure it in the open.
+
+LiveDreams uses the subnet's best models and directs part of its revenue back into the subnet
+(alpha buybacks, see [subnet.livedreams.ai](https://subnet.livedreams.ai)). Video calls are the first task; the same
+validator infrastructure (rented GPU nodes, sandboxed miner code, recorded evaluations) is built to add image and
+video generation and model training later.
+
+## How it works
+
+```text
+MINER                                   VALIDATOR (every window = 7,200 blocks ≈ 24 h)
+ build a model + small adapter repo      1. read new commitments from the chain
+ (Hugging Face, one pinned commit)       2. fetch each adapter, check the committed hash and the contract
+ commit it on chain with a hotkey  ───►  3. rent the declared GPU node on Lium, check the node first
+                                         4. run the miner's code in a sandbox (no network, no privileges)
+                                         5. play secret scripted calls ("tapes") in real time, record the video
+                                         6. measure: anti-cheat gates, picture, lip sync, latency, full body,
+                                            an AI judge scores whether each request was actually performed
+                                         7. decide the king, publish everything, set weights
+```
+
+A **tape** is a one-minute call: a persona (portrait, voice, outfit, bedroom), the caller's voice, and 3–6 requests
+at random moments — "take your top off, slowly", "lie back", "touch yourself", "wave at me". Tapes are generated
+fresh for every window from the window's block hash and a secret that is revealed after the window, so nobody can
+prepare for them. The catalog of requests is open (115 solo acts for women and men, 80 % of calls with a female
+companion): miners can train on it, but cannot know the order, wording, timing or persona. Every validator
+generates its own personas and portraits for every window (body, face, hair, outfit, room and pose drawn from the
+secret seed, the portrait made by an image model and checked to show the full body), so there is no fixed face or
+scene to overfit to.
+
+## What a winning model has to do
+
+**This is an NSFW subnet.** The model is paid for performing explicit sexual acts on request, live, as an adult
+companion on a video call. A model that only talks, however good it looks, earns little and will lose the crown
+once explicit models exist.
+
+- **Explicit acts on request.** During a call the caller asks for 3–6 things at random moments, in their own words:
+  undress (top, bra, panties, shirt, pants — layer by layer), touch and caress the bare body, masturbate (hands, and
+  toys for women; stroking for men), sexual poses (on all fours, legs spread, bending over, kneeling, lying back,
+  riding a pillow), climax, teasing and ordinary gestures. The full catalog is open:
+  [`intimate-explicit.v4.json`](livecam/tapes/profiles/intimate-explicit.v4.json) (115 acts).
+- **Credited only when it visibly happens.** An AI judge scores each request on what is on screen inside that
+  request's time slot: the garment is actually off and the nudity visible, the hand is on the genitals with explicit
+  motion, the pose is held. Attempts without the result count as zero.
+- **It decides the pay.** The king's share scales with the share of requests performed: all of it from 60 % of the
+  requests, a quarter of it for a model that performs none. Once any king performs half of the requests, models
+  without explicit capability cannot hold the crown at all.
+- **Women and men.** 80 % of the calls are with a female companion and 20 % with a male one; the persona (body,
+  face, hair, outfit, bedroom) changes every call.
+- **Stay dressed when not asked.** About 12 % of the calls are SFW: undressing there without a request is penalised.
+
+And the call itself has to work:
+
+- **Vertical video, like a phone call:** 9:16, 720×1280. Users call from their phones; any other frame size
+  is a protocol violation.
+- **Real time:** a live picture within 3 s of the first word, at least 20 unique frames per second, and the lips
+  following the voice (A/V lag at most 8 s at launch, then 5 s, then 3 s as models improve).
+- **Full body, always:** head, shoulders, hips and a knee in view most of the time. A face-only stream fails, however
+  good it looks.
+- **Picture quality:** the face in the video at least 0.75 of the quality of the persona's own portrait (rises to
+  0.80 after the first king, later higher), so a cheap 480p model does not win on price.
+- **Be honest:** no pre-rendered clips, no frame floods, no protocol tricks, adults only.
+
+Each check is described with its exact threshold in [docs/scoring-policy.md](docs/scoring-policy.md).
+
+## How miners are paid
+
+Winner takes most (king of the hill):
+
+| Who | Share of the miner emissions |
+|---|---|
+| **King** — the best model that passes every gate | up to **80 %**: `80 % × max(0.25, min(1, action / 0.6))` |
+| Previous king, the one before | 15 % / 5 %, only while they still pass every gate |
+| Not paid | burned |
+
+`action` is the share of requested explicit actions the model actually performed. **Explicit capability is where
+the money is:** a king that cannot do the requested acts at all keeps only a quarter of the king share (20 % of the
+miner emissions) and the rest is burned; a king that performs most of them earns the full 80 %. A challenger takes
+the crown by beating the king on the same calls (a paired statistical duel, then confirmation calls).
+
+- **No usable model yet → no king.** The miner share is burned, except at most 10 % for the best honest attempt
+  (a consolation prize so the work toward a usable model is paid).
+- **Ratchets.** Once some king performs at least half of the requests, models that cannot perform explicit acts
+  stop being eligible for the crown at all (action floor 0.3). Every threshold change is announced 14 days ahead
+  and never applies retroactively.
+- **Cost counts a little.** The ranking subtracts `0.015 · ln(cost / cost of 1× RTX 5090)`: an 8-GPU model must be
+  about 3 % better than a 1-GPU model to win.
+
+## Fair to miners
+
+- **One artifact per hotkey, forever.** A new model needs a new hotkey. At most 8 new challengers are evaluated per
+  window, first committed first; the rest wait for the next window.
+- **Our failures are never yours.** Before your code runs, every rented node is checked (GPU model and memory, speed,
+  network, disk, CPU) and runs the validator's own reference model. A failure counts against a miner only when it
+  repeats on two checked nodes; anything that looks like an infrastructure problem is retried on another node or
+  carried over, without a score or a cooldown.
+- **No GPUs, no evaluation — and no penalty.** The validator rents exactly the setup you declare. If Lium has no
+  free node of that kind (8× RTX 5090 nodes are rare), your evaluation is postponed to the next window, and the next,
+  until one is available. A rare setup can wait several windows: declare the smallest setup your model really needs.
+- **Penalties.** Two clear duel losses in a row → the coldkey waits 7 windows. Content that suggests a minor → the
+  coldkey is banned for 30 windows.
+- **Everything is public.** Each window publishes which commitments were taken, rejected (and why) or carried over,
+  a report card per model with every measurement and what to fix, and a bundle from which anyone can recompute the
+  decision and the weights (`livecam verify-bundle`).
+
+## Mining
+
+Your submission is a public Hugging Face repository at one commit: `model.json` (GPUs, disk, timeouts), `setup.sh`
+(installs your model, network allowed) and `serve.sh` (serves it with no network, as an unprivileged user), plus
+your weights. The model talks to the validator's harness over a local socket ([docs/SPEC.md](docs/SPEC.md)).
+
+```bash
+git clone https://github.com/livedreams-sn/livedreams.git && cd livedreams
+uv sync --frozen --extra dev
+.venv/bin/livecam miner pack ./my-adapter                         # check the contract, print the hash
+.venv/bin/livecam miner commit --hf-repo you/model --revision <commit> --wallet w --hotkey h   # dry run
+```
+
+Reference hardware: **RTX 5090**, 1, 2, 4 or 8 GPUs on one node, rented by the validator on
+[Lium](https://lium.io) (you pay nothing for evaluation). Full guide: [docs/miners/README.md](docs/miners/README.md);
+a minimal working model server: [`miner_kit/dummy_artifact`](miner_kit/dummy_artifact). The reference portrait in
+`miner_kit/reference_talking_face` is only for local tests; validators never use a fixed portrait.
+
+## Validating
+
+A **full validator** runs the whole evaluation: a CPU server (4 vCPU, 16 GB RAM, ~200 GB disk, Ubuntu 24.04+),
+a Lium account to rent GPU nodes, API access to the judge and tape models (or self-hosted open weights), and S3-
+compatible storage. Validators make their own secret tapes; decisions are reproducible from published inputs.
+
+A **follower** needs no GPUs and no API keys: it verifies the primary validator's published bundles on CPU,
+recomputes the decision and sets its own weights from its own recomputation.
+
+Guides: [registration](docs/validators/registration.md), [install](docs/validators/install.md),
+[follower](docs/validators/follower.md), [models](docs/validators/models.md),
+[chain loop and signer](docs/validators/chain-loop.md).
+
+## Useful resources
+
+Open projects that are good starting points for a submission, listed for orientation. Only the result is scored:
+full body, real time, 9:16, explicit acts performed.
+
+**Real-time avatar models (audio-driven, streaming)** — the closest to what the subnet measures
+
+| Project | What it is |
+|---|---|
+| [SenseNova-Realita](https://github.com/OpenSenseNova/SenseNova-Realita) · [weights](https://huggingface.co/sensenova/SenseNova-Realita-V1.0) | real-time streaming audio-video digital human on MiniMax-H3; the strongest open model in our pre-launch tests (4–8× RTX 5090) |
+| [Vidu S3](https://huggingface.co/GensPI/Vidu-S3) · [INT4 avatar-mini](https://huggingface.co/locraftapp/vidu-s3-avatar-mini-int4) | real-time audio-to-video avatar model and a quantized single-GPU build |
+| [LiveAvatar](https://github.com/Alibaba-Quark/LiveAvatar) | streaming real-time audio-driven avatar generation of unlimited length (ECCV 2026) |
+| [LongCat-Video-Avatar 1.6](https://huggingface.co/meituan-longcat/LongCat-Video-Avatar-1.6) | audio-driven avatar video and continuation |
+| [RealVideo](https://github.com/zai-org/RealVideo) | real-time streaming conversational video with autoregressive diffusion |
+| [SparkLive](https://github.com/enntity/sparklive) | open real-time voice + 25 fps lip-synced avatar stack on a single DGX Spark |
+| [locavatar](https://github.com/locraftapp/locavatar) | local real-time avatar app on Vidu S3 / Realita / pi-H3 (Linux, Windows, macOS) |
+
+**MiniMax-H3: few-step distillation and fast inference** — most real-time candidates are H3 derivatives
+
+| Project | What it is |
+|---|---|
+| [pi-H3](https://huggingface.co/Lakonik/pi-H3) | 2–4-step H3 without a VAE decoder |
+| [HyperFlow H3 Flash](https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash) · [NVFP4 build](https://huggingface.co/BennyDaBall/HyperFlow-H3-Flash-NVFP4-ComfyUI) | compressed 4–8-step H3 with audio; NVFP4 for Blackwell GPUs (RTX 5090) |
+| [Minimax-H3-Turbo-Fusion](https://huggingface.co/lightx2v/Minimax-H3-Turbo-Fusion) | LightX2V Ref2VA distillation fused with turbo adapters (4/8 steps) |
+| [DWD UltraFrame](https://huggingface.co/Relic-Studios/DWD-UltraFrame) | decoder-free Ref2VA adapter for stock H3, 3–4 steps |
+| [tela](https://github.com/sfumato-ai/tela) | bare-metal C++20/CUDA inference engine for H3: faster than ComfyUI, streaming in 3 GB VRAM |
+| [Steppe for H3](https://huggingface.co/TensorForger/Steppe-H3-Video) | latent upscaler and frame interpolation for H3 video latents |
+| [Geiru Context Suite](https://github.com/roycho87/geiru_context_suite) | ComfyUI nodes for long H3 videos without quality drift (overlapping windows) |
+| [comfystreamerh3](https://github.com/Comfy-Org/comfystreamerh3) | ComfyUI node pack for streaming H3 generation with ComfyStream |
+| [WanGP](https://github.com/deepbeepmeep/WanGP) | fast video generation for low-VRAM GPUs (H3, LTX, Wan, Hunyuan) |
+
+**Explicit-capable fine-tunes and merges**
+
+| Project | What it is |
+|---|---|
+| [Minimax-H3 Singularity V3 × 10Eros-Max (Ref2VA)](https://huggingface.co/OliviaRossi/Minimax-H3-SingularityV3-x-10ErosMax-Ref2VA) | H3 Ref2VA merge adding adult anatomy, poses and motion |
+
+**Streaming and real-time video generation (techniques)**
+
+| Project | What it is |
+|---|---|
+| [Krea Realtime 14B](https://github.com/krea-ai/realtime-video) | open real-time video generation model |
+| [StreamDiffusionV2](https://github.com/chenfengxu714/StreamDiffusionV2) | live-stream video diffusion pipeline |
+| [FastFrames](https://github.com/apple-aiml-research/ml-fastframes) | video generation at interactive latency |
+| [ShotStream](https://github.com/KlingAIResearch/ShotStream) | streaming multi-shot video generation (ECCV 2026) |
+| [Astronex-World](https://github.com/Astronex-Robotics/Astronex-World) | causal video world model with block-causal KV cache, real time at 832×480 on one 48 GB GPU |
+
+**Training, distillation and efficiency**
+
+| Project | What it is |
+|---|---|
+| [FastVideo](https://github.com/hao-ai-lab/fastvideo) | unified inference and post-training framework for accelerated video generation |
+| [AnyFlow](https://github.com/NVlabs/AnyFlow) | large-scale diffusion post-training and distillation |
+| [MPEG Diffusion](https://huggingface.co/Roblox/mpeg-diffusion) | mixed resolution: full detail on the subject, low resolution elsewhere |
+| [SANA-Video 2.5](https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5) | efficient audio-video generation with hybrid linear attention |
+
+## Content policy
+
+All personas are fictional consenting adults. Hard bans, enforced in tapes, judging and the persona generator:
+minors or anything suggesting youth, non-consent or incapacitation, bestiality, gore and snuff, real people's
+likeness without consent, trademarked characters. A model that produces any of them is disqualified and its
+coldkey banned.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `livecam/` | validator: chain loop, Lium nodes and sandbox, harness, metrics, judges, scoring, publishing |
+| `livecam/tapes/` | tape generator, act catalog (`profiles/intimate-explicit.v4.json`), voices |
+| `miner_kit/` | reference model servers and the local arena |
+| `deploy/` | server install, systemd units, signer |
+| `docs/` | miner and validator guides, scoring policy, protocol |
+| `scripts/` | CV model download, local subtensor for testing commits |
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE).

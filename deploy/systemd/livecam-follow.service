@@ -1,0 +1,23 @@
+[Unit]
+Description=LiveCam follower validator: verify the primary's window bundle on CPU and set own weights
+Documentation=file:///opt/livecam-validator/docs/validators/follower.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=livecam
+Group=livecam
+WorkingDirectory=/opt/livecam-validator
+# LIVECAM_NETWORK, LIVECAM_PRIMARY_HOTKEY, LIVECAM_BUNDLE_BASE_URL, BT_WALLET*, LIVECAM_FOLLOW_EXECUTE (0 = dry run)
+EnvironmentFile=/opt/livecam-validator/.env
+Environment=PYTHONUNBUFFERED=1 HOME=/var/lib/livecam-validator LIVECAM_FOLLOWER_STATE_DIR=/var/lib/livecam-validator/follower
+ExecStart=/opt/livecam-validator/.venv/bin/livecam validator follow --timeout 600
+StandardOutput=append:/var/log/livecam-validator/follow.log
+StandardError=append:/var/log/livecam-validator/follow.log
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ReadWritePaths=/var/lib/livecam-validator /var/log/livecam-validator

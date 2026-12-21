@@ -1,0 +1,120 @@
+"""`livecam miner …`: check an adapter, then commit its pinned Hugging Face revision on chain.
+
+  livecam miner pack ./my-adapter        # lint + the manifest hash validators will compute
+  livecam miner commit --hf-repo me/my-livecam --revision <40-hex> --wallet w --hotkey h --network finney
+                                         # dry run (plan); add --execute to submit
+One artifact per hotkey, forever: a second commitment from the same hotkey is ignored by validators. To
+submit a new model, register a new hotkey.
+"""
+
+from __future__ import annotations
+
+import json
+import tempfile
+from pathlib import Path
+from typing import Annotated, Any
+
+import typer
+
+miner_app = typer.Typer(
+    help="Miner tools: adapter contract check and on-chain commitment.", no_args_is_help=True
+)
+
+
+def _echo(obj: Any) -> None:
+    typer.echo(json.dumps(obj, indent=2, default=str))
+
+
+@miner_app.command("pack")
+def pack_cmd(
+    directory: Annotated[Path, typer.Argument(help="Local adapter directory (repository root).")],
+) -> None:
+    """Lint the adapter and print the manifest hash validators will recompute from your repository."""
+    from livecam.miner.adapter_repo import adapter_manifest, lint_adapter, manifest_sha256, read_local_adapter
+
+    files = read_local_adapter(directory)
+    problems = lint_adapter(files)
+    manifest = adapter_manifest(files)
+    _echo(
+        {
+            "files": sorted(files),
+            "manifest_sha256": manifest_sha256(manifest),
+            "ok": not problems,
+            "problems": problems,
+            "note": "weights/media files and files > 10 MB are not adapter files: fetch them in setup.sh",
+        }
+    )
+    if problems:
+        raise typer.Exit(code=1)
+
+
+@miner_app.command("commit")
+def commit_cmd(
+    hf_repo: Annotated[str, typer.Option("--hf-repo", help="Public Hugging Face repo, e.g. me/my-livecam")],
+    revision: Annotated[str, typer.Option("--revision", help="The 40-hex commit of that repo to evaluate")],
+    wallet: Annotated[str, typer.Option("--wallet")],
+    hotkey: Annotated[str, typer.Option("--hotkey")],
+    network: Annotated[str, typer.Option("--network")] = "finney",
+    netuid: Annotated[int, typer.Option("--netuid")] = 136,
+    n_streams: Annotated[int, typer.Option("--n-streams", help="Concurrent sessions claimed per node")] = 1,
+    gpu_model: Annotated[str, typer.Option("--gpu-model")] = "RTX 5090",
+    wallet_path: Annotated[str | None, typer.Option("--wallet-path")] = None,
+    execute: Annotated[bool, typer.Option("--execute", help="Submit (default: plan only)")] = False,
+) -> None:
+    """Fetch the adapter files of the pinned revision exactly as a validator does, lint them, and commit."""
+    import bittensor as bt
+
+    from livecam.chain.commit import submit_artifact_commit
+    from livecam.common.schemas import ChainCommitV2, GpuSetup
+    from livecam.miner.adapter_repo import (
+        HuggingFaceRepoFiles,
+        artifact_hash_for,
+        fetch_adapter,
+        lint_adapter,
+    )
+
+    with tempfile.TemporaryDirectory() as tmp:
+        fetched = fetch_adapter(HuggingFaceRepoFiles(), hf_repo, revision, Path(tmp) / "adapter")
+    cfg = json.loads(fetched.files["model.json"]) if "model.json" in fetched.files else {}
+    gpu_count = int(cfg.get("gpu_count", 1))
+    problems = lint_adapter(fetched.files, declared_gpu_count=gpu_count)
+    if problems:
+        _echo({"ok": False, "problems": problems})
+        raise typer.Exit(code=1)
+    kwargs: dict[str, Any] = {"name": wallet, "hotkey": hotkey}
+    if wallet_path:
+        kwargs["path"] = wallet_path
+    w = bt.Wallet(**kwargs)
+    unsigned = {
+        "hf_repo": hf_repo,
+        "hf_revision": revision,
+        "manifest_sha256": fetched.manifest_sha256,
+        "gpu_count": gpu_count,
+        "n_streams": n_streams,
+    }
+    sig = w.hotkey.sign(json.dumps(unsigned, sort_keys=True).encode()).hex()[:128]
+    commit = ChainCommitV2(
+        hf_repo=hf_repo,
+        hf_revision=revision,
+        manifest_sha256=fetched.manifest_sha256,
+        artifact_hash=artifact_hash_for(hf_repo, revision, fetched.manifest_sha256),
+        setup=GpuSetup(gpu_model=gpu_model, gpu_count=gpu_count),
+        payload_sig=sig,
+        n_streams=n_streams,
+    )
+    with bt.Subtensor(network) as sub:
+        res = submit_artifact_commit(sub, w, netuid=netuid, commit=commit, dry_run=not execute)
+    _echo(
+        {
+            "commit": json.loads(commit.to_chain_bytes()),
+            "payload_bytes": res.payload_bytes,
+            "planned_ok": res.planned_ok,
+            "executed": res.executed,
+            "success": res.success,
+            "tx_hash": res.tx_hash,
+            "reason": res.reason,
+            "warning": "one artifact per hotkey forever: a second commitment from this hotkey is ignored",
+        }
+    )
+    if not res.success:
+        raise typer.Exit(code=1)

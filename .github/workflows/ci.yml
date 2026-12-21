@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --frozen --extra dev --python 3.12
+      - name: Lint (ruff)
+        run: .venv/bin/ruff check .
+      - name: Typecheck (mypy)
+        run: .venv/bin/mypy livecam miner_kit
+      - name: Validator manifest matches the code
+        run: .venv/bin/livecam validator manifest --check

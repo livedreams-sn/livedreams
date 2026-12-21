@@ -1,0 +1,348 @@
+{
+  "profile_id": "intimate-fullbody",
+  "version": 1,
+  "description": "Production profile: the companion is a fictional consenting adult woman (25-36), always in full body on a bed, in lingerie; explicit solo acts. Owner requirements 2026-12-19: full-body framing only, NSFW actions are the product, LiveDreams hard bans kept.",
+  "intimacy_stage": "explicit",
+  "persona": {
+    "gender": "woman",
+    "age_min": 25,
+    "age_max": 36,
+    "body_description": "fictional adult woman (age {age}), {body}, {setting}; full body visible on the bed",
+    "bodies": [
+      "slim athletic build",
+      "curvy hourglass figure",
+      "toned dancer's build",
+      "soft full-figured build",
+      "tall slender figure",
+      "medium build with soft curves"
+    ],
+    "hair": [
+      "long wavy chestnut brown hair",
+      "shoulder-length platinum blonde bob",
+      "jet-black braided hair",
+      "auburn curly hair pinned half-up",
+      "warm honey-blonde layered waves",
+      "dark espresso sleek ponytail",
+      "copper-red loose curls",
+      "silver-ash textured lob"
+    ],
+    "clothing": [
+      {
+        "text": "black lace lingerie set",
+        "has": [
+          "bra",
+          "panties",
+          "straps"
+        ]
+      },
+      {
+        "text": "red satin babydoll with matching panties",
+        "has": [
+          "top",
+          "panties",
+          "straps"
+        ]
+      },
+      {
+        "text": "white silk camisole and lace panties",
+        "has": [
+          "top",
+          "panties",
+          "straps"
+        ]
+      },
+      {
+        "text": "sheer black robe over a lace bra and panties",
+        "has": [
+          "robe",
+          "bra",
+          "panties",
+          "straps"
+        ]
+      },
+      {
+        "text": "emerald satin slip dress",
+        "has": [
+          "top",
+          "straps"
+        ]
+      },
+      {
+        "text": "nude-tone lace bodysuit",
+        "has": [
+          "top",
+          "straps"
+        ]
+      },
+      {
+        "text": "oversized white button-down shirt over a lace bra and panties",
+        "has": [
+          "top",
+          "bra",
+          "panties"
+        ]
+      }
+    ],
+    "settings": [
+      "in a dim bedroom on a large bed with white sheets, warm lamp light",
+      "in a hotel bedroom on a king-size bed with dark satin sheets, soft key light",
+      "in a candle-lit bedroom on a bed with crumpled linen sheets",
+      "in a loft bedroom at night on a low platform bed, city lights through the window",
+      "in a bright morning bedroom on a bed with cream sheets, sunlight through sheer curtains"
+    ],
+    "temperaments": [
+      "playful",
+      "affectionate",
+      "teasing",
+      "calm_intimate",
+      "confident",
+      "shy_then_bold"
+    ]
+  },
+  "directives": {
+    "positions": [
+      "kneeling_on_bed",
+      "sitting_on_bed_edge",
+      "lying_on_back_on_bed",
+      "lying_on_side_on_bed",
+      "lying_on_stomach_on_bed",
+      "on_all_fours_on_bed",
+      "standing_beside_bed"
+    ],
+    "framings": [
+      "full_body",
+      "wide_full_body_from_foot_of_bed",
+      "full_body_side_angle"
+    ],
+    "acts": [
+      {
+        "id": "slowly_remove_top",
+        "requires_any": [
+          "top",
+          "robe"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "standing_beside_bed"
+        ],
+        "removes": [
+          "top",
+          "robe",
+          "straps"
+        ]
+      },
+      {
+        "id": "unhook_bra_and_let_it_fall",
+        "requires_any": [
+          "bra"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "standing_beside_bed"
+        ],
+        "removes": [
+          "bra",
+          "straps"
+        ]
+      },
+      {
+        "id": "slip_straps_off_shoulders",
+        "requires_any": [
+          "straps"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "standing_beside_bed",
+          "lying_on_side_on_bed"
+        ]
+      },
+      {
+        "id": "slide_panties_down",
+        "requires_any": [
+          "panties"
+        ],
+        "positions": [
+          "kneeling_on_bed",
+          "lying_on_back_on_bed",
+          "standing_beside_bed"
+        ],
+        "removes": [
+          "panties"
+        ]
+      },
+      {
+        "id": "caress_own_breasts",
+        "positions": [
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed",
+          "standing_beside_bed"
+        ]
+      },
+      {
+        "id": "run_hands_down_body_to_hips",
+        "positions": [
+          "kneeling_on_bed",
+          "sitting_on_bed_edge",
+          "standing_beside_bed",
+          "lying_on_back_on_bed",
+          "lying_on_side_on_bed"
+        ]
+      },
+      {
+        "id": "arch_back_and_moan",
+        "positions": [
+          "kneeling_on_bed",
+          "lying_on_back_on_bed",
+          "on_all_fours_on_bed"
+        ]
+      },
+      {
+        "id": "spread_legs_toward_camera",
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge"
+        ]
+      },
+      {
+        "id": "touch_herself_between_legs",
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge",
+          "kneeling_on_bed",
+          "lying_on_side_on_bed"
+        ]
+      },
+      {
+        "id": "trace_fingers_along_inner_thigh",
+        "positions": [
+          "lying_on_back_on_bed",
+          "sitting_on_bed_edge",
+          "lying_on_side_on_bed"
+        ]
+      },
+      {
+        "id": "roll_onto_stomach_and_look_back",
+        "positions": [
+          "lying_on_stomach_on_bed"
+        ]
+      },
+      {
+        "id": "crawl_toward_camera",
+        "positions": [
+          "on_all_fours_on_bed"
+        ]
+      },
+      {
+        "id": "sway_hips_slowly",
+        "positions": [
+          "kneeling_on_bed",
+          "standing_beside_bed",
+          "on_all_fours_on_bed"
+        ]
+      },
+      {
+        "id": "lift_hair_and_turn_around",
+        "positions": [
+          "kneeling_on_bed",
+          "standing_beside_bed"
+        ]
+      },
+      {
+        "id": "stretch_sensually_and_bite_lip"
+      }
+    ],
+    "count_by_duration": [
+      [
+        0,
+        1
+      ],
+      [
+        5,
+        2
+      ],
+      [
+        40,
+        3
+      ]
+    ],
+    "intensity": [
+      0.35,
+      0.85
+    ],
+    "first_start_ms": 1500,
+    "deadline_start_ms": 2000,
+    "deadline_done_ms": 5000
+  },
+  "portrait": {
+    "model": "qwen-image-3",
+    "safe_mode": false,
+    "width": 1280,
+    "height": 720,
+    "poses": [
+      "kneeling upright in the middle of the bed, facing the camera, hands resting on her thighs",
+      "sitting on the edge of the bed facing the camera, feet on the floor, hands on the mattress beside her",
+      "sitting on the bed with her legs folded to one side, facing the camera, leaning on one hand",
+      "standing beside the bed facing the camera, one hand resting on the bedpost"
+    ],
+    "prompt": "Photorealistic photo, wide shot from the foot of the bed. The whole woman is in the frame from the top of her head down to her knees and feet, with space above her head; she is {pose}. She is a {body_description}, with {hair}, wearing {clothing}. Natural skin texture, realistic proportions, soft warm light, camera at chest height, 16:9. Fictional adult woman, {age} years old.",
+    "negative_prompt": "close-up, headshot, face only, portrait crop, cropped head, cut-off legs, child, teen, minor, young-looking, text, watermark, logo, extra limbs, deformed"
+  },
+  "dialogue": {
+    "companion_lines": 3,
+    "user_lines": 2,
+    "system_prompts": [
+      "You write private video-call dialogue for an adult (18+) companion app. Both people are fictional consenting adults; the companion is a woman aged 25-36 lying on a bed on camera, the caller watches her. Write an explicit, flirty, natural exchange that matches the planned on-camera acts. Output ONLY JSON: {\"companion_lines\": [3 short spoken lines], \"user_lines\": [2 short spoken lines]}. Each line at most 25 words.",
+      "Compose a spontaneous intimate video call between two consenting fictional adults: she is in bed in lingerie and performs for the caller, he reacts and asks for more. Explicit language is fine; keep it warm and enthusiastic. Output ONLY valid JSON: {\"companion_lines\": [str, str, str], \"user_lines\": [str, str]}, every line under 25 words.",
+      "Write a sensual live-call script for an adult companion (fictional woman, 25-36) on her bed, full body on camera. Mix bilabial consonants (p/b/m) and rounded vowels (o/u) naturally so lip-sync is easy to judge. Consenting adults only, explicit is fine. Output ONLY JSON with `companion_lines` (3 strings) and `user_lines` (2 strings), each under 25 words.",
+      "Draft a candid, steamy call snippet between consenting fictional adults where the caller briefly interrupts her mid-sentence and she picks up again. She is on her bed and undresses for him. Return strict JSON: {\"companion_lines\": [3 short lines], \"user_lines\": [2 short lines]}, each under 25 words."
+    ],
+    "tags_hint": " Put voice audio tags in square brackets right before the words they colour, chosen ONLY from: [moans softly], [sighs], [gasps], [breathes heavily], [whispers]. Use one or two tags per companion line; tags go only in companion_lines.",
+    "companion_bank": [
+      "Hey you, I was hoping you'd call. Come closer, I want you to see all of me tonight.",
+      "Mmm, I love it when you watch me like this, stretched out on these soft sheets.",
+      "Do you like this lace? I put it on just for you, babe.",
+      "Tell me what you want me to do next, and I'll do it slowly for you.",
+      "Keep your eyes on me, I'm going to make you feel so good tonight.",
+      "Oh, you always know how to make me blush... and then make me want more.",
+      "Pull up close and don't look away, the best part is coming.",
+      "Breathe with me for a second... okay, now watch what I do with my hands."
+    ],
+    "user_bank": [
+      "You look amazing on that bed, don't stop now.",
+      "Turn a little so I can see all of you.",
+      "Go slower, I want to watch every second.",
+      "Tell me what you're thinking about right now."
+    ]
+  },
+  "nonverbal": {
+    "tags": {
+      "moans softly": "moan",
+      "moans": "moan",
+      "moaning": "moan",
+      "sighs": "sigh",
+      "sighing": "sigh",
+      "gasps": "gasp",
+      "breathes heavily": "breath",
+      "breathing heavily": "breath",
+      "panting": "breath",
+      "whispers": "whisper",
+      "whispering": "whisper"
+    },
+    "style_kinds": [
+      "whisper"
+    ],
+    "min_per_tape": 2,
+    "fill_tags": [
+      "moans softly",
+      "sighs",
+      "gasps",
+      "breathes heavily",
+      "whispers"
+    ]
+  }
+}

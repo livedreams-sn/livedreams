@@ -1,0 +1,10 @@
+[Unit]
+Description=LiveCam validator: run the Lium budget guard every 10 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+Unit=livecam-guard.service
+
+[Install]
+WantedBy=timers.target

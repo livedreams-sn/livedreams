@@ -1,0 +1,24 @@
+[Unit]
+Description=LiveCam primary validator: anchor published window %i (bundle link + on-chain sha256)
+Documentation=file:///opt/livecam-validator/docs/validators/follower.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=livecam
+Group=livecam
+WorkingDirectory=/opt/livecam-validator
+# R2_*/LIVECAM_S3_* (public bucket), LIVECAM_NETWORK, BT_WALLET* of the Validate proxy (ops key),
+# LIVECAM_ANCHOR_FLAGS: "--proxy-for <validator hotkey> --execute" once the dry run looks right
+EnvironmentFile=/opt/livecam-validator/.env
+Environment=PYTHONUNBUFFERED=1 HOME=/var/lib/livecam-validator LIVECAM_STORAGE_BACKEND=r2
+ExecStart=/bin/sh -c 'exec /opt/livecam-validator/.venv/bin/livecam validator commit-bundle --window-id %i --state /var/lib/livecam-validator/anchor_state.json $LIVECAM_ANCHOR_FLAGS'
+StandardOutput=append:/var/log/livecam-validator/anchor.log
+StandardError=append:/var/log/livecam-validator/anchor.log
+TimeoutStartSec=10min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ReadWritePaths=/var/lib/livecam-validator /var/log/livecam-validator

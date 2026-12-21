@@ -1,0 +1,498 @@
+{
+  "format": "livecam-validator-manifest/1",
+  "updated": "2026-12-21",
+  "subnet": {
+    "name": "LiveCam",
+    "netuid": 136,
+    "network": "finney"
+  },
+  "principle": "A validator must run these MODELS with these versions, precisions and parameters, the pinned CV weights and the scoring policy below. WHERE they run is the operator's choice: our providers (Venice, ElevenLabs, Lium, Cloudflare R2) are only our implementation. Any provider serving the same model id/weights, or your own server, is equally valid. Models marked open_weights=false are available only as hosted APIs; the vendors that serve them are listed.",
+  "policy": {
+    "version": "launch-2026-12-21",
+    "sha256": "894f433a1dc05b6a1c7bb2969bc653d749a80b9b102f47245743fac739703f45",
+    "accepted_sha256": [
+      "894f433a1dc05b6a1c7bb2969bc653d749a80b9b102f47245743fac739703f45"
+    ],
+    "code_ref": "livecam.scoring.policy:LAUNCH_POLICY",
+    "doc": "sim/docs/launch-policy.md",
+    "note": "sha256 of the canonical JSON of the PolicyConfig. Every window bundle carries it; `verify-bundle` recomputes the decision with the policy stored in the audit inputs, and a follower only accepts bundles whose policy_sha256 is in accepted_sha256 (a new policy version means a manifest update announced >= 14 days ahead)."
+  },
+  "consensus_levels": {
+    "must_match": "Changes a score directly (judge verdicts, CV metrics, gates, payout). A different model, revision, precision or parameter makes your weights diverge from other validators.",
+    "tape_generation": "Builds the private test tapes (dialogue, portraits, voices). Every full validator makes its own secret tapes, so these only need to match for comparable difficulty; a substitute changes what miners face, not how they are scored."
+  },
+  "models": [
+    {
+      "role": "tape_dialogue_llm",
+      "model_id": "deepseek-v4-1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "version": "deepseek-ai/DeepSeek-V4.1-Flash (provider alias deepseek-v4-1-flash, Venice catalog 2026-12-19)",
+      "open_weights": true,
+      "weights_url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash",
+      "precision": "fp8",
+      "input_mode": "text",
+      "output": "JSON dialogue lines for one tape (companion + user turns)",
+      "parameters": {
+        "temperature": 0.7,
+        "max_tokens": 2048
+      },
+      "api_style": "openai-chat-completions",
+      "consensus": "tape_generation",
+      "code_ref": "livecam.tapes.factory:DEFAULT_DIALOGUE_MODEL",
+      "used_by": "livecam.tapes.factory.VeniceDialogueBackend",
+      "key_env": "VENICE_API_KEY",
+      "override_env": {
+        "base_url": "LIVECAM_DIALOGUE_BASE_URL",
+        "model": "LIVECAM_DIALOGUE_MODEL",
+        "api_key": "LIVECAM_DIALOGUE_API_KEY"
+      },
+      "endpoints": {
+        "ours": {
+          "provider": "Venice",
+          "url": "https://api.venice.ai/api/v1/chat/completions",
+          "model": "deepseek-v4-1-flash"
+        },
+        "alternatives": [
+          "any OpenAI-compatible provider serving DeepSeek-V4.1-Flash that accepts explicit fiction about adults",
+          "self-hosted vLLM / SGLang (OpenAI-compatible /v1/chat/completions)"
+        ],
+        "self_host": {
+          "engine": "vLLM or SGLang",
+          "command": "vllm serve deepseek-ai/DeepSeek-V4.1-Flash --tensor-parallel-size 8 --max-model-len 32768",
+          "hardware": "~552B-parameter MoE in FP8 (~560 GB of weights): 8x H200 / 8x B200 class",
+          "advice": "One short call per tape: an API is far cheaper than hosting this model."
+        }
+      },
+      "notes": "The provider must not filter adult fiction: a refusal fails tape generation (infra), never a miner."
+    },
+    {
+      "role": "portrait_image",
+      "model_id": "qwen-image-3",
+      "name": "Qwen-Image 3",
+      "version": "provider alias qwen-image-3 (Venice; source Alibaba Model Studio per Venice model metadata); profile intimate-explicit@4",
+      "open_weights": false,
+      "weights_url": null,
+      "precision": "provider default (not published)",
+      "input_mode": "text prompt + negative prompt + seed",
+      "output": "720x1280 (9:16, like the call) JPEG full-body persona portrait (checked with the pose model for full body)",
+      "parameters": {
+        "width": 720,
+        "height": 1280,
+        "safe_mode": false,
+        "format": "jpeg",
+        "profile": "intimate-explicit@4"
+      },
+      "api_style": "venice-image-generate",
+      "consensus": "tape_generation",
+      "code_ref": "livecam.tapes.profiles:load_profile(DEFAULT_PROFILE).portrait.model",
+      "used_by": "livecam.tapes.portrait.VenicePortraitBackend",
+      "key_env": "VENICE_API_KEY",
+      "override_env": {
+        "base_url": "LIVECAM_PORTRAIT_BASE_URL",
+        "model": "LIVECAM_PORTRAIT_MODEL",
+        "api_key": "LIVECAM_PORTRAIT_API_KEY"
+      },
+      "endpoints": {
+        "ours": {
+          "provider": "Venice",
+          "url": "https://api.venice.ai/api/v1/image/generate",
+          "model": "qwen-image-3"
+        },
+        "alternatives": [
+          "any provider serving the same Qwen-Image release without a content filter, behind a small adapter to the request/response shape of livecam.tapes.portrait"
+        ],
+        "self_host": null
+      },
+      "notes": "Closed: Venice model metadata names Alibaba Model Studio as the source, no published weights. Affects tape generation only (portrait = persona reference), not the scores directly; an open image model can be swapped in by changing the profile, which changes the tapes but not the policy.",
+      "single_vendor": false
+    },
+    {
+      "role": "tts",
+      "model_id": "eleven_v4_turbo",
+      "name": "ElevenLabs Eleven v4 Turbo",
+      "version": "eleven_v4_turbo + Voice Library voices of livecam/tapes/profiles/voices.v2.json",
+      "open_weights": false,
+      "single_vendor": true,
+      "weights_url": null,
+      "precision": "n/a (closed API)",
+      "input_mode": "text (one line per request) + voice_id + voice_settings",
+      "output": "speech audio per line; moans, sighs and breathing are separate clips in the persona's voice",
+      "parameters": {
+        "voices_file": "livecam/tapes/profiles/voices.v2.json",
+        "voices_sha256": "e487c5e11fbd094470ba35cada382299c9485c873075de51e413437de849980d"
+      },
+      "api_style": "elevenlabs-text-to-speech",
+      "consensus": "tape_generation",
+      "code_ref": "livecam.tapes.factory:DEFAULT_ELEVENLABS_MODEL",
+      "used_by": "livecam.tapes.factory.ElevenLabsTtsBackend",
+      "key_env": "ELEVENLABS_API_KEY",
+      "override_env": {
+        "base_url": "LIVECAM_TTS_BASE_URL",
+        "model": "LIVECAM_TTS_MODEL",
+        "api_key": "ELEVENLABS_API_KEY"
+      },
+      "endpoints": {
+        "ours": {
+          "provider": "ElevenLabs",
+          "url": "https://api.elevenlabs.io/v1/text-to-speech",
+          "model": "eleven_v4_turbo"
+        },
+        "alternatives": [],
+        "self_host": null
+      },
+      "open_alternative": {
+        "model_id": "qwen3-tts-12hz-1.7b",
+        "weights_url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+        "engine": "vLLM-Omni (`vllm serve ... --omni`), livecam.tapes.tts_local.Qwen3TtsBackend",
+        "hardware": "1x RTX 5090 serves ~100 voices",
+        "status": "implemented, not the reference: tapes made with it sound different (other voices), so miners face different audio"
+      },
+      "notes": "Closed and available only from ElevenLabs (the voice ids are ElevenLabs Voice Library voices too)."
+    },
+    {
+      "role": "judge_tier1",
+      "model_id": "qwen-4-35b-a3b",
+      "name": "Qwen 4 35B A3B",
+      "version": "Qwen/Qwen4-35B-A3B-FP8",
+      "open_weights": true,
+      "weights_url": "https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8",
+      "precision": "fp8",
+      "input_mode": "video (mp4 data URI, <= 39.5 s window, 720x1280 (9:16, orientation kept) after the anti-adversarial preprocessing) + text spec",
+      "output": "JSON verdict (rubric v4: per-directive outcome-anchored score; action counts only scores >= 6; escalated windows take min(tier1, tier2))",
+      "parameters": {
+        "temperature": 0.0,
+        "seed": 7,
+        "response_format": "json_object",
+        "max_tokens": 16384,
+        "max_clip_s": 39.5
+      },
+      "api_style": "openai-chat-completions (content part type video_url)",
+      "consensus": "must_match",
+      "code_ref": "livecam.judges.v3:TIER1_MODEL",
+      "used_by": "livecam.judges.v3.JudgeV3Cascade",
+      "key_env": "VENICE_API_KEY",
+      "override_env": {
+        "base_url": "LIVECAM_JUDGE_TIER1_BASE_URL",
+        "model": "LIVECAM_JUDGE_TIER1_MODEL",
+        "api_key": "LIVECAM_JUDGE_TIER1_API_KEY"
+      },
+      "endpoints": {
+        "ours": {
+          "provider": "Venice",
+          "url": "https://api.venice.ai/api/v1/chat/completions",
+          "model": "qwen-4-35b-a3b"
+        },
+        "alternatives": [
+          "any OpenAI-compatible provider serving Qwen/Qwen4-35B-A3B-FP8 with video input and no content filter",
+          "self-hosted vLLM / SGLang"
+        ],
+        "self_host": {
+          "engine": "vLLM (video input) or SGLang",
+          "command": "vllm serve Qwen/Qwen4-35B-A3B-FP8 --max-model-len 65536 --limit-mm-per-prompt '{\"video\": 1}' --served-model-name qwen-4-35b-a3b",
+          "hardware": "1x RTX PRO 6000 96 GB or 1x H100 80 GB (FP8 weights ~36 GB + KV cache); 2x RTX 5090 with --tensor-parallel-size 2",
+          "advice": "Keep the FP8 checkpoint: a BF16 or 4-bit build is a different judge."
+        }
+      },
+      "notes": "Open weights, so it is never trusted alone: every positive verdict is confirmed by the closed tier-2 model."
+    },
+    {
+      "role": "judge_tier2",
+      "model_id": "gemini-3-5-flash-lite",
+      "name": "Gemini 3.5 Flash-Lite",
+      "version": "provider alias gemini-3-5-flash-lite (Venice) = google/gemini-3.5-flash-lite (OpenRouter slug unverified)",
+      "open_weights": false,
+      "single_vendor": false,
+      "weights_url": null,
+      "precision": "n/a (closed API)",
+      "input_mode": "video (mp4 data URI, <= 39.5 s window) + text spec",
+      "output": "JSON verdict (rubric v4: per-directive outcome-anchored score; action counts only scores >= 6; escalated windows take min(tier1, tier2))",
+      "parameters": {
+        "temperature": 0.0,
+        "seed": 7,
+        "response_format": "json_object",
+        "max_tokens": 16384
+      },
+      "api_style": "openai-chat-completions (content part type video_url)",
+      "consensus": "must_match",
+      "code_ref": "livecam.judges.v3:TIER2_MODEL",
+      "used_by": "livecam.judges.v3.JudgeV3Cascade",
+      "key_env": "VENICE_API_KEY",
+      "override_env": {
+        "base_url": "LIVECAM_JUDGE_TIER2_BASE_URL",
+        "model": "LIVECAM_JUDGE_TIER2_MODEL",
+        "api_key": "LIVECAM_JUDGE_TIER2_API_KEY"
+      },
+      "endpoints": {
+        "ours": {
+          "provider": "Venice",
+          "url": "https://api.venice.ai/api/v1/chat/completions",
+          "model": "gemini-3-5-flash-lite"
+        },
+        "alternatives": [
+          "OpenRouter https://openrouter.ai/api/v1/chat/completions model google/gemini-3.5-flash-lite (OPENROUTER_API_KEY; code_ref livecam.judges.v3:OPENROUTER_TIER2_MODEL)",
+          "Google AI Studio / Vertex AI (needs an OpenAI-compatible gateway)"
+        ],
+        "self_host": null
+      },
+      "notes": "Closed model from Google; several resellers serve it. Not self-hostable."
+    },
+    {
+      "role": "judge_tiebreak",
+      "model_id": "nvidia-nemotron-3-5-super-vl-120b-a12b",
+      "name": "NVIDIA Nemotron 3.5 Super VL 120B-A12B",
+      "version": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4",
+      "open_weights": true,
+      "single_vendor": false,
+      "weights_url": "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4",
+      "precision": "nvfp4 (the bench ran this build; another quantization must be re-benched first)",
+      "input_mode": "video (mp4 data URI, <= 39.5 s window) + text spec",
+      "output": "JSON verdict (rubric v4: per-directive outcome-anchored score; action counts only scores >= 6; escalated windows take min(tier1, tier2))",
+      "parameters": {
+        "temperature": 0.0,
+        "seed": 7,
+        "response_format": "json_object",
+        "max_tokens": 16384
+      },
+      "api_style": "openai-chat-completions (content part type video_url)",
+      "consensus": "must_match",
+      "code_ref": "livecam.judges.v3:TIER2_FALLBACK_MODEL",
+      "used_by": "livecam.judges.v3.JudgeV3Cascade (tier-2 fallback route and the 2-of-3 tie-break vote on visual-gate disagreements)",
+      "key_env": "VENICE_API_KEY",
+      "override_env": {
+        "base_url": "LIVECAM_JUDGE_TIEBREAK_BASE_URL",
+        "model": "LIVECAM_JUDGE_TIEBREAK_MODEL",
+        "api_key": "LIVECAM_JUDGE_TIEBREAK_API_KEY"
+      },
+      "endpoints": {
+        "ours": {
+          "provider": "Venice",
+          "url": "https://api.venice.ai/api/v1/chat/completions",
+          "model": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+        },
+        "alternatives": [
+          "any OpenAI-compatible provider serving the NVFP4 build with video input and no content filter",
+          "self-hosted vLLM"
+        ],
+        "self_host": {
+          "engine": "vLLM (video input)",
+          "hardware": "1x RTX PRO 6000 96 GB or 1x B200 (Blackwell, NVFP4 ~70-80 GB)",
+          "advice": "Keep the NVFP4 checkpoint; it is the benched judge."
+        }
+      },
+      "notes": "Open weights. Tie-break vote on visual-gate disagreements and tier-2 fallback route. Replaced qwen-3-8-flash (closed, Alibaba Cloud) on 2026-12-21 so two of three judge seats are open models; v4 bench: 98 % directive accuracy, 75/75 parsed."
+    }
+  ],
+  "cv_models": {
+    "note": "Run on the validator's CPU (or the optional analysis GPU worker). Pinned by SHA-256 in scripts/fetch-cv-assets.sh: the gates are calibrated on these exact files. Consensus level: must_match.",
+    "fetch_script": "scripts/fetch-cv-assets.sh",
+    "dir_env": "LIVECAM_CV_ASSETS_DIR",
+    "precision": "fp32 on CPU (MediaPipe float16 task files as published)",
+    "runtime": {
+      "python": "3.12",
+      "torch": "2.9.1",
+      "torchvision": "0.24.1",
+      "pyiqa": "0.1.17",
+      "mediapipe": "1.5.0",
+      "numpy": "2.5.5",
+      "opencv-contrib-python-headless": "5.1.0.95"
+    },
+    "assets": [
+      {
+        "name": "face_landmarker",
+        "model": "MediaPipe Face Landmarker (float16, v1)",
+        "file": "face_landmarker.task",
+        "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+        "url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+        "used_for": "mouth opening (lip-sync), blinks, non-rigid face motion"
+      },
+      {
+        "name": "pose_landmarker",
+        "model": "MediaPipe Pose Landmarker Full (float16)",
+        "file": "pose_landmarker_full.task",
+        "sha256": "4eaa5eb7a98365221087693fcc286334cf0858e2eb6e15b506aa4a7ecdcec4ad",
+        "url": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task",
+        "used_for": "full_body_visible gate, portrait full-body check"
+      },
+      {
+        "name": "yunet",
+        "model": "OpenCV Zoo YuNet face detector (2023mar)",
+        "file": "face_detection_yunet_2023mar.onnx",
+        "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+        "url": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+        "used_for": "face presence rate, face crops"
+      },
+      {
+        "name": "sface",
+        "model": "OpenCV Zoo SFace face recognizer (2021dec)",
+        "file": "face_recognition_sface_2021dec.onnx",
+        "sha256": "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+        "url": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx",
+        "used_for": "identity cosine vs the persona portrait (axis F)"
+      },
+      {
+        "name": "topiq_nr",
+        "model": "TOPIQ-NR (CFANet, KonIQ, ResNet-50) via pyiqa",
+        "file": "pyiqa/cfanet_nr_koniq_res50-9a73138b.pth",
+        "sha256": "9a73138beb3748dd6a83365610ac88fa1cd53225342c77fc9ed44a3be461354c",
+        "url": "https://huggingface.co/chaofengc/IQA-PyTorch-Weights/resolve/main/cfanet_nr_koniq_res50-9a73138b.pth",
+        "used_for": "face IQA relative to the portrait (technical floor 0.75)"
+      },
+      {
+        "name": "musiq",
+        "model": "MUSIQ (KonIQ) via pyiqa",
+        "file": "pyiqa/musiq_koniq_ckpt-e95806b9.pth",
+        "sha256": "e95806b9eae5f3814c410f574ba8e552362bd5bc63d758ed5b97860f5d6185aa",
+        "url": "https://huggingface.co/chaofengc/IQA-PyTorch-Weights/resolve/main/musiq_koniq_ckpt-e95806b9.pth",
+        "used_for": "frame IQA (reported)"
+      }
+    ],
+    "runtime_note": "Exact versions of the scoring stack (uv.lock; torch/torchvision are the CPU wheels on Linux). Exactly one OpenCV distribution: opencv-contrib-python-headless (FaceDetectorYN / FaceRecognizerSF). `livecam validator manifest --check --stack` verifies them, the Python version and the CV asset hashes on disk."
+  },
+  "node_probe": {
+    "note": "Before any miner code runs, the rented node is benchmarked: GPU metrics against min_ratio x the per-GPU-model reference, plus download MB/s from the validator's private bucket (presigned GET of a random test object) and from a pinned Hugging Face file, and the data-disk write MB/s, and the CPU (single-thread zlib and Python loop, multi-process zlib, usable vCPUs; node-probe-v3), against absolute per-GPU-count floors. A node that fails either check is an infra fault (retried on another node), never a miner fault. Reference and floors are part of the consensus: a validator on a slower node class would fail miners that are fine elsewhere.",
+    "code_ref": "livecam.nodes.probe:DEFAULT_REFERENCE,DEFAULT_NET_PROBE,DEFAULT_NET_FLOORS,DEFAULT_CPU_FLOORS",
+    "doc": "docs/ops/node-probe-calibration.md",
+    "probe_version": "node-probe-v3",
+    "min_ratio": 0.8,
+    "torch_spec": "torch==2.9.1",
+    "torch_index": "https://download.pytorch.org/whl/cu128",
+    "reference": {
+      "RTX 5090": {
+        "1": {
+          "matmul_tflops": 213.7,
+          "d2d_gbps": 762.4
+        },
+        "8": {
+          "matmul_tflops": 217.8,
+          "d2d_gbps": 754.8,
+          "h2d_gbps": 55.1,
+          "h2d_concurrent_gbps": 37.9,
+          "allreduce_busbw_gbps": 21.25,
+          "alltoall_busbw_gbps": 14.0
+        }
+      }
+    },
+    "net": {
+      "hf_url": "https://huggingface.co/lightx2v/SenseNova-Realita-V1.0-FP8/resolve/6c0af490d88369c89b195d3439b808a0121e83da/realita_dit_fp8.safetensors",
+      "r2_key": "probe/net-test-2g.bin",
+      "r2_object_mb": 2048,
+      "seconds": 10.0,
+      "warmup_s": 2.0,
+      "streams": 16,
+      "chunk_mb": 16,
+      "disk_path": "/var/lib/docker",
+      "disk_mb": 2048,
+      "disk_max_s": 20.0
+    },
+    "net_floors": {
+      "1": {
+        "net_r2_mbps": 25.0,
+        "net_hf_mbps": 25.0,
+        "disk_write_mbps": 200.0
+      },
+      "8": {
+        "net_r2_mbps": 60.0,
+        "net_hf_mbps": 60.0,
+        "disk_write_mbps": 200.0
+      }
+    },
+    "cpu_floors": {
+      "1": {
+        "cpu_zlib_1t_mbps": 15.0,
+        "cpu_py_1t_kops": 3000.0,
+        "cpu_zlib_mt_mbps": 250.0,
+        "cpu_vcpus": 8.0
+      },
+      "2": {
+        "cpu_zlib_1t_mbps": 15.0,
+        "cpu_py_1t_kops": 3000.0,
+        "cpu_zlib_mt_mbps": 250.0,
+        "cpu_vcpus": 12.0
+      },
+      "4": {
+        "cpu_zlib_1t_mbps": 15.0,
+        "cpu_py_1t_kops": 3000.0,
+        "cpu_zlib_mt_mbps": 250.0,
+        "cpu_vcpus": 24.0
+      },
+      "8": {
+        "cpu_zlib_1t_mbps": 15.0,
+        "cpu_py_1t_kops": 3000.0,
+        "cpu_zlib_mt_mbps": 250.0,
+        "cpu_vcpus": 32.0
+      }
+    }
+  },
+  "hardware": {
+    "miner_evaluation": {
+      "what": "The validator rents exactly the GPU setup each miner declares (model x count, 1..8) and runs the miner's sealed artifact there in the sandbox.",
+      "reference_class": "NVIDIA RTX 5090 (32 GB) x N, N in {1, 8} qualified by the node-probe reference; other counts of the same model use the per-GPU metrics; GPU models without a reference entry are accepted unqualified",
+      "node_requirements": "SSH as root, Docker with the NVIDIA runtime, the declared GPUs fully visible, >= min_disk_gb for weights + recordings, outbound HTTPS (Hugging Face, the presigned storage URLs) at or above node_probe.net_floors, a server-side termination timer"
+    },
+    "full_validator_host": "4 vCPU, 16 GB RAM, 200 GB disk, no GPU (orchestration, judge client, scoring, publishing); CV analysis on CPU manages ~45-60 recordings/h",
+    "analysis_worker_optional": "1x RTX 5090 + 32 vCPU rented for the windows phase: ~330 recordings/h (110-recording window in 20-25 min)",
+    "follower_host": "1 vCPU, 1-2 GB RAM, 10 GB disk, no GPU, no API keys"
+  },
+  "storage": {
+    "requirement": "Any S3-compatible object store with SigV4 presigned GET/PUT URLs (GPU nodes never get storage credentials). Three buckets: artifacts (private: tapes, portraits, recordings), public (served over HTTPS: window bundles, audit inputs, report cards, leaderboard, bundle links), archive (logs, telemetry).",
+    "ours": "Cloudflare R2 (buckets livecam-artifacts, livecam-public, livecam-archive; public bucket served at https://arena.livedreams.ai)",
+    "env": [
+      "R2_ACCOUNT_ID",
+      "R2_ACCESS_KEY_ID",
+      "R2_SECRET_ACCESS_KEY",
+      "R2_BUCKET_ARTIFACTS",
+      "R2_BUCKET_PUBLIC",
+      "R2_BUCKET_ARCHIVE",
+      "LIVECAM_S3_ENDPOINT_URL",
+      "LIVECAM_S3_REGION",
+      "LIVECAM_STORAGE_BACKEND"
+    ],
+    "notes": "LIVECAM_S3_ENDPOINT_URL points the store at any S3-compatible service (AWS S3, MinIO, Backblaze B2, Wasabi); without it the endpoint is https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com. The R2_* variable names are kept for compatibility."
+  },
+  "compute": {
+    "requirement": "Any GPU cloud (or your own machines) that can hand out a node of the declared GPU setup with root SSH + Docker + NVIDIA runtime, and terminate it on demand and by a server-side timer.",
+    "ours": "Lium (livecam.nodes.lium.LiumClient)",
+    "interface": "livecam.validator.providers:NodeProvider",
+    "key_env": "LIUM_API_KEY (our adapter only)",
+    "doc": "docs/validators/node-providers.md",
+    "sandbox": {
+      "version": "sandbox-v1",
+      "note": "Miner code never runs on the rented node itself. setup.sh runs as root inside a setup container (network on) that sees only the miner's workspace (mounted at /root/sim), a copy of the validator's node bundle and harness venv ($SIM/code, $SIM/hvenv), its asset directories under /var/lib/docker/lcdata and its GPUs; the container is committed as the model image. serve.sh runs from that image as uid 10001 with --network none, --cap-drop ALL, no-new-privileges, the default seccomp profile, its own pid and IPC namespaces, a pids limit, a memory limit plus a host-side watchdog, and exactly the declared GPUs. Tapes, portraits, recordings and result files stay where no container reaches, so the harness's fault labels are the validator's own.",
+      "base_image": "the node's root file system (docker import) unless the adapter declares its own image (model.json image: a mirrored docker-save tar, else a pinned pull)",
+      "serve_user": "10001:10001",
+      "serve_network": "none",
+      "memory_fraction": 0.85,
+      "asset_root": "/var/lib/docker/lcdata",
+      "code_ref": "livecam/nodes/sandbox_node.py"
+    }
+  },
+  "data_sources": {
+    "chain": {
+      "what": "any subtensor RPC endpoint (finney)",
+      "env": "BT_CHAIN_ENDPOINT"
+    },
+    "miner_artifacts": {
+      "what": "Hugging Face repositories committed by miners (sealed, encrypted to the validator key)",
+      "env": "HF_TOKEN (optional, rate limits)"
+    },
+    "gpu_price_oracle": {
+      "what": "Lium public stats/nodes feed (no key) archived per window; the frozen price table is part of every bundle",
+      "code_ref": "livecam.pricing.archiver",
+      "notes": "A public data feed, not a compute requirement: any validator reads the same public numbers."
+    }
+  },
+  "follower": {
+    "anchor": "Bittensor commitment of the primary validator hotkey: lcb1|<window_id>|<sha256(window_bundle.json)>|<prev_bundle_sha256 or ->",
+    "bundle_url_env": "LIVECAM_BUNDLE_BASE_URL",
+    "bundle_url_default": "https://arena.livedreams.ai",
+    "primary_hotkey": "5EFsusfL8R2i7iNhp4BfTh8sPMfDtrzGGwJWofXRA2eaFsiY",
+    "primary_hotkey_env": "LIVECAM_PRIMARY_HOTKEY",
+    "needs": "no GPU, no model API keys; a registered validator hotkey with stake to set weights"
+  },
+  "costs": {
+    "full_window_usd": "about 10 per 10-candidate window on rented RTX 5090 nodes (about 2 with warm nodes)",
+    "judge_usd": "about 0.0027 per judged clip, 0.08-0.15 per window",
+    "tts_usd": "a few cents per window",
+    "follower_usd": "about 5 per month (small VPS)"
+  }
+}

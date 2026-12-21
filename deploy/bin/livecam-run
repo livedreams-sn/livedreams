@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Run a validator command as the service user from the code dir, e.g.
+#   livecam-run .venv/bin/livecam nodes guard list
+#   livecam-run .venv/bin/livecam window auto --plan
+set -euo pipefail
+cd /opt/livecam-validator
+cmd="$1"; shift
+[ "$cmd" = python ] && cmd=/opt/livecam-validator/.venv/bin/python
+exec sudo -u livecam -H env PYTHONUNBUFFERED=1 OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}" "$cmd" "$@"

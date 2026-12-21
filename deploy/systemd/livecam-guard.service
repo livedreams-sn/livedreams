@@ -1,0 +1,18 @@
+[Unit]
+Description=LiveCam validator: Lium budget guard (terminates the evaluator's livecam-eval* pods older than 6.5 h)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=livecam
+Group=livecam
+WorkingDirectory=/opt/livecam-validator
+Environment=HOME=/var/lib/livecam-validator
+ExecStart=/opt/livecam-validator/.venv/bin/livecam nodes guard reap --max-age-h 6.5 --prefix livecam-eval --execute
+StandardOutput=append:/var/log/livecam-validator/guard.log
+StandardError=append:/var/log/livecam-validator/guard.log
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ReadWritePaths=/var/lib/livecam-validator /var/log/livecam-validator /opt/livecam-validator

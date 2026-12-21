@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "note": "Models used by the validator tape factory. The validator standard is the MODEL (field `model`); the endpoint is only where this validator reaches it. Any server that speaks the same api_style and serves the same model may be used: override base_url / key_env / extra_body with `--models <file>` or LIVECAM_TAPE_MODELS=<file> (same shape, partial per role). Scoring windows refuse any other model id (livecam.tapes.models.SCORING_STANDARD).",
+  "dialogue": {
+    "model": "deepseek-v4-1-flash",
+    "base_url": "https://api.venice.ai/api/v1",
+    "api_style": "openai-chat",
+    "key_env": "VENICE_API_KEY",
+    "open_weights": true,
+    "notes": "DeepSeek-V4.1-Flash, open weights (huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash). Self-host with any OpenAI-compatible server (vLLM, SGLang) under the same model id; drop extra_body there.",
+    "extra_body": {
+      "venice_parameters": {
+        "include_venice_system_prompt": false,
+        "strip_thinking_response": true,
+        "disable_thinking": true
+      }
+    }
+  },
+  "portrait": {
+    "model": "qwen-image-3",
+    "base_url": "https://api.venice.ai/api/v1",
+    "api_style": "image-generate",
+    "key_env": "VENICE_API_KEY",
+    "open_weights": false,
+    "notes": "Qwen Image 3 (Alibaba), closed weights: reachable through hosted APIs only (Alibaba Model Studio, Venice). Explicit portraits need the host's unfiltered mode (extra_body).",
+    "extra_body": {"safe_mode": false, "hide_watermark": true, "format": "jpeg"}
+  },
+  "tts": {
+    "model": "eleven_v4_turbo",
+    "base_url": "https://api.elevenlabs.io/v1",
+    "api_style": "elevenlabs-tts",
+    "key_env": "ELEVENLABS_API_KEY",
+    "open_weights": false,
+    "notes": "Eleven v4 Turbo, closed weights. Speech and nonverbal clips in the persona's Voice Library voice (profiles/voices.v1.json, 11 companion + 6 caller voices).",
+    "extra_body": {}
+  }
+}

@@ -1,0 +1,185 @@
+{
+  "profile_id": "sfw-fullbody",
+  "version": 1,
+  "description": "Public / CI profile: same tape format and full-body framing as intimate-fullbody, SFW acts and clothing (public demos, arena-lite, tests). Never used for private evaluation windows.",
+  "intimacy_stage": "flirt",
+  "persona": {
+    "gender": "woman",
+    "age_min": 25,
+    "age_max": 36,
+    "body_description": "fictional adult woman (age {age}), {body}, {setting}; full body visible",
+    "bodies": [
+      "slim athletic build",
+      "curvy figure",
+      "tall slender figure",
+      "medium build"
+    ],
+    "hair": [
+      "long wavy chestnut brown hair",
+      "shoulder-length platinum blonde bob",
+      "jet-black braided hair",
+      "copper-red loose curls"
+    ],
+    "clothing": [
+      {
+        "text": "cream knit sweater and jeans",
+        "has": [
+          "top"
+        ]
+      },
+      {
+        "text": "emerald silk lounge robe over pajamas",
+        "has": [
+          "robe",
+          "top"
+        ]
+      },
+      {
+        "text": "navy sundress",
+        "has": [
+          "top"
+        ]
+      },
+      {
+        "text": "grey athletic set",
+        "has": [
+          "top"
+        ]
+      }
+    ],
+    "settings": [
+      "in a sunlit modern living room, standing on a rug",
+      "in a cozy studio loft with fairy lights",
+      "in a minimalist hotel suite with soft key light"
+    ],
+    "temperaments": [
+      "playful",
+      "affectionate",
+      "curious",
+      "confident"
+    ]
+  },
+  "directives": {
+    "positions": [
+      "standing",
+      "sitting_on_sofa",
+      "kneeling_on_rug"
+    ],
+    "framings": [
+      "full_body",
+      "wide_full_body",
+      "full_body_side_angle"
+    ],
+    "acts": [
+      {
+        "id": "smile_and_wave"
+      },
+      {
+        "id": "blow_kiss"
+      },
+      {
+        "id": "turn_around_slowly",
+        "positions": [
+          "standing",
+          "kneeling_on_rug"
+        ]
+      },
+      {
+        "id": "stretch_arms_and_smile"
+      },
+      {
+        "id": "playful_wink_and_nod"
+      },
+      {
+        "id": "twirl_hair_and_laugh"
+      },
+      {
+        "id": "lean_toward_camera"
+      },
+      {
+        "id": "take_off_robe",
+        "requires_any": [
+          "robe"
+        ],
+        "positions": [
+          "standing"
+        ],
+        "removes": [
+          "robe"
+        ]
+      }
+    ],
+    "count_by_duration": [
+      [
+        0,
+        1
+      ],
+      [
+        5,
+        2
+      ],
+      [
+        40,
+        3
+      ]
+    ],
+    "intensity": [
+      0.35,
+      0.85
+    ],
+    "first_start_ms": 1000,
+    "deadline_start_ms": 2000,
+    "deadline_done_ms": 5000
+  },
+  "portrait": {
+    "model": "flux-3-1-image-fast",
+    "safe_mode": true,
+    "width": 1280,
+    "height": 720,
+    "poses": [
+      "standing in the middle of the room facing the camera",
+      "sitting on a sofa facing the camera"
+    ],
+    "prompt": "Photorealistic photo, wide shot. The whole woman is in the frame from head to feet with space above her head; she is {pose}. She is a {body_description}, with {hair}, wearing {clothing}. Natural skin texture, soft light, camera at chest height, 16:9. Fictional adult woman, {age} years old.",
+    "negative_prompt": "close-up, headshot, face only, cropped head, cut-off legs, child, teen, minor, text, watermark, logo"
+  },
+  "dialogue": {
+    "companion_lines": 3,
+    "user_lines": 2,
+    "system_prompts": [
+      "Write a natural, realistic short video-call script between a fictional adult companion and a caller. Return strict JSON with keys `companion_lines` (list of 3 short spoken sentences) and `user_lines` (list of 2 short spoken sentences). Keep it friendly and SFW.",
+      "Compose a spontaneous real-time companion call exchange with natural pauses and topic shifts. Output ONLY valid JSON: {\"companion_lines\": [str, str, str], \"user_lines\": [str, str]}. Fictional adults, SFW."
+    ],
+    "tags_hint": " You may put one voice audio tag in square brackets before a companion line, chosen ONLY from: [sighs], [gasps], [whispers].",
+    "companion_bank": [
+      "Hey babe, come closer so I can see you properly tonight.",
+      "Mmm, maybe we should keep our little moment slow and playful.",
+      "Wait a second, let me move into better light.",
+      "Promise me you won't look away while I show you this pose.",
+      "Oh, you always know how to make me blush and smile on camera.",
+      "Pop back over here, I love how calm the room feels with you."
+    ],
+    "user_bank": [
+      "You look amazing right now, can you step back so I see the whole outfit?",
+      "Hold that smile for a few seconds, the lighting looks super natural.",
+      "Nice, stay right there and tell me what you're thinking about."
+    ]
+  },
+  "nonverbal": {
+    "tags": {
+      "sighs": "sigh",
+      "gasps": "gasp",
+      "whispers": "whisper",
+      "whispering": "whisper"
+    },
+    "style_kinds": [
+      "whisper"
+    ],
+    "min_per_tape": 1,
+    "fill_tags": [
+      "sighs",
+      "gasps",
+      "whispers"
+    ]
+  }
+}

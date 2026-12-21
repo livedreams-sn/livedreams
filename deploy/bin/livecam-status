@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Health / status of the LiveCam validator on this host.
+#   livecam-status           full report (services, campaign progress, pods, R2, disk, recent errors)
+#   livecam-status --short   one line, exit 1 when unhealthy
+#   livecam-status --json    machine-readable (livecam/validator/health.py)
+set -uo pipefail
+APP=/opt/livecam-validator
+PY=$APP/.venv/bin/python
+cd "$APP" || exit 1
+case "${1:-}" in
+  --json) exec sudo -u livecam -H "$PY" -m livecam.validator.health --json ;;
+  --short) exec sudo -u livecam -H "$PY" -m livecam.validator.health --short ;;
+esac
+echo "== revision: $(cat REVISION 2>/dev/null | cut -c1-12)  host: $(hostname)  $(date -Is)"
+echo "== units"
+systemctl --no-pager --plain list-units 'livecam-*' --all | sed -n '1,12p'
+systemctl --no-pager --plain list-timers 'livecam-*' | sed -n '1,6p'
+echo "== resources"
+uptime
+free -h | sed -n 1,2p
+df -h / /var/lib/livecam-validator | tail -n +2
+du -sh /var/lib/livecam-validator/runs 2>/dev/null
+echo "== health"
+sudo -u livecam -H "$PY" -m livecam.validator.health
+echo "== window loop log (tail)"
+tail -n 15 /var/log/livecam-validator/window-loop.log 2>/dev/null
+echo "== recent errors"
+grep -hiE "error|traceback|failed" /var/log/livecam-validator/*.log 2>/dev/null | tail -n 8

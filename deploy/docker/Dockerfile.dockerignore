@@ -1,0 +1,9 @@
+# build context = repo root; only the package, lock and scripts are copied
+**
+!pyproject.toml
+!uv.lock
+!livecam/**
+!miner_kit/**
+!scripts/**
+**/__pycache__
+**/*.pyc

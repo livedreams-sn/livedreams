@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS signer: copy to ~/Library/LaunchAgents/, replace REPO with the repository path, then
+     launchctl load ~/Library/LaunchAgents/ai.livedreams.livecam-signer.plist  (the Mac must be awake) -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>ai.livedreams.livecam-signer</string>
+  <key>ProgramArguments</key><array><string>REPO/deploy/signer/run-signer.sh</string></array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>LIVECAM_SIGNER_ENV</key><string>REPO/signer.env</string>
+    <key>LIVECAM_SIGNER_STATE_DIR</key><string>REPO/.signer-state</string>
+  </dict>
+  <key>StartInterval</key><integer>1800</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>REPO/.signer-state/signer.log</string>
+  <key>StandardErrorPath</key><string>REPO/.signer-state/signer.log</string>
+</dict>
+</plist>

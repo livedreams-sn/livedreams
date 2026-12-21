@@ -1,0 +1,11 @@
+[Unit]
+Description=LiveCam follower validator every 20 minutes (weights are re-sent at most once per 20 min per decision)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=20min
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target

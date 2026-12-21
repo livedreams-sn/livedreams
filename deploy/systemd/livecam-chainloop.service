@@ -1,0 +1,25 @@
+[Unit]
+Description=LiveCam validator: chain-driven window pass (commitments → window → published bundle; holds no key)
+Documentation=file:///opt/livecam-validator/docs/validators/chain-loop.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=livecam
+Group=livecam
+WorkingDirectory=/opt/livecam-validator
+# LIVECAM_NETWORK, LIVECAM_NETUID, LIVECAM_PRIMARY_HOTKEY, LIVECAM_OWNER_HOTKEYS, prod buckets, model API keys, Lium key
+EnvironmentFile=/opt/livecam-validator/.env
+Environment=PYTHONUNBUFFERED=1 HOME=/var/lib/livecam-validator OMP_NUM_THREADS=1
+ExecStart=/opt/livecam-validator/.venv/bin/livecam window auto
+# safety net: a stopped or crashed pass leaves no pod of this validator running
+ExecStopPost=/opt/livecam-validator/.venv/bin/livecam nodes guard reap --max-age-h 0 --prefix livecam-eval --execute
+StandardOutput=append:/var/log/livecam-validator/chainloop.log
+StandardError=append:/var/log/livecam-validator/chainloop.log
+TimeoutStartSec=20h
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ReadWritePaths=/var/lib/livecam-validator /var/log/livecam-validator /opt/livecam-validator

@@ -1,0 +1,121 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "livedreams-subnet"
+version = "0.1.0"
+description = "Bittensor LiveCam subnet for real-time video avatar evaluation"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "bittensor==11.3.14",
+    "boto3>=1.35,<2",
+    "cryptography>=44,<47",
+    "httpx>=0.28,<1",
+    "huggingface-hub>=0.26,<2",
+    "mcp>=2.3,<3",
+    "pydantic>=2.9,<3",
+    "pydantic-settings>=2.6,<3",
+    "typer>=0.15,<1",
+    "websockets>=13,<16",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+]
+obs = [
+    "opentelemetry-api>=1.28",
+    "opentelemetry-exporter-otlp>=1.28",
+    "opentelemetry-sdk>=1.28",
+]
+metrics = [
+    "numpy>=2.0",
+    "mediapipe>=0.10",
+    "opencv-python-headless>=4.10",
+    "Pillow>=10.0",
+]
+# learned image quality for the validator's technical floor (pulls torch; CPU wheels are enough).
+# torch/torchvision are pinned on Linux (where validators run) to the CPU builds the deployed validator is calibrated
+# on (deploy/bootstrap.sh). Not pinned elsewhere: TOPIQ fails on macOS arm64 with torch 2.9 ("view size is not
+# compatible"), while it works with current torch; dev machines are not scoring hosts.
+iqa = [
+    "pyiqa>=0.1.17",
+    "torch==2.9.*; sys_platform == 'linux'",
+    "torchvision==0.24.*; sys_platform == 'linux'",
+    "torch>=2.9; sys_platform != 'linux'",
+    "torchvision>=0.24; sys_platform != 'linux'",
+]
+
+[project.scripts]
+livecam = "livecam.cli:app"
+arena-lite = "miner_kit.arena_lite:app"
+
+[tool.setuptools.packages.find]
+include = ["livecam*", "miner_kit*"]
+
+[tool.setuptools.package-data]
+"miner_kit.reference_talking_face" = ["assets/*.jpg", "assets/*.png"]
+"livecam.tapes" = ["profiles/*.json", "models.json"]
+"livecam" = ["validator-manifest.json"]
+
+# CPU-only torch for the validator (no CUDA wheels on a GPU-less host); used by `uv lock` / `uv sync`.
+[tool.uv]
+required-environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["reference"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tools/*" = ["E501", "B905"]
+"sim/*" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+check_untyped_defs = true
+exclude = ["^reference/"]
+
+[[tool.mypy.overrides]]
+module = [
+    "bittensor",
+    "bittensor.*",
+    "boto3",
+    "botocore.*",
+    "huggingface_hub",
+    "huggingface_hub.*",
+    "mediapipe",
+    "mediapipe.*",
+    "pyiqa",
+    "opentelemetry",
+    "opentelemetry.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: needs real recordings, CV model files, network or paid APIs (run with -m live; judge tests also need LIVECAM_LIVE_TESTS=1)"]
+norecursedirs = ["reference", ".venv", "wallets"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
