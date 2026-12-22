@@ -216,6 +216,7 @@ full body, real time, 9:16, explicit acts performed.
 |---|---|
 | [FastVideo](https://github.com/hao-ai-lab/fastvideo) | unified inference and post-training framework for accelerated video generation |
 | [AnyFlow](https://github.com/NVlabs/AnyFlow) | large-scale diffusion post-training and distillation |
+| [Resonance over rank](https://www.tbc.co/post/biological-oscillatory-dynamics-maintain-quality-in-few-step-video-generation) (article) | oscillatory adapter instead of LoRA for 4-step distillation of MiniMax-H3 and Wan 2.2; research post by The Biological Computing Co., no code or weights |
 | [MPEG Diffusion](https://huggingface.co/Roblox/mpeg-diffusion) | mixed resolution: full detail on the subject, low resolution elsewhere |
 | [SANA-Video 2.5](https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5) | efficient audio-video generation with hybrid linear attention |
 
