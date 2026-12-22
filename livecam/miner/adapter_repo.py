@@ -1,6 +1,6 @@
 """A miner's artifact is a Hugging Face repository pinned to one commit: the adapter at its root.
 
-Contract (sim/docs/launch-policy.md §6d, docs/miners/README.md):
+Contract (docs/miners/README.md):
   model.json   gpu_count / gpu_type / min_disk_gb / timeouts / optional `image` and `assets`
   setup.sh     installs dependencies, fetches weights (validator's setup container, network on)
   serve.sh     starts the model; binds $LIVECAM_SOCKET_PATH after warm-up (serve container, no network)
@@ -47,6 +47,8 @@ def is_adapter_file(path: str, size: int | None) -> bool:
     parts = path.split("/")
     if any(p.startswith(".") for p in parts) or not _SAFE_PATH.match(path) or ".." in parts:
         return False  # .git*, .gitattributes, hidden files, odd names
+    if "__pycache__" in parts or path.lower().endswith((".pyc", ".pyo")):
+        return False  # local bytecode: differs per machine, so it would change the manifest hash
     if path.lower().endswith(NON_ADAPTER_SUFFIXES):
         return False
     return size is None or size <= ADAPTER_MAX_FILE_BYTES
@@ -84,6 +86,19 @@ def read_local_adapter(root: Path) -> dict[str, bytes]:
         if is_adapter_file(rel, f.stat().st_size):
             out[rel] = f.read_bytes()
     _check_limits(out)
+    return out
+
+
+def files_not_fetched(root: Path) -> list[str]:
+    """Files of a local directory that validators leave out (weights, media, over 10 MB): `setup.sh` has to
+    download them. Hidden files and local bytecode are not listed."""
+    out = []
+    for f in sorted(root.rglob("*")):
+        rel = f.relative_to(root)
+        if not f.is_file() or any(p.startswith(".") or p == "__pycache__" for p in rel.parts):
+            continue
+        if f.is_symlink() or not is_adapter_file(rel.as_posix(), f.stat().st_size):
+            out.append(rel.as_posix())
     return out
 
 

@@ -9,12 +9,15 @@ Live SN136 state to check before you start (read-only):
 ```bash
 .venv/bin/btcli query burn --netuid 136 --network finney --json           # registration burn (TAO)
 .venv/bin/btcli query weights-rate-limit --netuid 136 --network finney --json
-.venv/bin/btcli subnets show --netuid 136 --network finney                  # neurons, validator permits, stakes
+.venv/bin/btcli subnets show 136 --network finney                          # neurons, validator permits, stakes
 ```
 
-On 2026-12-21: 42 neurons, 3 validator permits, `MaxAllowedValidators` 64, tempo 360, commit-reveal weights on
-(reveal period 1), `WeightsVersionKey` 7. With fewer than 64 permitted validators, any registered hotkey with stake
-gets a permit at the next epoch; its weight in consensus is its stake.
+On 2026-12-22: 43 neurons, 3 validator permits, `MaxAllowedValidators` 64, tempo 360, commit-reveal weights on
+(reveal period 1), `WeightsVersionKey` 7.
+
+**A permit needs a stake weight of at least 1000** (the chain's `StakeThreshold`). Stake weight = SN136 alpha + 0.18 ×
+TAO staked on root, on the same hotkey. Below 1000 the hotkey gets no permit and its weights do not count, even
+with free validator slots. At the alpha price of 2026-12-22 (0.0089 TAO) 1000 alpha cost about 9 TAO plus slippage.
 
 ## 1. Keys
 
@@ -47,7 +50,7 @@ little free TAO beyond the burn for the carrier fee.
 ```
 
 The stake buys SN136 alpha (slippage protection is on by default). The permit follows at the next epoch
-(`btcli subnets show --netuid 136` lists it).
+(`btcli subnets show 136` lists it) once the stake weight is 1000 or more.
 
 ## 4. Hand the weight calls to the ops key (Validate proxy)
 
@@ -71,8 +74,12 @@ On the server only the ops wallet exists (`BT_WALLET=my-ops`, `BT_WALLET_HOTKEY=
 - Miner code runs only inside the node sandbox (`sandbox-v1`, see `docs/scoring-policy.md` §6d); the check
   refuses code that does not sandbox it.
 
-## What you need from the subnet team (not published yet, 2026-12-21)
+## What you need from the subnet team
 
-- the public repository / release tag and the container image digest;
-- the primary validator's bundle anchor on chain and its public bucket (`https://arena.livedreams.ai`), for followers;
-- artifact keys sealed for your validator (artifacts are currently sealed to one validator key).
+Nothing private. Miners commit public Hugging Face revisions, so every validator fetches the same artifacts itself.
+The code, the policy hash and the models are in this repository. The primary's window bundles are served at
+`https://arena.livedreams.ai/windows/<id>/`. Until the first window is anchored on chain a follower reports
+`no bundle commitment by the primary` and sends nothing; that is expected.
+
+Watch the repository releases: a new scoring policy is announced at least 14 days ahead with a new manifest. A
+follower with an old manifest refuses the new policy and keeps its last weights until you update it.

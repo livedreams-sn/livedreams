@@ -13,12 +13,13 @@ import json
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, is_dataclass
 from typing import TYPE_CHECKING, Any
 
 from livecam.common.hashing import sha256_bytes
 from livecam.common.schemas import GateOutcome, PriceTable, SessionResult
 from livecam.obs.logger import ObsLogger
+from livecam.publish.report_cards import SessionNotes, session_notes
 from livecam.scheduler.evaluation import (
     EvalPhase,
     JudgeClient,
@@ -57,6 +58,8 @@ if TYPE_CHECKING:  # avoid the import cycle with orchestrator.py at runtime
     from livecam.scheduler.orchestrator import CandidateSubmission
 
 HISTORY_KEY = "miner_history/{hotkey}.json"
+# full judge verdicts (every call, raw answers), next to the window's recordings in the private bucket
+VERDICT_KEY = "windows-private/{window_id}/judge/{hotkey}/{phase}-{tape_id}.json"
 
 
 def history_key(hotkey: str, namespace: str | None = None) -> str:
@@ -139,6 +142,7 @@ class LaunchRunOutput:
     session_results: list[SessionResult]
     duel_queue: dict[str, list[str]] = field(default_factory=dict)
     timings_s: dict[str, float] = field(default_factory=dict)
+    session_notes: dict[str, SessionNotes] = field(default_factory=dict)  # session id → explanations
 
 
 class LaunchWindowRunner:
@@ -163,6 +167,7 @@ class LaunchWindowRunner:
         self._history: dict[str, list[HistoryEntry]] = {}
         self._session_results: list[SessionResult] = []
         self._king_verdicts: dict[str, Any] = {}
+        self._notes: dict[str, SessionNotes] = {}
         self._roles: dict[str, tuple[str, ...]] = {}
 
     # ------------------------------------------------------------------ helpers
@@ -195,6 +200,22 @@ class LaunchWindowRunner:
                 )
             except Exception as exc:
                 self._log("scheduler.history.unwritable", str(exc), hotkey=hotkey)
+
+    def _save_verdict(
+        self, window_id: int, hotkey: str, phase: str, tape_id: str, session_id: str, verdict: Any
+    ) -> None:
+        """Keep the judge's whole answer: the audit inputs carry only the numbers the decision reads."""
+        if not is_dataclass(verdict) or isinstance(verdict, type):
+            return
+        key = VERDICT_KEY.format(window_id=window_id, hotkey=hotkey, phase=phase, tape_id=tape_id)
+        try:
+            self._private.put_bytes(
+                f"{self._namespace}/{key}" if self._namespace else key,
+                json.dumps({"session_id": session_id, **asdict(verdict)}, default=str).encode("utf-8"),
+                content_type="application/json",
+            )
+        except Exception as exc:  # a lost copy never costs a miner the session
+            self._log("scheduler.verdict.unwritable", str(exc), hotkey=hotkey, tape_id=tape_id)
 
     def _deadline(self, inp: LaunchRunInputs, n_tapes: int) -> float:
         hint = getattr(self._ev, "deadline_s", None)
@@ -301,6 +322,9 @@ class LaunchWindowRunner:
                 )
             if raw_verdict is not None and "king" in self._roles.get(cand.hotkey, ()):
                 self._king_verdicts[tape.meta.tape_id] = raw_verdict
+        if raw_verdict is not None:
+            self._notes[session_id] = session_notes(tape.meta.directive_labels, raw_verdict)
+            self._save_verdict(inp.window_id, cand.hotkey, phase, tape.meta.tape_id, session_id, raw_verdict)
         canned: GateOutcome | None = None
         if completed:
             hist = self._load_history(cand.hotkey, policy)
@@ -478,7 +502,7 @@ class LaunchWindowRunner:
 
         # -- KING_RUN (+ ladder seats): re-gated every window (K1) ---------------------------------
         self._on_phase("KING_RUN")
-        king_eligible = False
+        king_eligible = king_unverified = False
         if inp.king is not None and (setups[inp.king.hotkey].eligible or inp.king.n_streams > 1):
             krec = records[inp.king.hotkey]
             self._measure(inp, inp.king, krec, tapes.get("duel", []), "king")
@@ -486,10 +510,8 @@ class LaunchWindowRunner:
             if inp.king.n_streams > 1:  # a declared N is re-verified every window, like a challenger's
                 krec.stream_check = self._stream_check(inp.king, tapes.get("duel", []))
                 setups[inp.king.hotkey] = ctx.setup_quote(krec)
-            kst_setup = setups[inp.king.hotkey]
-            if kst_setup.eligible:
-                kagg = ctx.aggregate(krec, {"duel", "confirm"}, kst_setup.cost_penalty)
-                king_eligible = not ctx.eligibility(kagg, kst_setup, inp.king.hotkey)
+            status = ctx.holder_status(krec, setups[inp.king.hotkey])
+            king_eligible, king_unverified = status == "eligible", status == "unverified"
         for seat in inp.seat_holders:
             if inp.king is not None and seat.hotkey == inp.king.hotkey:
                 continue
@@ -528,7 +550,8 @@ class LaunchWindowRunner:
         plan = schedule_duel_queue(
             entrants, window_id=inp.window_id, daily_budget_usd=inp.daily_budget_usd, cooldown=self._cooldown
         )
-        duelists = [e.hotkey for e in plan.selected]
+        # Without a measured king there is nothing to duel against: qualified challengers carry over.
+        duelists = [] if king_unverified else [e.hotkey for e in plan.selected]
         timings["screening"] = round(time.monotonic() - t0, 1)
 
         # -- DUELS + CONFIRM ------------------------------------------------------------------------------
@@ -609,4 +632,5 @@ class LaunchWindowRunner:
                 "skipped_cooldown": [e.hotkey for e in plan.skipped_cooldown],
             },
             timings_s=timings,
+            session_notes=dict(self._notes),
         )

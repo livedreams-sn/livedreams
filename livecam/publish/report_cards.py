@@ -16,7 +16,7 @@ Published to the public bucket: `windows/<id>/report_cards/<hotkey>.json|.md` an
 from __future__ import annotations
 
 import statistics
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -34,6 +34,7 @@ from livecam.scoring.launch import (
     WindowDecision,
 )
 from livecam.scoring.policy import AXIS_DESCRIPTIONS, PolicyConfig, king_pay_fraction
+from livecam.scoring.session_score import face_quality
 
 # Machine-readable reasons (append-only, SN51 style) → human hint.
 FIX_HINTS: dict[str, str] = {
@@ -98,9 +99,61 @@ class GateLine(BaseModel):
     reason: str = ""
 
 
+class DirectiveNote(BaseModel):
+    """What one directive asked for and what the judge saw. Tapes are used once, so this is public as soon as
+    the window is decided."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    start_ms: int
+    category: str = ""
+    act: str
+    request: str = ""  # the caller's words
+    outcome: str = ""  # the visible result the judge looks for
+    score: float | None = None
+    outcome_visible: bool | None = None
+    note: str = ""  # the judge's own words
+
+
+class SessionNotes(BaseModel):
+    """Explanations that are not decision inputs (the audit inputs hold those)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    directives: list[DirectiveNote] = Field(default_factory=list)
+    defects: list[str] = Field(default_factory=list)
+
+
+def session_notes(labels: Sequence[Any], verdict: Any) -> SessionNotes:
+    """Pair the tape's directives with the judge's answers (any verdict class; missing fields stay empty)."""
+    by_id = {str(d.id): d for d in (getattr(verdict, "directives", None) or ())}
+    out = []
+    for lab in labels:
+        d = by_id.get(lab.id)
+        out.append(
+            DirectiveNote(
+                id=lab.id,
+                start_ms=lab.start_ms,
+                category=lab.category,
+                act=lab.act,
+                request=lab.text,
+                outcome=lab.outcome,
+                score=getattr(d, "score", None),
+                outcome_visible=getattr(d, "outcome_visible", None),
+                note=str(getattr(d, "note", "") or "")[:400],
+            )
+        )
+    return SessionNotes(
+        directives=out, defects=[str(x)[:200] for x in (getattr(verdict, "defects", None) or ())][:10]
+    )
+
+
 class SessionLine(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    session_id: str = ""
+    recording_sha256: str | None = None
     phase: str
     tape_id: str
     status: str
@@ -119,6 +172,9 @@ class SessionLine(BaseModel):
     nonrigid_p90: float | None = None
     blinks_per_min: float | None = None
     identity_cos: float | None = None
+    live_start_ms: float | None = None
+    av_lag_sig_share: float | None = None  # share of speech windows with a clear mouth/speech correlation
+    notes: SessionNotes | None = None
     judge_models: list[str] = Field(default_factory=list)
     judge_error: str = ""
     error: str = ""
@@ -315,6 +371,8 @@ def session_report_lines(
         j = ev.judge
         sessions.append(
             SessionLine(
+                session_id=ev.session_id,
+                recording_sha256=ev.recording_sha256,
                 phase=ev.phase,
                 tape_id=ev.tape_id,
                 status=sc.status,
@@ -323,7 +381,7 @@ def session_report_lines(
                 q_non_action=sc.q_non_action,
                 action=sc.action,
                 directive_scores=j.directive_scores() if j is not None else {},
-                face_quality_rel=a.face_quality_rel if a else None,
+                face_quality_rel=face_quality(a, ctx.policy) if a else None,
                 full_body_rate=a.full_body_rate if a else None,
                 body_height_ratio=a.body_height_ratio if a else None,
                 av_lag_ms=a.av_lag_ms if a else None,
@@ -333,12 +391,33 @@ def session_report_lines(
                 nonrigid_p90=a.nonrigid_p90 if a else None,
                 blinks_per_min=a.blinks_per_min if a else None,
                 identity_cos=a.identity_cos if a else None,
+                live_start_ms=a.live_start_ms if a else None,
+                av_lag_sig_share=a.av_lag_sig_share if a else None,
                 judge_models=list(j.models) if j is not None else [],
                 judge_error=(j.error if j is not None and not j.ok else ""),
                 error=ev.error,
             )
         )
     return gates, sessions, failed
+
+
+def attach_notes(
+    cards: Sequence[MinerReportCard], notes: Mapping[str, SessionNotes]
+) -> list[MinerReportCard]:
+    """Cards with the per-directive explanations (by session id); everything else is left as built."""
+    return [
+        c.model_copy(
+            update={
+                "sessions": [s.model_copy(update={"notes": notes.get(s.session_id)}) for s in c.sessions]
+            }
+        )
+        for c in cards
+    ]
+
+
+def _cell(text: str) -> str:
+    """Free text (a judge's or a node's words) inside a Markdown table cell."""
+    return " ".join(text.split()).replace("|", "/").replace("<", "(").replace(">", ")")
 
 
 def build_report_card(
@@ -396,7 +475,7 @@ def build_report_card(
             round(king_pay_fraction(st.main.action if st.main else 0.0, policy), 6) if is_king else None
         ),
         face_quality_vs_portrait={
-            **_stat([x.face_quality_rel for x in analyses]),
+            **_stat([face_quality(x, policy) for x in analyses]),
             "threshold": policy.gates.face_quality_rel_min,
         },
         full_body={
@@ -575,16 +654,33 @@ def render_markdown(card: MinerReportCard) -> str:
             f"| {s.phase} | {s.tape_id} | {s.status} | {s.q_non_action:.3f} | {s.action:.2f} "
             f"| {dirs or '—'} |"
         )
+    noted = [(s, s.notes) for s in card.sessions if s.notes is not None and s.notes.directives]
+    if noted:
+        lines += [
+            "",
+            "## What was asked and what the judge saw",
+            "",
+            "| tape | at | asked | expected result | score | judge's note |",
+            "|---|---|---|---|---|---|",
+        ]
+        for s, notes in noted:
+            for dn in notes.directives:
+                lines.append(
+                    f"| {s.tape_id} | {dn.start_ms / 1000:.1f} s | {_cell(dn.request or dn.act)} "
+                    f"| {_cell(dn.outcome) or '—'} | {'—' if dn.score is None else f'{dn.score:g}'} "
+                    f"| {_cell(dn.note) or '—'} |"
+                )
+        lines += [f"- {s.tape_id}: {_cell('; '.join(n.defects))}" for s, n in noted if n.defects]
     lines += [
         "",
         "## Gates",
         "",
-        "| phase | tape | gate | value | threshold | pass |",
-        "|---|---|---|---|---|---|",
+        "| phase | tape | gate | value | threshold | pass | why |",
+        "|---|---|---|---|---|---|---|",
     ]
     for g in card.gates:
         lines.append(
             f"| {g.phase} | {g.tape_id} | {g.name} | {g.value:g} | {g.threshold:g} "
-            f"| {'✓' if g.passed else '✗'} |"
+            f"| {'✓' if g.passed else '✗'} | {'' if g.passed else _cell(g.reason)} |"
         )
     return "\n".join(lines) + "\n"

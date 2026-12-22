@@ -1,4 +1,4 @@
-"""Reference dummy artifact server implementing TZ §5.3 over Unix WebSocket + mmap shm.
+"""Reference dummy artifact server implementing the protocol (docs/SPEC.md §6) over Unix WebSocket + mmap shm.
 
 Generates lightweight, deterministic, non-static 720p frames at >= 25 fps in RGB24 or NV12.
 Intended as both the Week 1 contract smoke target and the starting template for miner containers.

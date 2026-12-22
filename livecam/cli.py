@@ -592,11 +592,20 @@ def verify_bundle_cmd(
     bundles use the legacy replay.
     """
     from livecam.publish.bundle import load_bundle_from_dir, verify_window_bundle
-    from livecam.publish.launch_bundle import LaunchAuditInputs, load_bundle_dir, verify_launch_bundle
+    from livecam.publish.launch_bundle import (
+        LaunchAuditInputs,
+        load_bundle_dir,
+        load_json,
+        verify_launch_bundle,
+    )
 
     bundle, raw = load_bundle_dir(bundle_dir)
     if raw.get("format") == "launch-v1":
-        res = verify_launch_bundle(bundle, LaunchAuditInputs.model_validate(raw))
+        res = verify_launch_bundle(
+            bundle,
+            LaunchAuditInputs.model_validate(raw),
+            published=(load_json(Path(bundle_dir) / "window_bundle.json"), raw),
+        )
         extra = {
             "outcome": bundle.outcome,
             "pay": bundle.pay,
@@ -658,7 +667,12 @@ def window_auto(
         run_once,
     )
     from livecam.storage.store import make_object_store
+    from livecam.validator.preflight import missing_settings, read_environment
 
+    missing = missing_settings(read_environment())
+    if missing:
+        typer.echo(json.dumps({"action": "not_configured", "missing": missing}, indent=2))
+        raise typer.Exit(code=2)
     settings = load_settings()
     state = settings.state_dir
     logger = ObsLogger(log_file=settings.log_dir / "chain_loop.jsonl", known_secrets=settings.secret_values())
@@ -668,7 +682,8 @@ def window_auto(
         models_root=state / "models",
         netuid=netuid if netuid is not None else settings.netuid,
         validator_hotkey=validator_hotkey,
-        owner_hotkeys=tuple(owner_hotkey or ()),
+        # the environment variable may hold several, separated by commas or spaces
+        owner_hotkeys=tuple(hk for item in owner_hotkey or () for hk in item.replace(",", " ").split()),
         window_blocks=window_blocks,
         max_challengers=max_challengers,
         lium={

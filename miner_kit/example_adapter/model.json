@@ -1,0 +1,9 @@
+{
+  "name": "example-adapter",
+  "gpu_type": "RTX 5090",
+  "gpu_count": 1,
+  "min_disk_gb": 5,
+  "setup_timeout_s": 600,
+  "warmup_timeout_s": 120,
+  "replay_timeout_s": 1800
+}

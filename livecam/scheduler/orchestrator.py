@@ -48,7 +48,7 @@ from livecam.publish.launch_bundle import (
     verify_launch_bundle,
     window_prefix,
 )
-from livecam.publish.report_cards import Leaderboard, MinerReportCard
+from livecam.publish.report_cards import Leaderboard, MinerReportCard, attach_notes
 from livecam.scheduler.evaluation import JudgeClient, LegacyEvaluatorAdapter, SessionEvaluator
 from livecam.scheduler.launch_window import LaunchRunInputs, LaunchWindowRunner
 from livecam.scheduler.local_eval import LocalReferenceEvaluator as LocalReferenceEvaluator  # re-export
@@ -545,6 +545,7 @@ class WindowOrchestrator:
             prev_king=lad.prev_king,
             prev_prev_king=lad.prev_prev_king,
             king_crowned_window=lad.king_crowned_window,
+            unverified=dict(lad.unverified),
         )
         state_names = {
             "KING_RUN": "KING_RUN",
@@ -606,6 +607,7 @@ class WindowOrchestrator:
             raw_session_results=out.session_results,
             validator_hotkey=validator_hotkey,
         )
+        cards = attach_notes(cards, out.session_notes)
         signed = sign_bundle(bundle, signer)
         verification = verify_launch_bundle(signed, out.audit, verifier=verifier)
         bundle_sha = sha256_bytes(canonical_json(signed.model_dump(mode="json")))

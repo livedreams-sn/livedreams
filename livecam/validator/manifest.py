@@ -425,6 +425,7 @@ def check_stack(m: ValidatorManifest, *, assets_dir: Path | None = None) -> list
     floor fails closed for every miner), so the check exits 1."""
     import hashlib
     import sys
+    from shutil import which
 
     problems: list[str] = []
     want = dict(m.cv_models.runtime)
@@ -457,4 +458,21 @@ def check_stack(m: ValidatorManifest, *, assets_dir: Path | None = None) -> list
                 h.update(block)
         if h.hexdigest() != asset.sha256:
             problems.append(f"CV asset {asset.name}: sha256 {h.hexdigest()[:12]} != {asset.sha256[:12]}")
+    for tool in ("ffmpeg", "ffprobe"):
+        if not which(tool):
+            problems.append(f"{tool} is not on PATH (apt install ffmpeg)")
+    if not any(p.startswith(("CV asset", "mediapipe")) for p in problems):
+        problems += _landmarker_problems(Path(assets_dir).expanduser())
     return problems
+
+
+def _landmarker_problems(assets_dir: Path) -> list[str]:
+    """MediaPipe imports without its system libraries and fails only when a model is created."""
+    try:
+        from livecam.metrics.assets import CvAssets
+        from livecam.metrics.face import FaceTracker
+
+        FaceTracker(CvAssets(assets_dir), 64, 64).close()
+    except Exception as exc:  # noqa: BLE001 - reported as a problem, whatever the library raises
+        return [f"face landmarker does not start (apt install libgles2 libegl1 libgl1): {exc!r}"[:300]]
+    return []

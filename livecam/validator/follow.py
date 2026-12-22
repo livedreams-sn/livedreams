@@ -11,7 +11,9 @@ One pass (`follow_once`):
    the last bundle this follower verified, the bundle's window / validator hotkey, and that its policy hash is
    one this follower's manifest accepts;
 4. recompute the whole decision from the audit inputs (`verify_launch_bundle`: gates, axes, duels, crown,
-   payout, report cards, every session) and take the weights from the recomputation;
+   payout, report cards, every session) and take the weights from the recomputation; the cut-off block hash
+   behind the window seed must be the chain's; a window whose ladder, record or previous payout does not
+   continue the previous anchored window is reported in `warnings`;
 5. set weights with the shared weight setter (`livecam.chain.weights_cmd.run_weight_setter`): lock, timeout,
    inhibit file, version key, state before the chain call, landing check.
 
@@ -42,9 +44,16 @@ from livecam.chain.bundle_commit import (
     CommitmentReader,
     read_bundle_commitment,
 )
-from livecam.common.hashing import sha256_bytes
+from livecam.common.hashing import canonical_json, sha256_bytes
 from livecam.common.schemas import WindowBundle
-from livecam.publish.bundle_chain import ChainCheck, audit_key, bundle_key, verify_chain
+from livecam.publish.bundle_chain import (
+    ChainCheck,
+    audit_key,
+    bundle_key,
+    link_key,
+    parse_link,
+    verify_chain,
+)
 
 DEFAULT_BUNDLE_BASE_URL = "https://arena.livedreams.ai"
 DEFAULT_MAX_BUNDLE_BYTES = 512 * 1024 * 1024
@@ -57,6 +66,7 @@ class FetchError(RuntimeError):
 
 
 Fetch = Callable[[str], bytes]
+BlockHash = Callable[[int], str | None]  # block number → hash on the follower's own node
 
 
 class HttpFetcher:
@@ -142,6 +152,7 @@ class FollowDecision:
     errors: list[str] = field(default_factory=list)
     chain: ChainCheck | None = None
     from_cache: bool = False
+    warnings: list[str] = field(default_factory=list)  # verified, but an operator should look at it
 
     @property
     def verified(self) -> bool:
@@ -162,6 +173,7 @@ class FollowDecision:
             "chain": asdict(self.chain) if self.chain is not None else None,
             "from_cache": self.from_cache,
             "errors": list(self.errors),
+            "warnings": list(self.warnings),
         }
 
 
@@ -251,7 +263,8 @@ def recompute_bundle(
     from livecam.publish.launch_bundle import LaunchAuditInputs, verify_launch_bundle
 
     try:
-        bundle = WindowBundle.model_validate(json.loads(bundle_bytes.decode("utf-8")))
+        raw_bundle = json.loads(bundle_bytes.decode("utf-8"))
+        bundle = WindowBundle.model_validate(raw_bundle)
     except Exception as exc:
         return None, None, [f"window_bundle.json does not parse: {exc}"[:300]]
     try:
@@ -267,11 +280,68 @@ def recompute_bundle(
     try:
         audit = LaunchAuditInputs.model_validate(raw)
     except Exception as exc:
-        return bundle, None, [f"audit inputs do not validate: {exc}"[:300]]
-    res = verify_launch_bundle(bundle, audit)
+        hint = " (written by a newer release: update this validator)" if "extra_forbidden" in str(exc) else ""
+        return bundle, None, [f"audit inputs do not validate{hint}: {exc}"[:300]]
+    res = verify_launch_bundle(bundle, audit, published=(raw_bundle, raw))
     if not res.ok:
         return bundle, None, list(res.errors)
     return bundle, dict(res.recomputed_weights), []
+
+
+def chain_block_hash(sub: Any) -> BlockHash:
+    """Block hashes from the follower's own node (None when it cannot tell)."""
+
+    def read(block: int) -> str | None:
+        try:
+            return str(sub.block_info(block).hash) or None
+        except Exception:
+            return None
+
+    return read
+
+
+def continuity_warnings(fetch: Fetch, cfg: FollowerConfig, audit_bytes: bytes, window_id: int) -> list[str]:
+    """Does this window start where the previous anchored one ended (ladder, record, payout)? The primary's
+    state between windows is an input a recomputation alone cannot see."""
+    from livecam.publish.launch_bundle import LaunchAuditInputs
+    from livecam.scoring.launch import LadderRecord
+
+    audit = LaunchAuditInputs.model_validate_json(audit_bytes)
+    try:
+        link = parse_link(fetch(link_key(window_id, cfg.namespace)))
+        if link.prev_window_id is None:
+            fresh = audit.ladder_before == LadderRecord() and audit.record_before is None
+            return [] if fresh else ["first anchored window starts from an earlier ladder or record"]
+        prev_bundle = fetch(bundle_key(link.prev_window_id, cfg.namespace))
+        prev_audit = fetch(audit_key(link.prev_window_id, cfg.namespace))
+        if sha256_bytes(prev_bundle) != link.prev_bundle_sha256:
+            return [f"window {link.prev_window_id}: served bundle does not match the chained hash"]
+        dec, errors = _recompute_decision(prev_bundle, prev_audit)
+        if dec is None:
+            return [f"previous window {link.prev_window_id} does not recompute: {errors[:2]}"]
+    except Exception as exc:
+        return [f"continuity with the previous window not checked: {exc}"[:300]]
+    out = []
+    if audit.ladder_before != dec.ladder_after:
+        out.append(f"ladder does not continue window {link.prev_window_id}")
+    if audit.record_before != dec.record_after:
+        out.append(f"best consolation record does not continue window {link.prev_window_id}")
+    if audit.previous_payout is None or audit.previous_payout.pay != dec.pay:
+        out.append(f"previous payout is not the one of window {link.prev_window_id}")
+    return out
+
+
+def _recompute_decision(bundle_bytes: bytes, audit_bytes: bytes) -> tuple[Any, list[str]]:
+    from livecam.publish.bundle import derive_window_seed
+    from livecam.publish.launch_bundle import LaunchAuditInputs
+    from livecam.scoring.launch import decide_window
+
+    bundle = WindowBundle.model_validate_json(bundle_bytes)
+    audit = LaunchAuditInputs.model_validate_json(audit_bytes)
+    if bundle.audit_sha256 != sha256_bytes(canonical_json(json.loads(audit_bytes))):
+        return None, ["audit_sha256 does not match the audit inputs"]
+    seed = derive_window_seed(audit.cutoff_block_hash, bundle.revealed_secret)
+    return decide_window(audit, bundle.price_table, seed), []
 
 
 def evaluate_head(
@@ -280,6 +350,7 @@ def evaluate_head(
     cfg: FollowerConfig,
     *,
     state: Mapping[str, Any] | None = None,
+    block_hash: BlockHash | None = None,
 ) -> FollowDecision:
     """Verify the primary's current on-chain head. Never raises: every failure is a fail-closed decision."""
     st = state or {}
@@ -349,6 +420,16 @@ def evaluate_head(
             chain=chain,
             bundle=bundle,
         )
+    want = block_hash(bundle.cutoff_block) if block_hash is not None else None
+    used = str(json.loads(audit_bytes).get("cutoff_block_hash", ""))
+    if want is not None and want.lower() != used.lower():
+        return _fail(
+            f"window {c.window_id}: seed uses block hash {used[:18]}…, the chain has {want[:18]}… "
+            f"at block {bundle.cutoff_block}",
+            commitment=c,
+            chain=chain,
+        )
+    warnings = continuity_warnings(fetch, cfg, audit_bytes, c.window_id)
     if not cached:
         with contextlib.suppress(OSError):  # a cache write failure never changes the decision
             _store_cache(cfg, c, bundle_bytes, audit_bytes)
@@ -362,6 +443,7 @@ def evaluate_head(
         bundle=recomputed,
         chain=chain,
         from_cache=cached,
+        warnings=warnings,
     )
 
 
@@ -405,7 +487,7 @@ def follow_once(
 
     t = time.time() if now is None else now
     state = load_follower_state(cfg.state_path)
-    decision = evaluate_head(reader, fetch, cfg, state=state)
+    decision = evaluate_head(reader, fetch, cfg, state=state, block_hash=chain_block_hash(sub))
     state["last_check"] = {"t": t, "status": decision.status, "reason": decision.reason[:300]}
     if decision.verified:
         record_verified(state, decision, now=t)

@@ -8,6 +8,7 @@
 # full:     the whole validator CLI (`livecam window run`, `livecam validator commit-bundle`, `livecam weights`)
 #           with ffmpeg, CPU torch 2.9 + pyiqa, exactly one OpenCV build (contrib headless) and the CV model files
 #           fetched and SHA-256-checked at build time (scripts/fetch-cv-assets.sh).
+# Both run as uid 10001: mounted wallet files must be readable by it (docs/validators/follower.md).
 # Model endpoints, storage and the GPU-node provider come from the environment (deploy/env/*.env.example).
 
 ARG PYTHON_IMAGE=python:3.12-slim-bookworm
@@ -25,7 +26,8 @@ ENV UV_LINK_MODE=copy \
     PATH=/opt/venv/bin:$PATH
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --create-home --home-dir /var/lib/livecam --shell /usr/sbin/nologin livecam
+    && groupadd --gid 10001 livecam \
+    && useradd --uid 10001 --gid 10001 --create-home --home-dir /var/lib/livecam --shell /usr/sbin/nologin livecam
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY livecam ./livecam
@@ -44,10 +46,7 @@ FROM base AS full
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ffmpeg rsync openssh-client libgl1 libegl1 libgles2 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
-# pyiqa pulls the GUI OpenCV wheel: keep exactly one build (contrib headless has FaceDetectorYN / FaceRecognizerSF)
 RUN uv sync --frozen --no-dev --no-editable --extra metrics --extra obs --extra iqa \
-    && uv pip uninstall --python /opt/venv/bin/python opencv-python opencv-python-headless opencv-contrib-python \
-    && uv pip install --python /opt/venv/bin/python --no-deps "opencv-contrib-python-headless==5.1.0.95" \
     && rm -rf /root/.cache/uv
 ENV LIVECAM_CV_ASSETS_DIR=/opt/cv-assets
 RUN bash scripts/fetch-cv-assets.sh /opt/cv-assets && chmod -R a+rX /opt/cv-assets \

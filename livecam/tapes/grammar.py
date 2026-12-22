@@ -17,7 +17,7 @@ Constraints the grammar keeps (the order is sampled, not fixed):
 * explicit tapes: at least `explicit_min` directives of EXPLICIT_CATEGORIES, at most one ordinary action (with
   probability `action_share`), a climax only as the last directive and only after masturbation;
 * every act at most once per tape; `max_per_category`; acts that fit the persona's gender only;
-* novelty: act|position|framing combos not seen in the window history are preferred (TZ §9 #22).
+* novelty: act|position|framing combos not seen in the window history are preferred.
 """
 
 from __future__ import annotations

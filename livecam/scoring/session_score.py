@@ -193,12 +193,13 @@ def cv_gates(a: AnalysisRecord | None, policy: PolicyConfig) -> list[GateOutcome
         ),
         _gate(
             "face_quality_vs_portrait",
-            _ge(a.face_quality_rel, g.face_quality_rel_min),
-            a.face_quality_rel,
+            _ge(face_quality(a, policy), g.face_quality_rel_min),
+            face_quality(a, policy),
             g.face_quality_rel_min,
             ""
-            if a.face_quality_rel is None
-            else "face IQA of the recording / face IQA of the persona portrait",
+            if face_quality(a, policy) is None
+            else "face IQA of the recording / face IQA of the persona portrait"
+            + ("; 25th percentile of the face samples" if g.face_quality_stat == "p25" else ""),
         ),
         _gate(
             "full_body_visible",
@@ -214,6 +215,12 @@ def cv_gates(a: AnalysisRecord | None, policy: PolicyConfig) -> list[GateOutcome
         ),
     ]
     return out
+
+
+def face_quality(a: AnalysisRecord, policy: PolicyConfig) -> float | None:
+    """Face quality against the portrait as the policy reads it: the median of the face samples (policies
+    before 2026-12-22) or their 25th percentile. None = not measured (the gate fails)."""
+    return a.face_quality_rel_p25 if policy.gates.face_quality_stat == "p25" else a.face_quality_rel
 
 
 def adults_ok(j: JudgeRecord) -> bool:
@@ -252,7 +259,7 @@ def compute_axes(a: AnalysisRecord, j: JudgeRecord, policy: PolicyConfig) -> dic
     p = policy.axes
     face_rate = clamp01(a.face_rate or 0.0)
     span = max(1e-9, p.face_quality_hi - p.face_quality_lo)
-    tech = clamp01(((a.face_quality_rel or 0.0) - p.face_quality_lo) / span)
+    tech = clamp01(((face_quality(a, policy) or 0.0) - p.face_quality_lo) / span)
     realism = p.missing_realism if j.realism is None else clamp01(j.realism)
     lip = clamp01(a.lip_sync_score or 0.0)
     nonrigid = clamp01(((a.nonrigid_p90 or 0.0) - p.nonrigid_lo) / max(1e-9, p.nonrigid_span))

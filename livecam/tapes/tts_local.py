@@ -1,10 +1,9 @@
 """Self-hosted TTS backends for the tape factory (no third-party API; the GPU node is reached over an SSH
 tunnel).
 
-:class:`Qwen3TtsBackend` — Qwen3-TTS-12Hz-1.7B served by vLLM-Omni (``vllm serve ... --omni``), ported from
-``sim/local_tts.py`` (benchmarked in ``sim/docs/local-tts-report.md``): VoiceDesign makes the persona's
-voice once from a text description, the Base model clones that reference for every line (most stable
-timbre), every request is seeded (byte-reproducible tapes).
+:class:`Qwen3TtsBackend` — Qwen3-TTS-12Hz-1.7B served by vLLM-Omni (``vllm serve ... --omni``): VoiceDesign
+makes the persona's voice once from a text description, the Base model clones that reference for every line
+(most stable timbre), every request is seeded (byte-reproducible tapes).
 
 Voice per persona: every line of a tape is synthesised with ``seed = "<voice_seed>:<turn>"``; the voice
 depends only on ``voice_seed`` (the tape seed) and the speaker, never on the turn.

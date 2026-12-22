@@ -392,10 +392,10 @@ def weights_set(
         Path | None, typer.Option("--bundle-dir", help="Dir with window_bundle.json (+audit).")
     ] = None,
     network: Annotated[str | None, typer.Option("--network")] = None,
-    netuid: Annotated[int, typer.Option("--netuid")] = 136,
-    wallet_name: Annotated[str, typer.Option("--wallet")] = "default",
-    wallet_hotkey: Annotated[str, typer.Option("--hotkey")] = "default",
-    wallet_path: Annotated[str | None, typer.Option("--wallet-path")] = None,
+    netuid: Annotated[int, typer.Option("--netuid", envvar="LIVECAM_NETUID")] = 136,
+    wallet_name: Annotated[str, typer.Option("--wallet", envvar="BT_WALLET")] = "default",
+    wallet_hotkey: Annotated[str, typer.Option("--hotkey", envvar="BT_WALLET_HOTKEY")] = "default",
+    wallet_path: Annotated[str | None, typer.Option("--wallet-path", envvar="BT_WALLET_PATH")] = None,
     validator_hotkey: Annotated[
         str | None, typer.Option("--validator-hotkey", help="Row owner SS58.")
     ] = None,
@@ -475,7 +475,7 @@ def weights_set(
 @weights_app.command("verify")
 def weights_verify(
     network: Annotated[str | None, typer.Option("--network")] = None,
-    netuid: Annotated[int, typer.Option("--netuid")] = 136,
+    netuid: Annotated[int, typer.Option("--netuid", envvar="LIVECAM_NETUID")] = 136,
     validator_hotkey: Annotated[str, typer.Option("--validator-hotkey", help="Row owner SS58.")] = "",
     state: Annotated[Path, typer.Option("--state")] = DEFAULT_STATE_DIR / "weights_state.json",
     timeout: Annotated[float, typer.Option("--timeout")] = 60.0,

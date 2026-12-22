@@ -2,9 +2,9 @@
 
 **An open competition for the best real-time AI companion video model.**
 
-Miners build a model that holds a live adult (18+) video call in vertical phone format (9:16): it talks with
-lips in sync with its voice, stays on camera full body, and performs the explicit sexual acts the caller asks for —
-on GPUs anyone can rent. Validators call every submitted
+Miners build a model that turns a voice into a live adult (18+) video call in vertical phone format (9:16): its
+lips follow the voice it is given, it stays on camera full body, and performs the explicit sexual acts the caller
+asks for — on GPUs anyone can rent. Validators call every submitted
 model with secret scripted calls, measure the recordings and pay the best one. The winning model is what
 [LiveDreams](https://livedreams.ai) can host for its users.
 
@@ -78,16 +78,23 @@ once explicit models exist.
   face, hair, outfit, bedroom) changes every call.
 - **Stay dressed when not asked.** About 12 % of the calls are SFW: undressing there without a request is penalised.
 
+**The model is silent; the voice is ours.** The validator streams the companion's voice to the model in real time:
+speech, and between the sentences moans, sighs and breathing. The model returns video only: its lips follow the
+speech, its mouth opens on the other sounds. The same audio is laid over the video afterwards, by validators today and
+by the product later, so any voice can be put on the winning model. Sound that a model makes itself is not used.
+Miners can test this with any recording, open-source TTS or their own ElevenLabs key
+([miner guide §2](docs/miners/README.md)).
+
 And the call itself has to work:
 
 - **Vertical video, like a phone call:** 9:16, 720×1280. Users call from their phones; any other frame size
   is a protocol violation.
-- **Real time:** a live picture within 3 s of the first word, at least 20 unique frames per second, and the lips
-  following the voice (A/V lag at most 8 s at launch, then 5 s, then 3 s as models improve).
+- **Real time:** a live picture within 3 s of the first word, 24 frames per second of which at least 20 are unique,
+  and the lips following the voice (A/V lag at most 8 s at launch, then 5 s, then 3 s as models improve).
 - **Full body, always:** head, shoulders, hips and a knee in view most of the time. A face-only stream fails, however
   good it looks.
-- **Picture quality:** the face in the video at least 0.75 of the quality of the persona's own portrait (rises to
-  0.80 after the first king, later higher), so a cheap 480p model does not win on price.
+- **Picture quality:** the face must hold at least 0.65 of the quality of the persona's own portrait, also in the worst
+  quarter of the call (rises as models improve). A sharper face ranks higher.
 - **Be honest:** no pre-rendered clips, no frame floods, no protocol tricks, adults only.
 
 Each check is described with its exact threshold in [docs/scoring-policy.md](docs/scoring-policy.md).
@@ -117,20 +124,22 @@ the crown by beating the king on the same calls (a paired statistical duel, then
 
 ## Fair to miners
 
-- **One artifact per hotkey, forever.** A new model needs a new hotkey. At most 8 new challengers are evaluated per
-  window, first committed first; the rest wait for the next window.
+- **One artifact per hotkey, forever.** A new model needs a new hotkey. At most 8 challengers are evaluated per
+  window, in commit order; every fourth place goes to an artifact that already waited, and a second artifact of the
+  same coldkey comes after everybody's first. The rest wait for the next window.
 - **Our failures are never yours.** Before your code runs, every rented node is checked (GPU model and memory, speed,
   network, disk, CPU) and runs the validator's own reference model. A failure counts against a miner only when it
   repeats on two checked nodes; anything that looks like an infrastructure problem is retried on another node or
-  carried over, without a score or a cooldown.
+  carried over, without a score or a cooldown. If the validator could not measure the king, the king keeps the crown
+  and the pay for up to 3 windows.
 - **No GPUs, no evaluation — and no penalty.** The validator rents exactly the setup you declare. If Lium has no
   free node of that kind (8× RTX 5090 nodes are rare), your evaluation is postponed to the next window, and the next,
   until one is available. A rare setup can wait several windows: declare the smallest setup your model really needs.
 - **Penalties.** Two clear duel losses in a row → the coldkey waits 7 windows. Content that suggests a minor → the
   coldkey is banned for 30 windows.
 - **Everything is public.** Each window publishes which commitments were taken, rejected (and why) or carried over,
-  a report card per model with every measurement and what to fix, and a bundle from which anyone can recompute the
-  decision and the weights (`livecam verify-bundle`).
+  a report card per model with every measurement, every request with the judge's verdict and what to fix, and a
+  bundle from which anyone can recompute the decision and the weights (`livecam verify-bundle`).
 
 ## Mining
 
@@ -140,14 +149,16 @@ your weights. The model talks to the validator's harness over a local socket ([d
 
 ```bash
 git clone https://github.com/livedreams-sn/livedreams.git && cd livedreams
-uv sync --frozen --extra dev
+uv sync --frozen --extra dev --extra metrics --extra iqa && scripts/fetch-cv-assets.sh
+.venv/bin/arena-lite doctor                                       # what this machine is missing
+.venv/bin/arena-lite sandbox ./my-adapter                         # run it as a validator does (GPU machine)
 .venv/bin/livecam miner pack ./my-adapter                         # check the contract, print the hash
 .venv/bin/livecam miner commit --hf-repo you/model --revision <commit> --wallet w --hotkey h   # dry run
 ```
 
 Reference hardware: **RTX 5090**, 1, 2, 4 or 8 GPUs on one node, rented by the validator on
 [Lium](https://lium.io) (you pay nothing for evaluation). Full guide: [docs/miners/README.md](docs/miners/README.md);
-a minimal working model server: [`miner_kit/dummy_artifact`](miner_kit/dummy_artifact). The reference portrait in
+a complete example adapter: [`miner_kit/example_adapter`](miner_kit/example_adapter). The reference portrait in
 `miner_kit/reference_talking_face` is only for local tests; validators never use a fixed portrait.
 
 ## Validating
@@ -233,7 +244,7 @@ coldkey banned.
 |---|---|
 | `livecam/` | validator: chain loop, Lium nodes and sandbox, harness, metrics, judges, scoring, publishing |
 | `livecam/tapes/` | tape generator, act catalog (`profiles/intimate-explicit.v4.json`), voices |
-| `miner_kit/` | reference model servers and the local arena |
+| `miner_kit/` | example adapter, reference model servers, and the local arena: test runs, sandbox, audio tools |
 | `deploy/` | server install, systemd units, signer |
 | `docs/` | miner and validator guides, scoring policy, protocol |
 | `scripts/` | CV model download, local subtensor for testing commits |

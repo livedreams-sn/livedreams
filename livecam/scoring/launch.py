@@ -16,6 +16,11 @@ Fixes over the developer's crown logic (sim/FINDINGS.md):
 - Cost credit for n_streams > 1 only after a verified concurrent-stream run (P0-1); over-cap setups are
   rejected, never scored with a neutral E (P0-2).
 - Judge failures exclude sessions instead of failing them (P1-5); low judge coverage voids the window.
+- A session lost on the validator's side never decides against a miner: a set whose missing sessions could
+  have changed the verdict is `undecided` (challenger carried over; king and seats held with their previous
+  pay, at most `MAX_UNVERIFIED_WINDOWS` windows in a row). No duel is decided without a measured king.
+- A vacant crown goes to the best of the confirmed challengers and the former kings that pass every gate this
+  window, so a king that missed the clean-session share once can come back.
 """
 
 from __future__ import annotations
@@ -52,6 +57,13 @@ TAPE_GROUP: dict[Phase, str] = {
     "confirm": "confirm",
     "replica": "replica",
 }
+
+# A king or seat holder the validator could not measure is held for this many windows in a row.
+MAX_UNVERIFIED_WINDOWS = 3
+# Fewer measured sessions (or tapes measured on both sides of a duel) than this share decide nothing.
+MIN_MEASURED_SHARE = 0.5
+
+HolderStatus = Literal["eligible", "unverified", "ineligible"]
 
 Outcome = Literal[
     "crowned",
@@ -115,6 +127,13 @@ class LadderRecord(BaseModel):
     prev_king: str | None = None
     prev_prev_king: str | None = None
     king_crowned_window: int = 0
+    # Consecutive windows a king / seat holder could not be measured because of the validator's side.
+    unverified: dict[str, int] = Field(default_factory=dict)
+
+    def holders(self) -> list[str]:
+        """King, previous king, the one before (present ones, in ladder order)."""
+        seats = (self.king, self.prev_king, self.prev_prev_king)
+        return list(dict.fromkeys(h for h in seats if h))
 
 
 class PayoutRecord(BaseModel):
@@ -191,6 +210,18 @@ class Aggregate(BaseModel):
     axes_clean: dict[str, float] = Field(default_factory=dict)
     gate_pass_share: dict[str, float] = Field(default_factory=dict)  # per gate, over counted sessions
     failed_sessions: list[FailedSession] = Field(default_factory=list)
+    # Sessions lost on the validator's side (infra, judge) could have changed the verdict: decide nothing.
+    undecided: bool = False
+
+    @property
+    def too_few_measured(self) -> bool:
+        return self.n_counted < MIN_MEASURED_SHARE * self.n_sessions
+
+    def undecided_reason(self) -> str:
+        return (
+            f"only {self.n_counted} of {self.n_sessions} sessions could be measured "
+            "(validator side): not decided this window"
+        )
 
     def gate_rule_reason(self) -> str:
         """Why the set fails the gate rule ("" when it passes)."""
@@ -478,10 +509,18 @@ class DecisionContext:
                 min_clean_share=min_share,
                 safety_failed_gates=safety,
                 axes_clean=dict.fromkeys(AXES, 0.0),
+                undecided=not safety,
             )
         clean = [s for s in counted if s.status == "ok"]
         clean_share = len(clean) / len(counted)
         gates_ok = not safety and clean_share + 1e-9 >= min_share
+        lost = len(rows) - len(counted)
+        reachable = (len(clean) + lost) / len(rows) + 1e-9 >= min_share
+        undecided = (
+            not safety
+            and lost > 0
+            and (len(counted) < MIN_MEASURED_SHARE * len(rows) if gates_ok else reachable)
+        )
         qna, act, axes = _means(counted)
         qna_c, act_c, axes_c = _means(clean)
         return Aggregate(
@@ -502,6 +541,7 @@ class DecisionContext:
             axes_clean=axes_c,
             gate_pass_share=_gate_pass_share(counted),
             failed_sessions=failed_sessions,
+            undecided=undecided,
         )
 
     def eligibility(self, agg: Aggregate | None, setup: SetupQuote, hotkey: str) -> list[str]:
@@ -518,6 +558,9 @@ class DecisionContext:
             why.append("owner hotkey")
         if agg is None or agg.n_counted == 0:
             why.append("no judged sessions on duel/confirm tapes")
+            return why
+        if agg.undecided:
+            why.append(agg.undecided_reason())
             return why
         if not agg.gates_ok:
             why.append(agg.gate_rule_reason())
@@ -536,14 +579,31 @@ class DecisionContext:
                 why.append(f"axis {ax} {v:.3f} (clean sessions) < floor {floor}")
         return why
 
+    def holder_status(self, rec: CandidateRecord | None, setup: SetupQuote | None) -> HolderStatus:
+        """May the current king (or a seat holder) keep its place on this window's evidence? "unverified" =
+        our side failed to measure it: the crown is held, but only `MAX_UNVERIFIED_WINDOWS` in a row."""
+        if rec is None or setup is None:
+            return "ineligible"
+        agg = self.aggregate(rec, {"duel", "confirm"}, setup.cost_penalty)
+        if not self.eligibility(agg, setup, rec.hotkey):
+            return "eligible"
+        blocked = rec.hotkey in self.banned or rec.hotkey in self.owners or rec.hotkey not in self.registered
+        if blocked or not setup.eligible:
+            return "ineligible"
+        lost = agg.undecided if agg is not None else rec.error_kind == "infra"
+        held = self.ladder_before.unverified.get(rec.hotkey, 0)
+        return "unverified" if lost and held < MAX_UNVERIFIED_WINDOWS else "ineligible"
+
     def screen_qualifies(self, agg: Aggregate | None, setup: SetupQuote) -> tuple[bool | None, str]:
-        """True/False, or None when the judge was unavailable on every screen session."""
+        """True/False, or None when sessions lost on our side leave the screening undecided."""
         if not setup.eligible:
             return False, f"setup rejected: {setup.reason}"
         if agg is None:
             return False, "no screen session"
         if agg.n_counted == 0:
             return None, "judge unavailable on screen tapes"
+        if agg.undecided:
+            return None, agg.undecided_reason()
         if not agg.gates_ok:
             return False, agg.gate_rule_reason()
         floor = self.policy.eligibility.screen_min_non_action_quality
@@ -629,6 +689,10 @@ class DecisionContext:
         # eligibility set). At the duel stage a safety failure stops a duelist, and so does a share that stays
         # out of reach even if every confirm tape passed (no confirm compute for a hopeless duelist). Failed
         # sessions also score 0 in the paired statistic.
+        if kind == "confirm" and agg.undecided:
+            return DuelRecord(
+                kind=kind, mode=mode, outcome="judge_unavailable", delta=delta, reason=agg.undecided_reason()
+            )
         if agg.safety_failed_gates or (kind == "confirm" and not agg.gates_ok):
             return DuelRecord(
                 kind=kind,
@@ -639,7 +703,8 @@ class DecisionContext:
             )
         if kind == "duel" and self.confirm_tapes is not None:
             n_conf = self.confirm_tapes
-            best = (agg.n_clean + n_conf) / (agg.n_counted + n_conf)
+            lost = agg.n_sessions - agg.n_counted
+            best = (agg.n_clean + lost + n_conf) / (agg.n_sessions + n_conf)
             if best + 1e-9 < agg.min_clean_share:
                 return DuelRecord(
                     kind=kind,
@@ -652,6 +717,10 @@ class DecisionContext:
                         f"(failed gates: {', '.join(agg.failed_gates)})"
                     ),
                 )
+        if agg.too_few_measured:
+            return DuelRecord(
+                kind=kind, mode=mode, outcome="judge_unavailable", delta=delta, reason=agg.undecided_reason()
+            )
         # Eligibility floors are judged once, on every duel + confirm session (confirm stage).
         why = (
             self.eligibility(agg, chal_setup, chal.hotkey)
@@ -673,13 +742,17 @@ class DecisionContext:
         kc = self._cells(king, groups)
         cc = self._cells(chal, groups)
         tapes = sorted(set(kc) & set(cc))
-        if not tapes:
+        planned = {
+            ev.tape_id for r in (king, chal) for ev in r.sessions if TAPE_GROUP[ev.phase] in groups
+        }
+        if not tapes or len(tapes) < MIN_MEASURED_SHARE * len(planned):
             return DuelRecord(
                 kind=kind,
                 mode=mode,
                 outcome="judge_unavailable",
+                n_tapes=len(tapes),
                 delta=delta,
-                reason="no tape judged on both sides",
+                reason=f"only {len(tapes)} of {len(planned)} tapes judged on both sides",
             )
         mean, lcb, ucb = paired_rank_bootstrap(
             _Cells(tuple(kc[t][1] for t in tapes), tuple(kc[t][2] for t in tapes)),
@@ -803,16 +876,12 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
     king_hk = ladder.king
     king_rec = recs.get(king_hk) if king_hk else None
     king_st = standings.get(king_hk) if king_hk else None
-    king_infra = bool(king_rec is not None and king_rec.error_kind == "infra" and not king_rec.sessions)
-    king_unverified = bool(
-        king_st is not None
-        and (king_infra or (king_st.main is not None and king_st.main.n_counted == 0))
-        and king_st.setup.eligible
-        and king_hk in ctx.registered
-        and king_hk not in ctx.banned
-        and king_hk not in ctx.owners
-    )
-    king_eligible = bool(king_st is not None and king_st.eligible)
+    holder = {
+        hk: ctx.holder_status(recs.get(hk), standings[hk].setup if hk in standings else None)
+        for hk in ladder.holders()
+    }
+    king_unverified = king_hk is not None and holder[king_hk] == "unverified"
+    king_eligible = king_hk is not None and holder[king_hk] == "eligible"
 
     # -- screening + duels -------------------------------------------------------
     num_duelists = max(1, len(audit.duelists))
@@ -848,6 +917,10 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
         ok, _ = ctx.screen_qualifies(st.screen, st.setup)
         if not ok:
             continue  # the orchestrator never duels a candidate that did not qualify
+        if king_unverified:
+            st.outcome = "not_scheduled"
+            st.outcome_reason = "the king could not be measured this window (validator side): carried over"
+            continue
         rec = recs[hk]
         st.duel = ctx.duel(
             king_rec,
@@ -866,6 +939,8 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
                 "judge_unavailable": "judge_unavailable",
             }[st.duel.outcome]  # type: ignore[assignment]
             st.outcome_reason = st.duel.reason
+            if st.duel.outcome == "judge_unavailable" and rec.error_kind == "infra":
+                st.outcome_reason += f"; carried over after a validator-side failure: {rec.error}"
             continue
         st.confirm = ctx.duel(
             king_rec,
@@ -897,14 +972,28 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
         m = standings[hk].main
         return (-(m.rank if m else 0.0), recs[hk].commit_block, hk)
 
+    # A vacant crown is open to the former kings too: they pass (or fail) the same gates and floors on the
+    # same duel tapes this window.
+    former = (
+        []
+        if king_eligible or king_unverified
+        else [hk for hk in ladder.holders() if hk != king_hk and holder[hk] == "eligible"]
+    )
     new_king: str | None
-    if confirmed:
-        new_king = sorted(confirmed, key=_rank_key)[0]
+    if confirmed or former:
+        new_king = sorted(dict.fromkeys(confirmed + former), key=_rank_key)[0]
         crowned_main = standings[new_king].main
         reason = f"crowned {new_king}: rank {crowned_main.rank if crowned_main is not None else 0.0:.4f}"
+        if new_king in former:
+            reason += " (former king, best eligible while the crown is vacant)"
     elif king_eligible or king_unverified:
         new_king = king_hk
-        reason = "king retained" + (" (judge unavailable on every king session)" if king_unverified else "")
+        reason = "king retained"
+        if king_unverified and king_hk is not None:
+            n = ladder.unverified.get(king_hk, 0) + 1
+            reason += (
+                f" (not measured, validator side: window {n} of {MAX_UNVERIFIED_WINDOWS}; previous pay kept)"
+            )
     else:
         new_king = None
         reason = "no eligible candidate: miner share burned"
@@ -912,22 +1001,20 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
             lost_why = "; ".join(king_st.eligibility_reasons) or "not evaluated"
             reason += f"; king {king_hk} lost the crown ({lost_why})"
 
-    if new_king is not None and new_king != ladder.king:
-        ladder_after = LadderRecord(
-            king=new_king,
-            prev_king=ladder.king,
-            prev_prev_king=ladder.prev_king,
-            king_crowned_window=audit.window_id,
-        )
-    elif new_king is None:
-        ladder_after = LadderRecord(
-            king=None,
-            prev_king=ladder.king,
-            prev_prev_king=ladder.prev_king,
-            king_crowned_window=audit.window_id,
-        )
-    else:
-        ladder_after = ladder
+    # Former kings move down one place per new king (never because a window had no king); a hotkey that left
+    # the subnet leaves the ladder.
+    seats_after = [hk for hk in ladder.holders() if hk != new_king and hk in ctx.registered][:2]
+    ladder_after = LadderRecord(
+        king=new_king,
+        prev_king=seats_after[0] if seats_after else None,
+        prev_prev_king=seats_after[1] if len(seats_after) > 1 else None,
+        king_crowned_window=ladder.king_crowned_window if new_king == ladder.king else audit.window_id,
+    )
+    ladder_after.unverified = {
+        hk: ladder.unverified.get(hk, 0) + 1
+        for hk in ladder_after.holders()
+        if holder.get(hk) == "unverified"
+    }
 
     # -- outcomes of king / seats ---------------------------------------------------
     if king_hk and king_st is not None:
@@ -942,10 +1029,18 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
             )
     if new_king is not None and new_king != king_hk:
         standings[new_king].outcome, standings[new_king].outcome_reason = "crowned", reason
+    for hk in confirmed:
+        if hk != new_king and new_king is not None:
+            own_main, king_main = standings[hk].main, standings[new_king].main
+            standings[hk].outcome_reason += (
+                f"; the crown went to {new_king} (rank {king_main.rank if king_main else 0.0:.4f} vs "
+                f"{own_main.rank if own_main else 0.0:.4f} on the same tapes)"
+            )
 
     # -- payout ------------------------------------------------------------------------
     pp = policy.pay
     pay: dict[str, float] = {}
+    before = audit.previous_payout.pay if audit.previous_payout is not None else {}
     record_after = audit.record_before
     bonus_to: str | None = None
 
@@ -961,13 +1056,11 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
     if new_king is not None:
         kst = standings.get(new_king)
         act = kst.main.action if (kst is not None and kst.main is not None and kst.main.n_counted) else 0.0
-        frac = (
-            policy.pay.pay_min
-            if (new_king == king_hk and king_unverified)
-            else king_pay_fraction(act, policy)
-        )
+        amount = pp.king_share * king_pay_fraction(act, policy)
+        if new_king == king_hk and king_unverified:  # our failure never changes what a king was earning
+            amount = min(pp.king_share, max(pp.king_share * pp.pay_min, before.get(new_king, 0.0)))
         if _payable(new_king):
-            pay[new_king] = pp.king_share * frac
+            pay[new_king] = amount
         for seat_hk, share in zip(
             (ladder_after.prev_king, ladder_after.prev_prev_king), pp.place_shares, strict=True
         ):
@@ -975,13 +1068,9 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
                 continue
             sst = standings.get(seat_hk)
             agg = sst.overall if sst is not None else None
-            if (
-                agg is not None
-                and agg.n_counted > 0
-                and agg.gates_ok
-                and sst is not None
-                and sst.setup.eligible
-            ):
+            passed = agg is not None and agg.n_counted > 0 and agg.gates_ok and not agg.undecided
+            held = holder.get(seat_hk) == "unverified" and before.get(seat_hk, 0.0) > 0.0
+            if sst is not None and sst.setup.eligible and (passed or held):
                 pay[seat_hk] = pay.get(seat_hk, 0.0) + share
                 if sst.outcome in ("ineligible", "king_deposed") and "seat" in sst.roles:
                     sst.outcome_reason = (

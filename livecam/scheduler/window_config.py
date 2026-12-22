@@ -37,6 +37,8 @@ class CandidateConfig(BaseModel):
     n_streams: int = Field(default=1, ge=1, le=8)
     is_king: bool = False
     is_seat: bool = False
+    is_carryover: bool = False
+    priority_runner_up: bool = False
     run: str | None = None  # cached evaluator: run dir (relative to runs_root)
     model: str | None = (
         None  # lium evaluator: adapter dir name under models_root (setup.sh/serve.sh/model.json)
@@ -180,6 +182,8 @@ def run_window_from_config(
             setup=GpuSetup(gpu_model=c["cfg"].gpu_model, gpu_count=c["cfg"].gpu_count),
             n_streams=c["cfg"].n_streams,
             is_king=c["cfg"].is_king,
+            is_carryover=c["cfg"].is_carryover,
+            priority_runner_up=c["cfg"].priority_runner_up,
         )
         for c in cands
     ]

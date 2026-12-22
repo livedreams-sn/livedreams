@@ -1,0 +1,49 @@
+# LiveCam full validator in Docker: the window loop and the GPU-node budget guard. Holds no Bittensor key: run the
+# signer elsewhere (docs/validators/chain-loop.md). 4 vCPU / 16 GB RAM / 200 GB disk, no GPU.
+#
+#   cp deploy/env/full.env.example .env     # fill in, chmod 600
+#   docker compose -f deploy/docker/compose.full.yml up -d --build
+#   docker compose -f deploy/docker/compose.full.yml exec window livecam validator manifest --check --stack
+#   docker compose -f deploy/docker/compose.full.yml logs -f
+#
+# Stop it between windows: a pass that is stopped half-way leaves its GPU nodes to the guard and to the provider's
+# server-side time limit.
+x-validator: &validator
+  image: livecam-validator:full
+  restart: unless-stopped
+  env_file: ../../.env
+  # paths of this image; they win over the VPS paths an existing .env may contain
+  environment: &paths
+    LIVECAM_STATE_DIR: /var/lib/livecam/state
+    LIVECAM_CV_ASSETS_DIR: /opt/cv-assets
+    OMP_NUM_THREADS: "1"
+  volumes:
+    - validator-data:/var/lib/livecam
+  entrypoint: ["/bin/sh", "-c"]
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options: {max-size: 50m, max-file: "10"}
+
+services:
+  window:
+    <<: *validator
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      target: full
+    command:
+      - |
+        [ -f ~/.ssh/id_ed25519 ] || { mkdir -p -m 700 ~/.ssh && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed25519; }
+        while :; do livecam window auto || echo "window pass failed (exit $$?), next try in an hour" >&2; sleep 3600; done
+  guard:
+    <<: *validator
+    depends_on: [window]
+    command:
+      - |
+        while :; do livecam nodes guard reap --max-age-h 6.5 --prefix livecam-eval --execute || true; sleep 600; done
+
+volumes:
+  validator-data:

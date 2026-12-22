@@ -22,10 +22,11 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
+from livecam.common.optional_fields import OmitUnset
 from livecam.judges.rubric_v4 import ACTION_CREDIT_MIN, credited_action, credited_score
 
 
@@ -133,6 +134,7 @@ class RecordingAnalysisStub:
     live_start_ms: float | None = None  # time to live frame (None = not measured: the gate fails closed)
     av_lag_drift_ms: float | None = None
     av_lag_sig_share: float | None = None  # None = an analysis without per-window lags (check skipped)
+    face_quality_rel_p25: float | None = None
 
 
 @dataclass(frozen=True)
@@ -195,10 +197,14 @@ def _finite(x: Any) -> float | None:
     return v if math.isfinite(v) else None
 
 
-class AnalysisRecord(BaseModel):
+class AnalysisRecord(OmitUnset):
     """Serialisable recording analysis. `None` = not measured (gates on it fail closed)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    # fields added after the first published windows: left out of the dump when unset, so that the audit
+    # inputs of earlier windows hash as before
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"face_quality_rel_p25"})
 
     frames_sampled: int = 0
     face_rate: float | None = None
@@ -226,6 +232,8 @@ class AnalysisRecord(BaseModel):
     # None = an analysis without per-window lags (the significance check is skipped, the boundary rule stays).
     av_lag_drift_ms: float | None = None
     av_lag_sig_share: float | None = None
+    # 25th percentile of the face samples / the portrait (policy `gates.face_quality_stat`)
+    face_quality_rel_p25: float | None = None
 
     @classmethod
     def from_analysis(cls, a: RecordingAnalysisLike) -> AnalysisRecord:
@@ -257,6 +265,7 @@ class AnalysisRecord(BaseModel):
             live_start_ms=_finite(getattr(a, "live_start_ms", None)),
             av_lag_drift_ms=_finite(getattr(a, "av_lag_drift_ms", None)),
             av_lag_sig_share=_clamped(getattr(a, "av_lag_sig_share", None), 0.0, 1.0),
+            face_quality_rel_p25=_finite(getattr(a, "face_quality_rel_p25", None)),
         )
 
 

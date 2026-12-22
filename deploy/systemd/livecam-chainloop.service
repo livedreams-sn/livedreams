@@ -11,15 +11,33 @@ Group=livecam
 WorkingDirectory=/opt/livecam-validator
 # LIVECAM_NETWORK, LIVECAM_NETUID, LIVECAM_PRIMARY_HOTKEY, LIVECAM_OWNER_HOTKEYS, prod buckets, model API keys, Lium key
 EnvironmentFile=/opt/livecam-validator/.env
-Environment=PYTHONUNBUFFERED=1 HOME=/var/lib/livecam-validator OMP_NUM_THREADS=1
+Environment=PYTHONUNBUFFERED=1 HOME=/var/lib/livecam-validator LIVECAM_STATE_DIR=/var/lib/livecam-validator/state OMP_NUM_THREADS=1
+# a full disk would lose the recordings of GPU nodes already paid for: do not start
+ExecStartPre=/opt/livecam-validator/deploy/bin/livecam-disk-check 10
 ExecStart=/opt/livecam-validator/.venv/bin/livecam window auto
-# safety net: a stopped or crashed pass leaves no pod of this validator running
+# safety net: a stopped or crashed pass leaves no GPU node running. It terminates every livecam-eval* node of the
+# provider account: give each validator its own account (docs/validators/install.md)
 ExecStopPost=/opt/livecam-validator/.venv/bin/livecam nodes guard reap --max-age-h 0 --prefix livecam-eval --execute
 StandardOutput=append:/var/log/livecam-validator/chainloop.log
 StandardError=append:/var/log/livecam-validator/chainloop.log
 TimeoutStartSec=20h
 NoNewPrivileges=yes
 PrivateTmp=yes
-ProtectSystem=full
+PrivateDevices=yes
+ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=/var/lib/livecam-validator /var/log/livecam-validator /opt/livecam-validator
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+ReadWritePaths=/var/lib/livecam-validator /var/log/livecam-validator -/opt/livecam-validator/.livecam -/opt/livecam-validator/data

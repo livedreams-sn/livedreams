@@ -9,12 +9,16 @@ submit a new model, register a new hotkey.
 
 from __future__ import annotations
 
+import base64
 import json
 import tempfile
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
+from pydantic import ValidationError
+
+from livecam.common.hashing import canonical_json
 
 miner_app = typer.Typer(
     help="Miner tools: adapter contract check and on-chain commitment.", no_args_is_help=True
@@ -30,9 +34,23 @@ def pack_cmd(
     directory: Annotated[Path, typer.Argument(help="Local adapter directory (repository root).")],
 ) -> None:
     """Lint the adapter and print the manifest hash validators will recompute from your repository."""
-    from livecam.miner.adapter_repo import adapter_manifest, lint_adapter, manifest_sha256, read_local_adapter
+    from livecam.miner.adapter_repo import (
+        AdapterError,
+        adapter_manifest,
+        files_not_fetched,
+        lint_adapter,
+        manifest_sha256,
+        read_local_adapter,
+    )
 
-    files = read_local_adapter(directory)
+    if not directory.is_dir():
+        typer.echo(f"Error: adapter directory not found: {directory}", err=True)
+        raise typer.Exit(code=2)
+    try:
+        files = read_local_adapter(directory)
+    except AdapterError as exc:
+        _echo({"ok": False, "problems": [str(exc)]})
+        raise typer.Exit(code=1) from exc
     problems = lint_adapter(files)
     manifest = adapter_manifest(files)
     _echo(
@@ -41,7 +59,9 @@ def pack_cmd(
             "manifest_sha256": manifest_sha256(manifest),
             "ok": not problems,
             "problems": problems,
-            "note": "weights/media files and files > 10 MB are not adapter files: fetch them in setup.sh",
+            "not_fetched": files_not_fetched(directory),
+            "note": "validators do not fetch the files in not_fetched (weights, media, over 10 MB): download "
+            "them in setup.sh",
         }
     )
     if problems:
@@ -67,6 +87,7 @@ def commit_cmd(
     from livecam.chain.commit import submit_artifact_commit
     from livecam.common.schemas import ChainCommitV2, GpuSetup
     from livecam.miner.adapter_repo import (
+        AdapterError,
         HuggingFaceRepoFiles,
         artifact_hash_for,
         fetch_adapter,
@@ -74,7 +95,11 @@ def commit_cmd(
     )
 
     with tempfile.TemporaryDirectory() as tmp:
-        fetched = fetch_adapter(HuggingFaceRepoFiles(), hf_repo, revision, Path(tmp) / "adapter")
+        try:
+            fetched = fetch_adapter(HuggingFaceRepoFiles(), hf_repo, revision, Path(tmp) / "adapter")
+        except AdapterError as exc:
+            typer.echo(f"Error: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
     cfg = json.loads(fetched.files["model.json"]) if "model.json" in fetched.files else {}
     gpu_count = int(cfg.get("gpu_count", 1))
     problems = lint_adapter(fetched.files, declared_gpu_count=gpu_count)
@@ -92,16 +117,26 @@ def commit_cmd(
         "gpu_count": gpu_count,
         "n_streams": n_streams,
     }
-    sig = w.hotkey.sign(json.dumps(unsigned, sort_keys=True).encode()).hex()[:128]
-    commit = ChainCommitV2(
-        hf_repo=hf_repo,
-        hf_revision=revision,
-        manifest_sha256=fetched.manifest_sha256,
-        artifact_hash=artifact_hash_for(hf_repo, revision, fetched.manifest_sha256),
-        setup=GpuSetup(gpu_model=gpu_model, gpu_count=gpu_count),
-        payload_sig=sig,
-        n_streams=n_streams,
-    )
+    # base64, not hex: the chain limits a commitment to 512 bytes and the repository name has to fit too
+    sig = base64.b64encode(w.hotkey.sign(canonical_json(unsigned))).decode()
+    try:
+        commit = ChainCommitV2(
+            hf_repo=hf_repo,
+            hf_revision=revision,
+            manifest_sha256=fetched.manifest_sha256,
+            artifact_hash=artifact_hash_for(hf_repo, revision, fetched.manifest_sha256),
+            setup=GpuSetup(gpu_model=gpu_model, gpu_count=gpu_count),
+            payload_sig=sig,
+            n_streams=n_streams,
+        )
+    except ValidationError as exc:
+        why = "; ".join(str(e["msg"]) for e in exc.errors())
+        typer.echo(
+            f"Error: the commitment is not valid: {why}. If it is too large, use a shorter Hugging Face "
+            f"repository name (this one: {len(hf_repo)} characters).",
+            err=True,
+        )
+        raise typer.Exit(code=1) from exc
     with bt.Subtensor(network) as sub:
         res = submit_artifact_commit(sub, w, netuid=netuid, commit=commit, dry_run=not execute)
     _echo(

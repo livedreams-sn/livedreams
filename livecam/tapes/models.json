@@ -22,7 +22,7 @@
     "api_style": "image-generate",
     "key_env": "VENICE_API_KEY",
     "open_weights": false,
-    "notes": "Qwen Image 3 (Alibaba), closed weights: reachable through hosted APIs only (Alibaba Model Studio, Venice). Explicit portraits need the host's unfiltered mode (extra_body).",
+    "notes": "Qwen Image 3 (Alibaba), open weights not verified: reached through hosted APIs (Alibaba Model Studio, Venice). Explicit portraits need the host's unfiltered mode (extra_body).",
     "extra_body": {"safe_mode": false, "hide_watermark": true, "format": "jpeg"}
   },
   "tts": {
@@ -31,7 +31,7 @@
     "api_style": "elevenlabs-tts",
     "key_env": "ELEVENLABS_API_KEY",
     "open_weights": false,
-    "notes": "Eleven v4 Turbo, closed weights. Speech and nonverbal clips in the persona's Voice Library voice (profiles/voices.v1.json, 11 companion + 6 caller voices).",
+    "notes": "Eleven v4 Turbo, closed weights. Speech and nonverbal clips in the persona's Voice Library voice (profiles/voices.v2.json).",
     "extra_body": {}
   }
 }

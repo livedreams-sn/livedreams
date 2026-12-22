@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Fail (exit 1) when the data disk has less than N GB free: a window pass must not rent GPU nodes it cannot store.
+#   livecam-disk-check [min_free_gb=10] [dir=/var/lib/livecam-validator]
+set -euo pipefail
+min="${1:-10}"; dir="${2:-/var/lib/livecam-validator}"
+free=$(( $(df -Pk "$dir" | awk 'NR==2 {print $4}') / 1048576 ))
+if [ "$free" -lt "$min" ]; then
+  echo "only $free GB free in $dir (need $min GB): no window pass is started; free some space" >&2
+  exit 1
+fi

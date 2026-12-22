@@ -1,4 +1,4 @@
-# Portable linux/amd64 container for the reference dummy artifact (TZ §5.2 / §5.3 / ADR-002)
+# Portable linux/amd64 container for the reference dummy artifact
 FROM python:3.12-slim
 
 WORKDIR /app

@@ -6,18 +6,26 @@ One pass (`run_once`, run hourly by `livecam window auto` / livecam-chainloop.ti
 2. pick the last **closed** window W (blocks [W·N, (W+1)·N − 1], N = 7200 = 24 h): nothing to do when it
    is done already; a window interrupted half-way resumes with the same secret and tapes;
 3. candidates: the king of the ladder (re-run on the new tapes), the former kings (seats, measured for
-   their ladder pay), and the accepted commitments made up to W's cut-off that were never evaluated,
-   earliest first, at most `max_challengers` (the rest carry over); a coldkey on duel cooldown waits;
-   owner hotkeys never run;
+   their ladder pay and for a vacant crown), and the accepted commitments made up to W's cut-off without a
+   verdict, at most `max_challengers` (`queue_order`: earliest first, one per coldkey before a second one,
+   two slots of eight for artifacts that already waited a window; the rest carry over); a coldkey on duel
+   cooldown waits; owner hotkeys never run;
 4. adapters: every candidate's pinned Hugging Face revision is fetched (adapter files only), its manifest
    hash checked against the commitment and the adapter contract linted; a copy goes to the private bucket
-   (`artifacts/<hotkey>/<revision>/…`); a broken artifact is rejected without renting anything;
+   (`artifacts/<hotkey>/<revision>/…`); a broken artifact is rejected without renting anything, a repository
+   that cannot be read is skipped (rejected after `MAX_FETCH_WINDOWS` windows) and the next in the queue
+   takes its slot; when Hugging Face itself is down the pass fails and the next one retries;
 5. the window seed is H(block hash at cut-off ‖ a fresh secret kept in the state directory until it is
-   revealed in the bundle); the tapes are generated from it;
+   revealed in the bundle; its hash is published while the window is still open, `seed_commitment.json`);
+   the tapes are generated from it;
 6. the window runs (`run_window_from_config`: sandboxed Lium evaluation, judge, decision, audit, publish);
 7. the state takes the decision: the new ladder, record, payout, duel cooldowns; evaluated challengers are
-   done for good (one artifact per hotkey), challengers the window could not run stay pending;
-   `windows/W/intake.json` publishes who was considered, rejected or carried over and why.
+   done for good (one artifact per hotkey), challengers the window could not run or judge stay pending;
+   `windows/W/intake.json` publishes who was considered, rejected or carried over and why. A failed upload of
+   the intake or of `windows/latest.json` is repeated by the next pass.
+
+A window with nobody to evaluate publishes an empty bundle (everything burned) when the last one still pays
+somebody: a consolation prize or a departed king is never paid for longer than the window it was decided for.
 
 No key is used here. Anchoring the bundle and setting weights is the signer's job (`livecam validator
 sign`), on a host that holds the ops key and recomputes the published bundle before it signs anything.
@@ -29,6 +37,8 @@ import fcntl
 import json
 import os
 import secrets
+import shutil
+import statistics
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -39,17 +49,43 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 from livecam.common.ids import WINDOW_BLOCKS
-from livecam.common.schemas import ChainCommitV2
+from livecam.common.schemas import ChainCommitV2, WindowBundle
 from livecam.miner.adapter_repo import AdapterError, RepoFiles, fetch_adapter, lint_adapter
 from livecam.obs.indexer import IndexedCommitment, IndexedNeuron
-from livecam.publish.bundle import derive_window_seed
+from livecam.publish.bundle import BundleVerificationResult, derive_window_seed, make_seed_commitment
+from livecam.publish.launch_bundle import (
+    build_launch_bundle,
+    publish_launch_window,
+    sign_bundle,
+    verify_launch_bundle,
+    window_prefix,
+)
+from livecam.publish.report_cards import MinerReportCard
+from livecam.scheduler.orchestrator import build_default_price_table
 from livecam.scheduler.window import ColdkeyCooldownTracker
 from livecam.scheduler.window_config import CandidateConfig, WindowRunConfig
-from livecam.scoring.launch import LadderRecord, PayoutRecord
+from livecam.scoring.launch import (
+    LadderRecord,
+    LaunchAuditInputs,
+    PayoutRecord,
+    WindowDecision,
+    decide_window,
+)
+from livecam.scoring.policy import RatchetObservations, due_ratchets, load_policy
 from livecam.storage.store import ObjectStore
 
-CandidateStatus = Literal["pending", "evaluated", "rejected"]
+CandidateStatus = Literal["pending", "evaluated", "rejected", "held"]
 WindowStatus = Literal["running", "done", "failed"]
+
+# Every fourth challenger slot goes to an artifact that already waited a window without a verdict (no free
+# GPUs, our failure): neither new commitments nor stuck ones can block the queue for the others.
+RETRY_SLOT_EVERY = 4
+MAX_FETCH_WINDOWS = 3  # windows a repository may stay unreadable (deleted, private, gated) before rejection
+KEEP_LOCAL_WINDOWS = 14  # working files of finished windows kept on the validator's disk
+MAX_JUDGE_WINDOWS = 5  # windows without a judge verdict before an operator has to look at the artifact
+MAX_FETCHES_PER_PASS = 64
+MAX_INFRA_FETCH_ERRORS = 3  # in a row: Hugging Face is down, stop asking
+UNDECIDED_OUTCOMES = frozenset({"", "not_scheduled", "judge_unavailable"})
 
 
 class CandidateRecord(BaseModel):
@@ -71,6 +107,11 @@ class CandidateRecord(BaseModel):
     outcome: str = ""
     reason: str = ""
     mirrored: bool = False
+    attempts: int = 0  # windows that planned this artifact and ended without a verdict
+    judge_failures: int = 0  # … because it could not be judged
+    fetch_failures: int = 0  # windows in which its repository could not be read
+    last_fetch_window: int | None = None
+    priority: bool = False  # beat the king but a better one was crowned: challenges the new king first
 
 
 class WindowRecord(BaseModel):
@@ -87,6 +128,9 @@ class WindowRecord(BaseModel):
     bundle_sha256: str = ""
     publish_prefix: str = ""
     error: str = ""
+    cutoff_hash: str = ""
+    intake: dict[str, Any] = Field(default_factory=dict)  # kept until it is published
+    pointers_published: bool = True
 
 
 class LoopState(BaseModel):
@@ -103,6 +147,8 @@ class LoopState(BaseModel):
     cooldown_until: dict[str, int] = Field(default_factory=dict)
     candidates: dict[str, CandidateRecord] = Field(default_factory=dict)
     windows: dict[str, WindowRecord] = Field(default_factory=dict)
+    ratchet_seen: RatchetObservations = Field(default_factory=RatchetObservations)
+    ratchets_due: dict[str, int] = Field(default_factory=dict)  # step id → window its condition was met in
 
     @classmethod
     def load(cls, path: Path, *, netuid: int, window_blocks: int) -> LoopState:
@@ -132,6 +178,10 @@ class ChainView(Protocol):
     def neurons(self, netuid: int) -> list[IndexedNeuron]: ...
 
     def accepted_commitments(self, netuid: int) -> list[IndexedCommitment]: ...
+
+    def invalid_commitments(self) -> dict[str, str]:
+        """hotkey → why its commitment was not taken (after `accepted_commitments`)."""
+        ...
 
 
 TapeMaker = Callable[
@@ -173,6 +223,7 @@ class WindowPlan:
     seats: list[CandidateRecord]
     challengers: list[CandidateRecord]
     carried: list[str] = field(default_factory=list)  # pending beyond max_challengers
+    backlog: list[CandidateRecord] = field(default_factory=list)  # the same, in queue order
     waiting: dict[str, str] = field(default_factory=dict)  # hotkey → why it waits (cooldown, not registered)
 
 
@@ -221,6 +272,40 @@ def target_window(current_block: int, window_blocks: int) -> int:
     return current_block // window_blocks - 1
 
 
+def queue_order(pending: Sequence[CandidateRecord]) -> list[CandidateRecord]:
+    """Who is evaluated first. Winners of the last window that were not crowned, then new commitments in
+    commit order with every `RETRY_SLOT_EVERY`-th place for artifacts that already waited (longest wait
+    first). A second artifact of one coldkey comes after everybody's first."""
+    winners = sorted((r for r in pending if r.priority), key=lambda r: (r.commit_block, r.hotkey))
+    rest = [r for r in pending if not r.priority]
+    fresh = sorted((r for r in rest if r.attempts == 0), key=lambda r: (r.commit_block, r.hotkey))
+    waited = sorted(
+        (r for r in rest if r.attempts > 0),
+        key=lambda r: (r.last_window if r.last_window is not None else -1, r.commit_block, r.hotkey),
+    )
+
+    def merged(fresh: list[CandidateRecord], waited: list[CandidateRecord]) -> list[CandidateRecord]:
+        out: list[CandidateRecord] = []
+        fresh, waited = list(fresh), list(waited)
+        while fresh or waited:
+            retry_turn = len(out) % RETRY_SLOT_EVERY == RETRY_SLOT_EVERY - 1
+            out.append(waited.pop(0) if waited and (retry_turn or not fresh) else fresh.pop(0))
+        return out
+
+    seen = set()
+    first: list[CandidateRecord] = []
+    repeats: list[CandidateRecord] = []
+    for r in [*winners, *fresh, *waited]:
+        (repeats if r.coldkey and r.coldkey in seen else first).append(r)
+        seen.add(r.coldkey)
+    head = {id(r) for r in first}
+    order = [r for r in first if r.priority]
+    order += merged([r for r in fresh if id(r) in head], [r for r in waited if id(r) in head])
+    order += [r for r in repeats if r.priority]
+    order += merged([r for r in fresh if id(r) not in head], [r for r in waited if id(r) not in head])
+    return order
+
+
 def plan_window(
     state: LoopState,
     cfg: LoopConfig,
@@ -253,14 +338,15 @@ def plan_window(
             waiting[rec.hotkey] = "coldkey on duel cooldown"
         else:
             pending.append(rec)
-    king = state.candidates.get(state.ladder.king) if state.ladder.king else None
+    # A king or seat holder that left the subnet is not evaluated (nothing to pay): the decision drops it.
+    king = state.candidates.get(state.ladder.king) if state.ladder.king in coldkeys else None
     seats = [
         state.candidates[h]
         for h in (state.ladder.prev_king, state.ladder.prev_prev_king)
-        if h and h in state.candidates and h != state.ladder.king
+        if h and h in state.candidates and h in coldkeys and h != state.ladder.king
     ]
     taken = {r.hotkey for r in ([king] if king else []) + seats}
-    pending = [r for r in pending if r.hotkey not in taken]
+    pending = queue_order([r for r in pending if r.hotkey not in taken])
     return WindowPlan(
         window_id=window_id,
         cutoff_block=cutoff,
@@ -268,8 +354,68 @@ def plan_window(
         seats=seats,
         challengers=pending[: cfg.max_challengers],
         carried=[r.hotkey for r in pending[cfg.max_challengers :]],
+        backlog=pending[cfg.max_challengers :],
         waiting=waiting,
     )
+
+
+@dataclass
+class AdapterReport:
+    """What happened to the planned adapters (hotkey → reason)."""
+
+    rejected: dict[str, str] = field(default_factory=dict)  # broken artifact: final
+    unreadable: dict[str, str] = field(default_factory=dict)  # repository deleted / private / gated
+    infra: dict[str, str] = field(default_factory=dict)  # our side or Hugging Face down: retry
+
+
+def _repo_unreadable(exc: Exception) -> bool:
+    """The repository host answered that this repository or revision is not there for us."""
+    return getattr(getattr(exc, "response", None), "status_code", None) in (401, 403, 404, 410)
+
+
+def _prepare_one(
+    rec: CandidateRecord, cfg: LoopConfig, repo_files: RepoFiles, private_store: ObjectStore | None
+) -> None:
+    dest = cfg.models_root / rec.hotkey / rec.hf_revision
+    ok_marker = dest / ".livecam-verified"
+    if ok_marker.is_file():
+        return
+    mirror = f"artifacts/{rec.hotkey}/{rec.hf_revision}/"
+    try:
+        fetched = fetch_adapter(
+            repo_files, rec.hf_repo, rec.hf_revision, dest, expect_manifest=rec.manifest_sha256
+        )
+    except AdapterError:
+        raise
+    except Exception:
+        if private_store is None or not rec.mirrored:
+            raise
+        # the validator's own copy of a verified artifact (the manifest is checked again)
+        fetched = fetch_adapter(
+            _MirrorFiles(private_store, mirror), rec.hf_repo, rec.hf_revision, dest,
+            expect_manifest=rec.manifest_sha256,
+        )  # fmt: skip
+    problems = lint_adapter(fetched.files, declared_gpu_count=rec.gpu_count)
+    if problems:
+        raise AdapterError("; ".join(problems))
+    if private_store is not None and not rec.mirrored:
+        for path, data in fetched.files.items():
+            private_store.put_bytes(mirror + path, data)
+        rec.mirrored = True
+    ok_marker.write_text(rec.manifest_sha256, encoding="utf-8")
+
+
+class _MirrorFiles:
+    """`RepoFiles` over the validator's private copy of an artifact."""
+
+    def __init__(self, store: ObjectStore, prefix: str) -> None:
+        self._store, self._prefix = store, prefix
+
+    def list_files(self, repo: str, revision: str) -> list[tuple[str, int | None]]:
+        return [(k.removeprefix(self._prefix), None) for k in self._store.list_prefix(self._prefix)]
+
+    def read_file(self, repo: str, revision: str, path: str) -> bytes:
+        return self._store.get_bytes(self._prefix + path)
 
 
 def prepare_adapters(
@@ -277,32 +423,44 @@ def prepare_adapters(
     cfg: LoopConfig,
     repo_files: RepoFiles,
     private_store: ObjectStore | None,
-) -> dict[str, str]:
-    """Fetch, verify and lint every planned candidate's adapter (cached per revision); mirror it to the
-    private bucket. Returns hotkey → rejection reason for the artifacts that cannot run (they are removed
-    from the plan)."""
-    rejected: dict[str, str] = {}
-    for rec in [*([plan.king] if plan.king else []), *plan.seats, *plan.challengers]:
-        dest = cfg.models_root / rec.hotkey / rec.hf_revision
-        ok_marker = dest / ".livecam-verified"
+) -> AdapterReport:
+    """Fetch, verify and lint the adapters of the plan (cached per revision); mirror them to the private
+    bucket. Candidates that cannot run leave the plan and the next ones of the queue take their slots."""
+    rep = AdapterReport()
+
+    def ready(rec: CandidateRecord) -> bool:
         try:
-            if not ok_marker.is_file():
-                fetched = fetch_adapter(
-                    repo_files, rec.hf_repo, rec.hf_revision, dest, expect_manifest=rec.manifest_sha256
-                )
-                problems = lint_adapter(fetched.files, declared_gpu_count=rec.gpu_count)
-                if problems:
-                    raise AdapterError("; ".join(problems))
-                if private_store is not None and not rec.mirrored:
-                    for path, data in fetched.files.items():
-                        private_store.put_bytes(f"artifacts/{rec.hotkey}/{rec.hf_revision}/{path}", data)
-                    rec.mirrored = True
-                ok_marker.write_text(rec.manifest_sha256, encoding="utf-8")
+            _prepare_one(rec, cfg, repo_files, private_store)
+            return True
         except AdapterError as exc:
-            rejected[rec.hotkey] = f"artifact rejected: {exc}"[:500]
-        except Exception as exc:  # Hugging Face unreachable etc.: not the miner's fault, try next pass
-            rejected[rec.hotkey] = f"infra: adapter fetch failed: {type(exc).__name__}: {exc}"[:500]
-    return rejected
+            rep.rejected[rec.hotkey] = f"artifact rejected: {exc}"[:500]
+        except Exception as exc:
+            why = f"{type(exc).__name__}: {exc}"[:400]
+            if _repo_unreadable(exc):
+                rep.unreadable[rec.hotkey] = f"repository or revision not readable (public?): {why}"
+            else:
+                rep.infra[rec.hotkey] = f"infra: adapter fetch failed: {why}"
+        return False
+
+    if plan.king is not None and not ready(plan.king):
+        plan.king = None
+    plan.seats = [r for r in plan.seats if ready(r)]
+    queue = [*plan.challengers, *plan.backlog]
+    chosen: list[CandidateRecord] = []
+    down = 0
+    for i, rec in enumerate(queue):
+        if len(chosen) >= cfg.max_challengers or i >= MAX_FETCHES_PER_PASS or down >= MAX_INFRA_FETCH_ERRORS:
+            break
+        if ready(rec):
+            chosen.append(rec)
+            down = 0
+        elif rec.hotkey in rep.infra:
+            down += 1
+    taken = {r.hotkey for r in chosen} | set(rep.rejected)
+    plan.challengers = chosen
+    plan.backlog = [r for r in queue if r.hotkey not in taken]
+    plan.carried = [r.hotkey for r in plan.backlog]
+    return rep
 
 
 def window_config(
@@ -327,6 +485,8 @@ def window_config(
             n_streams=rec.n_streams,
             is_king=king,
             is_seat=seat,
+            is_carryover=rec.attempts > 0,
+            priority_runner_up=rec.priority,
             model=f"{rec.hotkey}/{rec.hf_revision}",
         )
 
@@ -370,20 +530,57 @@ def apply_result(state: LoopState, plan: WindowPlan, result: Any, tracker: Coldk
         state.previous_payout = PayoutRecord(
             pay=dict(decision.pay), burned=decision.burned, burn_hotkey=decision.burn_hotkey
         )
+    void = str(getattr(decision, "outcome", "")) == "void"
     cards = {c.hotkey: c for c in getattr(result, "report_cards", ())}
     for rec in plan.challengers:
         card = cards.get(rec.hotkey)
         outcome = str(getattr(card, "outcome", "")) if card is not None else ""
         rec.last_window = plan.window_id
         rec.first_window = rec.first_window if rec.first_window is not None else plan.window_id
-        if not outcome or outcome == "not_scheduled":
-            rec.reason = str(getattr(card, "outcome_reason", "not run this window"))[:300]
-            continue  # carried over: evaluated in a later window
+        why = str(getattr(card, "outcome_reason", "not run this window"))[:300]
+        if outcome in UNDECIDED_OUTCOMES:  # no verdict on the artifact: evaluated in a later window
+            rec.attempts += 1
+            rec.reason = why
+            if outcome == "judge_unavailable" and not void:
+                rec.judge_failures += 1
+                if rec.judge_failures >= MAX_JUDGE_WINDOWS:
+                    rec.status, rec.outcome = "held", outcome
+            continue
+        confirm = getattr(card, "confirm", None)
+        vacant = getattr(confirm, "mode", "") == "vacant_crown"
+        # Beat the old king while a better one was crowned: meets the new king next window. With a vacant
+        # crown nobody was beaten: everyone who passed was ranked on the same tapes, and the best one won.
+        if outcome == "won_not_crowned" and not vacant:
+            rec.priority, rec.reason = True, why
+            continue
+        rec.priority = False
         rec.status = "evaluated"
         rec.outcome = outcome
-        rec.reason = str(getattr(card, "outcome_reason", ""))[:300]
+        rec.reason = why
     state.cooldown_losses = dict(tracker.consecutive_neg_losses)
     state.cooldown_until = dict(tracker.cooldown_until_window)
+
+
+def note_ratchets(state: LoopState, window_id: int, cards: Sequence[MinerReportCard]) -> None:
+    """Record which steps of the public ratchet schedule are due. Nothing is changed here: the owner announces
+    a step and releases the new policy version, at least `notice_days` later."""
+    seen = state.ratchet_seen
+    upd: dict[str, Any] = {"any_king_crowned": seen.any_king_crowned or state.ladder.king is not None}
+    faces = [c.face_quality_vs_portrait.get("mean") or 0.0 for c in cards if c.eligible]
+    upd["best_face_quality_rel"] = max([seen.best_face_quality_rel, *faces])
+    king = next((c for c in cards if c.hotkey == state.ladder.king and c.eligible), None)
+    if king is not None:
+        upd["best_king_action"] = max(seen.best_king_action, king.action_capability or 0.0)
+        starts = [s.live_start_ms for s in king.sessions if s.live_start_ms is not None]
+        for name, value in (
+            ("best_king_median_lag_ms", king.latency_ms_median),
+            ("best_king_median_live_start_ms", statistics.median(starts) if starts else None),
+        ):
+            known = [v for v in (getattr(seen, name), value) if v is not None]
+            upd[name] = min(known) if known else None
+    state.ratchet_seen = seen.model_copy(update=upd)
+    for step in due_ratchets(load_policy(None), state.ratchet_seen):
+        state.ratchets_due.setdefault(step.step_id, window_id)
 
 
 def latest_key(namespace: str | None) -> str:
@@ -394,6 +591,111 @@ def latest_key(namespace: str | None) -> str:
 def _intake_key(cfg: LoopConfig, window_id: int) -> str:
     base = f"windows/{window_id}/intake.json"
     return f"{cfg.namespace}/{base}" if cfg.namespace else base
+
+
+def seed_commitment_key(namespace: str | None, window_id: int) -> str:
+    base = f"windows/{window_id}/seed_commitment.json"
+    return f"{namespace}/{base}" if namespace else base
+
+
+def window_secret(cfg: LoopConfig, window_id: int) -> str:
+    """The window's secret from the state directory; created on first use (mode 0600, written atomically: an
+    interrupted write must never leave an empty, guessable secret)."""
+    path = cfg.secret_path(window_id)
+    if path.is_file():
+        text = path.read_text(encoding="utf-8").strip()
+        if text:
+            return text
+    path.parent.mkdir(parents=True, exist_ok=True)
+    secret = secrets.token_hex(16)
+    tmp = path.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(secret)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+    return secret
+
+
+def publish_seed_commitment(cfg: LoopConfig, store: ObjectStore, *, window_id: int, block: int) -> None:
+    """Publish sha256(secret) of a window that is still open, once: its tapes cannot be chosen afterwards."""
+    key = seed_commitment_key(cfg.namespace, window_id)
+    if store.exists(key):
+        return
+    body = {
+        "window_id": window_id,
+        "cutoff_block": (window_id + 1) * cfg.window_blocks - 1,
+        "published_at_block": block,
+        "seed_commitment": make_seed_commitment(window_secret(cfg, window_id)),
+    }
+    store.put_bytes(key, json.dumps(body, indent=1).encode(), content_type="application/json")
+
+
+def publish_pointers(cfg: LoopConfig, state: LoopState, store: ObjectStore) -> None:
+    """Publish the intake of finished windows and move `latest.json` to the newest bundle. The state remembers
+    what is still missing, so an upload that failed is repeated by the next pass."""
+    done = {int(w): r for w, r in state.windows.items() if r.status == "done"}
+    todo = sorted(w for w, r in done.items() if not r.pointers_published)
+    newest = max((w for w, r in done.items() if r.bundle_sha256), default=None)
+    for w in todo:
+        rec = state.windows[str(w)]
+        store.put_bytes(_intake_key(cfg, w), json.dumps(rec.intake, indent=1).encode())
+        if w == newest:
+            latest = {"window_id": w, "bundle_sha256": rec.bundle_sha256, "outcome": rec.outcome}
+            store.put_bytes(latest_key(cfg.namespace), json.dumps(latest).encode())
+        rec.pointers_published, rec.intake = True, {}
+        state.save(cfg.state_path)
+
+
+@dataclass(frozen=True)
+class EmptyWindowResult:
+    """A window without candidates: same fields as an orchestrated one, nothing evaluated."""
+
+    decision: WindowDecision
+    bundle: WindowBundle
+    bundle_sha256: str
+    publish_prefix: str
+    verification: BundleVerificationResult
+    report_cards: tuple[Any, ...] = ()
+
+
+def close_empty_window(
+    cfg: LoopConfig,
+    state: LoopState,
+    store: ObjectStore,
+    *,
+    window_id: int,
+    cutoff_block: int,
+    cutoff_hash: str,
+    secret: str,
+    registered: Sequence[str],
+) -> EmptyWindowResult:
+    """Decide and publish a window with nobody to evaluate: no king, everything burned."""
+    audit = LaunchAuditInputs(
+        window_id=window_id,
+        cutoff_block_hash=cutoff_hash,
+        policy=load_policy(None),
+        ladder_before=state.ladder,
+        record_before=state.record,
+        registered_at_close=sorted(set(registered)),
+        owner_hotkeys=sorted(set(cfg.owner_hotkeys)),
+        candidates=[],
+        previous_payout=state.previous_payout,
+    )
+    prices = build_default_price_table(window_id=window_id, cutoff_block=cutoff_block)
+    decision = decide_window(audit, prices, derive_window_seed(cutoff_hash, secret))
+    bundle, cards, board = build_launch_bundle(
+        window_id=window_id, cutoff_block=cutoff_block, revealed_secret=secret, price_table=prices,
+        audit=audit, decision=decision, raw_session_results=[], validator_hotkey=cfg.validator_hotkey,
+    )  # fmt: skip
+    bundle = sign_bundle(bundle)
+    check = verify_launch_bundle(bundle, audit)
+    sha = ""
+    if check.ok:
+        sha = publish_launch_window(store, bundle, audit, cards, board, namespace=cfg.namespace)
+    return EmptyWindowResult(decision, bundle, sha, window_prefix(window_id, cfg.namespace), check)
 
 
 def run_once(
@@ -411,22 +713,49 @@ def run_once(
         state = LoopState.load(cfg.state_path, netuid=cfg.netuid, window_blocks=cfg.window_blocks)
         block = chain.current_block()
         w = target_window(block, cfg.window_blocks)
+        warnings: list[str] = []
+        if execute and public_store is not None:
+            for what, publish in (
+                ("window pointers", lambda: publish_pointers(cfg, state, public_store)),
+                (
+                    "seed commitment",
+                    lambda: publish_seed_commitment(cfg, public_store, window_id=w + 1, block=block),
+                ),
+            ):
+                try:
+                    publish()
+                except Exception as exc:  # the next pass repeats it; never a reason to skip a window
+                    warnings.append(f"{what} not published: {type(exc).__name__}: {exc}"[:300])
+        extra: dict[str, Any] = {"warnings": warnings} if warnings else {}
         if w < 0 or (state.last_window_done is not None and w <= state.last_window_done):
-            return PassSummary("up_to_date", w, {"block": block, "last_window_done": state.last_window_done})
+            return PassSummary(
+                "up_to_date", w, {"block": block, "last_window_done": state.last_window_done, **extra}
+            )
         neurons = chain.neurons(cfg.netuid)
+        if not neurons and (state.ladder.holders() or state.candidates):
+            # an empty metagraph is a failed read, never "everybody left": it would depose the king
+            return PassSummary("failed", w, {"error": "the chain returned no neurons", **extra})
         plan = plan_window(
             state, cfg, window_id=w, neurons=neurons, commitments=chain.accepted_commitments(cfg.netuid)
         )
-        rejected = prepare_adapters(plan, cfg, repo_files, private_store)
-        for hk, why in rejected.items():
+        king_planned = plan.king.hotkey if plan.king is not None else None
+        seats_planned = {r.hotkey for r in plan.seats}
+        adapters = prepare_adapters(plan, cfg, repo_files, private_store)
+        for hk, why in adapters.unreadable.items():
             rec = state.candidates[hk]
-            if not why.startswith("infra:"):
+            rec.reason = why
+            if rec.last_fetch_window != w:
+                rec.last_fetch_window, rec.fetch_failures = w, rec.fetch_failures + 1
+            if rec.fetch_failures >= MAX_FETCH_WINDOWS and rec.status == "pending":
+                n = rec.fetch_failures
+                adapters.rejected[hk] = f"artifact rejected: not readable in {n} windows; {why}"
+        for hk, why in adapters.rejected.items():
+            rec = state.candidates[hk]
+            if rec.status == "pending":
                 rec.status, rec.outcome, rec.reason, rec.last_window = "rejected", "rejected", why, w
-        plan.challengers = [r for r in plan.challengers if r.hotkey not in rejected]
-        plan.seats = [r for r in plan.seats if r.hotkey not in rejected]
-        if plan.king is not None and plan.king.hotkey in rejected:
-            plan.king = None
-        intake = {
+        plan.backlog = [r for r in plan.backlog if r.hotkey not in adapters.rejected]
+        plan.carried = [r.hotkey for r in plan.backlog]
+        intake: dict[str, Any] = {
             "window_id": w,
             "cutoff_block": plan.cutoff_block,
             "block": block,
@@ -435,48 +764,59 @@ def run_once(
             "challengers": [r.hotkey for r in plan.challengers],
             "carried_over": plan.carried,
             "waiting": plan.waiting,
-            "rejected": rejected,
+            "invalid_commitments": chain.invalid_commitments(),
+            "rejected": {**adapters.infra, **adapters.unreadable, **adapters.rejected},
         }
+        holders_down = [h for h in adapters.infra if h == king_planned or h in seats_planned]
+        if holders_down or (adapters.infra and not plan.challengers and plan.king is None):
+            # Hugging Face or our store is down. Running without the king would hand its crown over, and
+            # closing the window would skip the queue: retry in the next pass.
+            state.save(cfg.state_path)
+            why = next(iter(adapters.infra.values()))
+            return PassSummary("failed", w, {"error": why, **intake, **extra})
+        nothing = plan.king is None and not plan.challengers and not plan.seats
         if not execute:
             state.save(cfg.state_path)
-            return PassSummary(
-                "nothing_to_run" if not plan.challengers and not plan.king else "ran", w, intake
-            )
-        if plan.king is None and not plan.challengers:
+            return PassSummary("nothing_to_run" if nothing else "ran", w, {**intake, **extra})
+        still_paid = state.ladder.king is not None or bool(
+            state.previous_payout is not None and state.previous_payout.pay
+        )
+        if nothing and (public_store is None or not still_paid):
             state.last_window_done = w
             state.windows[str(w)] = WindowRecord(
                 status="done", cutoff_block=plan.cutoff_block, started_at=time.time(),
-                finished_at=time.time(), outcome="nothing_to_run",
+                finished_at=time.time(), outcome="nothing_to_run", intake=intake,
+                pointers_published=public_store is None,
             )  # fmt: skip
             state.save(cfg.state_path)
-            if public_store is not None:
-                public_store.put_bytes(_intake_key(cfg, w), json.dumps(intake, indent=1).encode())
-            return PassSummary("nothing_to_run", w, intake)
+            return _finish(cfg, state, public_store, PassSummary("nothing_to_run", w, {**intake, **extra}))
 
-        secret_file = cfg.secret_path(w)
-        if secret_file.is_file():
-            secret = secret_file.read_text(encoding="utf-8").strip()
-        else:
-            secret_file.parent.mkdir(parents=True, exist_ok=True)
-            secret = secrets.token_hex(16)
-            secret_file.write_text(secret, encoding="utf-8")
-            os.chmod(secret_file, 0o600)
-        cutoff_hash = chain.block_hash(plan.cutoff_block)
+        before = state.windows.get(str(w))
         rec_w = WindowRecord(
             status="running", cutoff_block=plan.cutoff_block, started_at=time.time(),
-            king=plan.king.hotkey if plan.king else None, challengers=[r.hotkey for r in plan.challengers],
-            seats=[r.hotkey for r in plan.seats],
+            king=intake["king"], challengers=intake["challengers"], seats=intake["seats"],
+            cutoff_hash=before.cutoff_hash if before is not None else "",
         )  # fmt: skip
         state.windows[str(w)] = rec_w
         state.save(cfg.state_path)
+        tracker = state.cooldown()
+        result: Any
         try:
-            tapes_dir = tape_maker(cfg.runs_root / f"w{w}", w, derive_window_seed(cutoff_hash, secret))
-            run_cfg = window_config(
-                plan, cfg, state, tapes_dir=tapes_dir, cutoff_hash=cutoff_hash, secret=secret,
-                registered=[n.hotkey for n in neurons],
-            )  # fmt: skip
-            tracker = state.cooldown()
-            result = window_runner(run_cfg, cfg.runs_root / f"w{w}-out", tracker)
+            secret = window_secret(cfg, w)
+            rec_w.cutoff_hash = cutoff_hash = rec_w.cutoff_hash or chain.block_hash(plan.cutoff_block)
+            registered = [n.hotkey for n in neurons]
+            if nothing and public_store is not None:
+                result = close_empty_window(
+                    cfg, state, public_store, window_id=w, cutoff_block=plan.cutoff_block,
+                    cutoff_hash=cutoff_hash, secret=secret, registered=registered,
+                )  # fmt: skip
+            else:
+                tapes_dir = tape_maker(cfg.runs_root / f"w{w}", w, derive_window_seed(cutoff_hash, secret))
+                run_cfg = window_config(
+                    plan, cfg, state, tapes_dir=tapes_dir, cutoff_hash=cutoff_hash, secret=secret,
+                    registered=registered,
+                )  # fmt: skip
+                result = window_runner(run_cfg, cfg.runs_root / f"w{w}-out", tracker)
         except Exception as exc:
             rec_w.status, rec_w.error, rec_w.finished_at = (
                 "failed",
@@ -484,29 +824,62 @@ def run_once(
                 time.time(),
             )
             state.save(cfg.state_path)
-            return PassSummary("failed", w, {"error": rec_w.error, **intake})
+            return PassSummary("failed", w, {"error": rec_w.error, **intake, **extra})
         verification = getattr(result, "verification", None)
         if verification is not None and not getattr(verification, "ok", False):
             rec_w.status, rec_w.finished_at = "failed", time.time()
             rec_w.error = f"bundle audit failed: {list(getattr(verification, 'errors', []))[:3]}"[:500]
             state.save(cfg.state_path)
-            return PassSummary("failed", w, {"error": rec_w.error, **intake})
+            return PassSummary("failed", w, {"error": rec_w.error, **intake, **extra})
         apply_result(state, plan, result, tracker)
+        real_cards = [c for c in getattr(result, "report_cards", ()) if isinstance(c, MinerReportCard)]
+        note_ratchets(state, w, real_cards)
+        if state.ratchets_due:
+            extra["ratchets_due_since_window"] = dict(state.ratchets_due)
         bundle = getattr(result, "bundle", None)
         rec_w.status, rec_w.finished_at = "done", time.time()
         rec_w.outcome = str(getattr(bundle, "outcome", ""))
         rec_w.bundle_sha256 = str(getattr(result, "bundle_sha256", ""))
         rec_w.publish_prefix = str(getattr(result, "publish_prefix", ""))
+        intake["outcome"] = rec_w.outcome
+        rec_w.intake, rec_w.pointers_published = intake, public_store is None
         state.last_window_done = w
         state.save(cfg.state_path)
-        if public_store is not None:
-            intake["outcome"] = rec_w.outcome
-            public_store.put_bytes(_intake_key(cfg, w), json.dumps(intake, indent=1).encode())
-            latest = {"window_id": w, "bundle_sha256": rec_w.bundle_sha256, "outcome": rec_w.outcome}
-            public_store.put_bytes(latest_key(cfg.namespace), json.dumps(latest).encode())
-        return PassSummary(
-            "ran", w, {"outcome": rec_w.outcome, "bundle_sha256": rec_w.bundle_sha256, **intake}
+        done = PassSummary(
+            "nothing_to_run" if nothing else "ran",
+            w,
+            {"outcome": rec_w.outcome, "bundle_sha256": rec_w.bundle_sha256, **intake, **extra},
         )
+        return _finish(cfg, state, public_store, done)
+
+
+def prune_runs(cfg: LoopConfig, state: LoopState) -> list[str]:
+    """Delete the local working files (tapes, recordings: over 1 GB a window) of windows finished long ago.
+    The recordings and verdicts stay in the private bucket, the decision in the public one."""
+    removed = []
+    for key, rec in state.windows.items():
+        if rec.status != "done" or (state.last_window_done or 0) - int(key) < KEEP_LOCAL_WINDOWS:
+            continue
+        for d in (cfg.runs_root / f"w{key}", cfg.runs_root / f"w{key}-out"):
+            if d.is_dir() and not d.is_symlink():
+                shutil.rmtree(d, ignore_errors=True)
+                removed.append(d.name)
+    return removed
+
+
+def _finish(
+    cfg: LoopConfig, state: LoopState, store: ObjectStore | None, summary: PassSummary
+) -> PassSummary:
+    if store is not None:
+        try:
+            publish_pointers(cfg, state, store)
+        except Exception as exc:  # the window is done and saved; the next pass publishes the pointers
+            summary.detail.setdefault("warnings", []).append(
+                f"window pointers not published: {type(exc).__name__}: {exc}"[:300]
+            )
+        if removed := prune_runs(cfg, state):
+            summary.detail["pruned"] = removed
+    return summary
 
 
 # ------------------------------------------------------------------------------------- production wiring
@@ -519,6 +892,7 @@ class BittensorChainView:
         self.network, self.db_path, self.logger = network, db_path, logger
         self._sub: Any = None
         self._src: Any = None
+        self._invalid: dict[str, str] = {}
 
     def __enter__(self) -> BittensorChainView:
         import bittensor as bt
@@ -540,12 +914,12 @@ class BittensorChainView:
         return int(self._src.current_block())
 
     def block_hash(self, block: int) -> str:
-        import bittensor as bt
-
-        h = self._sub.query(bt.storage.System.BlockHash, [block])
-        text = str(h)
-        if not text.startswith("0x") or set(text[2:]) <= {"0"}:
-            raise RuntimeError(f"no block hash for block {block} (pruned?)")
+        # not `System.BlockHash`: that storage keeps the last 2400 blocks (8 h) only, and the cut-off block of
+        # a window is up to 24 h old when a late or repeated pass reads it
+        info = self._sub.block_info(block)
+        text = str(getattr(info, "hash", "") or "")
+        if len(text) != 66 or not text.startswith("0x") or set(text[2:]) <= {"0"}:
+            raise RuntimeError(f"no block hash for block {block}")
         return text
 
     def neurons(self, netuid: int) -> list[IndexedNeuron]:
@@ -556,8 +930,12 @@ class BittensorChainView:
         from livecam.obs.indexer import ChainIndexerStore
 
         with ChainIndexerStore(self.db_path) as store:
-            CommitWatcher(self._src, store, logger=self.logger).poll_once(netuid)
+            polled = CommitWatcher(self._src, store, logger=self.logger).poll_once(netuid)
+            self._invalid = polled.rejected
             return list(store.list_accepted_commitments())
+
+    def invalid_commitments(self) -> dict[str, str]:
+        return dict(self._invalid)
 
 
 def live_tape_maker(*, portrait_check: Path | None, counts: Mapping[str, int] | None = None) -> TapeMaker:

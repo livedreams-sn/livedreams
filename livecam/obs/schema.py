@@ -96,6 +96,14 @@ EVENT_CATALOG: dict[str, EventSpec] = {
             dashboards=("window-live",),
         ),
         EventSpec(
+            name="scheduler.verdict.unwritable",
+            component="scheduler",
+            description="The full judge verdict of a session could not be kept in the private store",
+            when="Private store write fails",
+            key_inputs=("hotkey", "tape_id"),
+            dashboards=("window-live",),
+        ),
+        EventSpec(
             name="nodes.eval.step",
             component="nodes",
             description="Remote evaluation step on a Lium node (rent, setup, serve, replay, fetch, stop)",

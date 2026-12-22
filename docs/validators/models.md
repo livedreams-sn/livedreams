@@ -51,8 +51,8 @@ vllm serve Qwen/Qwen4-35B-A3B-FP8 \
   --max-model-len 65536 \
   --limit-mm-per-prompt '{"video": 1}' \
   --port 8000
-# then
-LIVECAM_JUDGE_TIER1_BASE_URL=http://<gpu-host>:8000/v1/chat/completions
+# then, in .env (without the comment)
+LIVECAM_JUDGE_TIER1_BASE_URL=http://<gpu-host>:8000/v1     # ends in /v1: the judge adds /chat/completions itself
 LIVECAM_JUDGE_TIER1_MODEL=qwen-4-35b-a3b
 ```
 
@@ -71,15 +71,23 @@ filter): a refusal is a judge failure, it never fails a miner, but too many of t
 
 ### Second-provider routes (`OPENROUTER_API_KEY`)
 
-With `OPENROUTER_API_KEY` set the cascade adds the same models on OpenRouter as fallbacks, so one provider's
-outage is not a judge outage: tier 1 `qwen/qwen4-35b-a3b` (tried when the tier-1 call fails) and, after the tier-2
-routes, `google/gemini-3.5-flash-lite` and `nvidia/nemotron-3.5-super-vl`. The open-weight routes pin the benched
-quantization through OpenRouter provider routing (`quantizations: fp8` / `nvfp4`) and send prompts only to
+With `OPENROUTER_API_KEY` set the cascade adds the open-weight judges on OpenRouter as fallbacks: tier 1
+`qwen/qwen4-35b-a3b` (tried when the tier-1 call fails) and `nvidia/nemotron-3.5-super-vl`. These routes pin the
+benched quantization through OpenRouter provider routing (`quantizations: fp8` / `nvfp4`) and send prompts only to
 providers that do not keep them (`data_collection: deny`). A tie-break is never cast by the model that already
-answered on another provider. Google refuses every request (HTTP 403, "violation of provider Terms Of Service")
-from an OpenRouter account it has flagged; the Nemotron route then answers in its place.
+answered on another provider.
+
+**Do not count on OpenRouter for tier 2.** The cascade also tries `google/gemini-3.5-flash-lite` there, but Google may
+refuse this kind of content from an OpenRouter account (HTTP 403, "violation of provider Terms Of Service"); we have
+seen this happen. The Nemotron route then answers in its place. For a real second source of tier 2 point
+`LIVECAM_JUDGE_TIER2_*` at a provider that you have tested with explicit content.
 
 ## Tape generation
+
+Scoring windows accept only the listed model ids. `LIVECAM_DIALOGUE_MODEL` and `LIVECAM_PORTRAIT_MODEL` must stay
+`deepseek-v4-1-flash` and `qwen-image-3`; another id stops the window with `NonStandardModelError`. A provider that
+uses another name for the same model needs an alias on your side (`--served-model-name` in vLLM, a model alias in
+LiteLLM or another gateway).
 
 ### Dialogue LLM (`deepseek-ai/DeepSeek-V4.1-Flash`)
 
@@ -96,7 +104,7 @@ vllm serve deepseek-ai/DeepSeek-V4.1-Flash --tensor-parallel-size 8 --max-model-
 
 1280×720 full-body portraits (`safe_mode` off, fictional adults only; checked with the pose model). The request
 shape today is Venice's `/api/v1/image/generate` (JSON with `model`, `prompt`, `negative_prompt`, `width`,
-`height`, `seed`, `format`, returns base64 images). To self-host, serve the same Qwen-Image release with diffusers
+`height`, `seed`, `format`, answer `{"images": ["<base64>"]}`). To self-host, serve the same Qwen-Image release with diffusers
 or ComfyUI on one RTX 5090 / RTX PRO 6000 behind a small adapter that speaks this shape. Confirm on Hugging Face
 that this exact release is published before planning it.
 

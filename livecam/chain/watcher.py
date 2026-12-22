@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from livecam.chain.client import ChainSource, RawChainCommitment
 from livecam.common.ids import new_trace_id, window_id_for_block
 from livecam.common.schemas import MAX_COMMIT_BYTES, ChainCommitV2
+from livecam.miner.adapter_repo import artifact_hash_for
 from livecam.obs.indexer import ChainIndexerStore, IndexedCommitment
 from livecam.obs.logger import ObsLogger
 
@@ -20,6 +21,8 @@ class PollSummary:
     commitments_seen: int
     accepted: list[IndexedCommitment]
     rejected_count: int
+    # hotkey → why its current commitment is not taken (published in the window's intake.json)
+    rejected: dict[str, str] = field(default_factory=dict)
 
 
 class CommitWatcher:
@@ -36,6 +39,7 @@ class CommitWatcher:
         self._store = store
         self._logger = logger
         self._seen_rejected: set[tuple[str, int, str]] = set()
+        self._rejected_now: dict[str, str] = {}
 
     def poll_once(self, netuid: int) -> PollSummary:
         block = self._source.current_block()
@@ -65,6 +69,7 @@ class CommitWatcher:
 
         accepted: list[IndexedCommitment] = []
         rejected_count = 0
+        self._rejected_now = {}
 
         # Deterministic ordering: earliest block first, then hotkey
         for raw in sorted(raw_commits, key=lambda r: (r.block, r.hotkey)):
@@ -83,6 +88,7 @@ class CommitWatcher:
             commitments_seen=len(raw_commits),
             accepted=accepted,
             rejected_count=rejected_count,
+            rejected=dict(self._rejected_now),
         )
 
     def _process_one(
@@ -150,7 +156,27 @@ class CommitWatcher:
             )
             return False
 
-        if self._store.has_artifact_hash(parsed.artifact_hash):
+        # The hash is what makes two commitments "the same artifact": it must be the one of this repository,
+        # revision and manifest, or a copy would only need a made-up hash.
+        expected = artifact_hash_for(parsed.hf_repo, parsed.hf_revision, parsed.manifest_sha256)
+        if parsed.artifact_hash != expected:
+            self._emit_reject(
+                raw=raw,
+                coldkey=coldkey,
+                window_id=win_id,
+                trace_id=trace_id,
+                error_code="artifact_hash_mismatch",
+                reason=f"artifact_hash {parsed.artifact_hash} != {expected} of the committed repository",
+                artifact_hash=parsed.artifact_hash,
+            )
+            return False
+
+        # repository names are case-insensitive on the Hub, the hash is not
+        ref = (parsed.hf_repo.lower(), parsed.hf_revision)
+        same_ref = any(
+            (c.hf_repo.lower(), c.hf_revision) == ref for c in self._store.list_accepted_commitments()
+        )
+        if same_ref or self._store.has_artifact_hash(parsed.artifact_hash):
             self._emit_reject(
                 raw=raw,
                 coldkey=coldkey,
@@ -208,6 +234,7 @@ class CommitWatcher:
         reason: str,
         artifact_hash: str | None = None,
     ) -> None:
+        self._rejected_now[raw.hotkey] = f"{error_code}: {reason}"[:300]
         key = (raw.hotkey, raw.block, error_code)
         if key in self._seen_rejected:
             return

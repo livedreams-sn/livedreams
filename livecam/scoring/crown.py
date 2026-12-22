@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from livecam.obs.logger import ObsLogger
 
@@ -18,6 +18,7 @@ class LadderState:
     prev_king: str | None = None
     prev_prev_king: str | None = None
     king_crowned_window: int = 0
+    unverified: dict[str, int] = field(default_factory=dict)  # launch policy: LadderRecord.unverified
 
     def advance(self, new_king: str, *, window_id: int) -> LadderState:
         """Crown a new king, shifting previous kings down the 80/15/5 ladder."""

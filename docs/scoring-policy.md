@@ -60,11 +60,37 @@ back fails `session_completed`.
 
 ## 2. Technical floor (ratchets up)
 `face_quality_vs_portrait` = TOPIQ-NR face IQA of the recording / the same metric on the persona portrait (same scene,
-same framing, rendered at production quality) ≥ **0.75** at launch.
-Observed: flashhead 0.98–1.01, realita-fp8-8x 0.83–0.90, realita-fp8-4x 0.76–0.80, vidu 0.71–0.79, liveact 0.70–0.73,
-realita-nvfp4 0.62–0.68 (the "bad eyes" model); production video 720p 0.97, its 480p 0.84, 360p 0.81.
-Ratchet (14-day notice, never retroactive): 0.80 after the first king; 0.85–0.88 once any model reaches ≥ 0.90 —
-that level rejects 480p-class output at any price.
+same framing, rendered at production quality) ≥ **0.65** at launch, read at the **25th percentile** of 12 face samples
+(at most a quarter of the call may look worse). One sample per twelfth of the call, at a moment drawn from the hash of
+the recording: nobody knows it during the call, and everybody who measures the same file gets the same moments.
+
+Why not the median ≥ 0.75 (the rule until 2026-12-22): 99 clothed sessions were labelled blind (25 good, 36 usable,
+38 bad; data and scripts: `sim/face_calib/`). realita-nvfp4 holds the untouched portrait for a part of the call and
+melts in the rest: its median passes at every threshold, while the usable full-body models fail. The threshold was
+then checked on faces it was not chosen on: the 40 sessions in 9:16, three independent draws of moments
+(`verify_moments.py`, `results/moments.jsonl`). Share of the sessions that pass (a model needs 2 of 3):
+
+| model (9:16) | sessions labelled bad | median ≥ 0.75 | p25 ≥ 0.65 | p25 ≥ 0.68 |
+|---|---|---|---|---|
+| flashhead (close-up, fails full body) | 0 of 10 | 100 % | 100 % | 100 % |
+| vidu | 1 of 10 | 10 % | **80 %** | 47 % |
+| liveact | 2 of 10 | 7 % | 50 % | 23 % |
+| realita-nvfp4 | 7 of 10 | **97 %** | 40 % | 13 % |
+
+| p25 threshold | 0.60 | 0.62 | 0.64 | **0.65** | 0.66 | 0.68 | 0.70 |
+|---|---|---|---|---|---|---|---|
+| bad sessions that pass | 50 % | 40 % | 33 % | **23 %** | 13 % | 0 % | 0 % |
+| good and usable sessions that pass | 91 % | 91 % | 84 % | **82 %** | 79 % | 61 % | 51 % |
+
+0.68 lets no bad session through, but vidu, the best full-body model in this set, loses the crown with it. Values from
+0.64 to 0.66 are within the noise (another draw of moments moves a session by 0.012, at worst decile 0.063). One person
+labelled the faces, and only 10 sessions of the 40 are bad: measure again on the first real miner models. MiniMax H3 and
+Wan are not in the data.
+The same number feeds the technical half of axis A, so a sharper face still ranks higher. A perfect picture scores
+about 0.79 at 480p, 0.71 at 360p, 0.53 at 270p: this gate cannot reject 480p without rejecting every full-body model
+known today; softness costs rank instead.
+
+Ratchet (14-day notice, never retroactive): 0.70 once any eligible model reaches 0.80; 0.80 once any reaches 0.90.
 
 ## 2a. A/V lag ceiling (ratchets down)
 `gates.av_lag_max_ms` = **8000** at launch. Ratchet steps (14-day notice, never retroactive): **5000** once any

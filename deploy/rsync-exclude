@@ -1,5 +1,7 @@
 .env
 .env.*
+# operator env files next to the code (follower.env, signer.env, ...): installed only through --env, mode 600
+*.env
 .git
 .venv
 .claude
@@ -15,9 +17,5 @@ wallets
 private
 .livecam
 node_modules
-/sim/runs
-/sim/assets
-/sim/judge_bench/cache
 /REVISION
-signer.env
 .signer-state

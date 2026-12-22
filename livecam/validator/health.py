@@ -18,13 +18,6 @@ from pathlib import Path
 from typing import Any
 
 APP_DIR = Path(os.environ.get("LIVECAM_APP_DIR", Path(__file__).resolve().parents[2]))
-REQUIRED_KEYS = (
-    "VENICE_API_KEY",
-    "ELEVENLABS_API_KEY",
-    "LIUM_API_KEY",
-    "R2_ACCESS_KEY_ID",
-    "R2_SECRET_ACCESS_KEY",
-)
 OUR_POD_PREFIXES = ("livecam-eval", "livecam-sim")
 TIMERS = ("livecam-chainloop.timer", "livecam-guard.timer", "livecam-follow.timer", "livecam-signer.timer")
 
@@ -38,18 +31,14 @@ def check() -> dict[str, Any]:
             out["ok"] = False
 
     env = APP_DIR / ".env"
-    keys: set[str] = set()
     if env.is_file():
-        keys = {
-            ln.split("=", 1)[0].strip()
-            for ln in env.read_text().splitlines()
-            if "=" in ln and not ln.lstrip().startswith("#") and ln.split("=", 1)[1].strip()
-        }
         mode = oct(env.stat().st_mode & 0o777)
         put("env_file", mode == "0o600", f"mode {mode}")
     else:
         put("env_file", False, "missing")
-    missing = [k for k in REQUIRED_KEYS if k not in keys]
+    from livecam.validator.preflight import missing_settings, read_environment
+
+    missing = missing_settings(read_environment(env))
     put("env_keys", not missing, "all present" if not missing else f"missing {missing}")
 
     try:

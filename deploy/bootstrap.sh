@@ -4,7 +4,8 @@
 # Called by deploy/install.sh; can be re-run by hand as root: bash /opt/livecam-validator/deploy/bootstrap.sh
 #   --links-only   only (re)create data links and units (after a code-only sync)
 # LIVECAM_MODE=follower installs the CPU-only follower (auditor) instead: core package, no GPU/CV/API deps,
-# units livecam-follow.{service,timer} (docs/validators/follower.md).
+# units livecam-follow.{service,timer} (docs/validators/follower.md). LIVECAM_MODE=signer is the same CPU-only
+# install with the units livecam-signer.{service,timer} and signer.env (docs/validators/chain-loop.md).
 set -euo pipefail
 APP=${LIVECAM_APP:-/opt/livecam-validator}
 MODE=${LIVECAM_MODE:-full}
@@ -18,13 +19,27 @@ LINKS_ONLY=0
 
 log() { echo "[bootstrap $(date +%H:%M:%S)] $*"; }
 
-if [ "$MODE" = follower ]; then
-  # CPU-only auditor: verify the primary's published bundle, recompute, set own weights. No keys but the hotkey.
+# every env file next to the code (.env, signer.env, ...) is for the service user only
+lock_env_files() {
+  find "$APP" -maxdepth 1 -type f \( -name '.env' -o -name '*.env' \) -exec chown "$SVC:$SVC" {} + -exec chmod 600 {} +
+}
+# the code and the venv belong to root and are readable by the service user; env files and wallets are never opened up
+open_code() {
+  local keep=( -name '.env*' -o -name '*.env' -o -path "$APP/wallets" )
+  find "$APP" \( "${keep[@]}" \) -prune -o ! -user root ! -user "$SVC" -exec chown -h root:root {} + 2>/dev/null || true
+  find "$APP" \( "${keep[@]}" \) -prune -o ! -type l -exec chmod a+rX {} + 2>/dev/null || true
+}
+
+if [ "$MODE" = follower ] || [ "$MODE" = signer ]; then
+  # CPU-only: verify published bundles, recompute, set weights. No keys but the hotkey / ops key.
+  UNIT=livecam-follow UNITS="$APP/deploy/systemd" ENV_NAME=.env
+  [ "$MODE" = signer ] && UNIT=livecam-signer UNITS="$APP/deploy/signer" ENV_NAME=signer.env
   chmod 755 "$APP"
   id "$SVC" >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --create-home --shell /usr/sbin/nologin "$SVC"
-  install -d -o "$SVC" -g "$SVC" -m 750 "$DATA" "$DATA/follower"
+  install -d -o "$SVC" -g "$SVC" -m 750 "$DATA" "$DATA/follower" "$DATA/signer"
+  install -d -o "$SVC" -g "$SVC" -m 700 "$DATA/.bittensor" "$DATA/.bittensor/wallets"  # hotkey files go here
   install -d -o root -g root -m 755 "$LOGS"  # systemd opens the append: logs as root; logrotate runs as root
-  [ -f "$APP/.env" ] && chown "$SVC:$SVC" "$APP/.env" && chmod 600 "$APP/.env"
+  lock_env_files
   if [ "$LINKS_ONLY" = 0 ]; then
     log "apt + uv + Python 3.12 venv (core package only)"
     export DEBIAN_FRONTEND=noninteractive
@@ -38,14 +53,25 @@ if [ "$MODE" = follower ]; then
       uv pip install -q --python "$APP/.venv/bin/python" -e "$APP"
     fi
     chmod -R a+rX "$UV_PYTHON_INSTALL_DIR"
-    find "$APP" -path "$APP/.env*" -prune -o -exec chmod a+rX {} + 2>/dev/null || true
+    open_code
   fi
-  install -m 644 "$APP/deploy/systemd/livecam-follow.service" "$APP/deploy/systemd/livecam-follow.timer" /etc/systemd/system/
+  install -m 644 "$UNITS/$UNIT.service" "$UNITS/$UNIT.timer" /etc/systemd/system/
   install -m 644 "$APP/deploy/logrotate/livecam-validator" /etc/logrotate.d/livecam-validator
+  install -m 755 "$APP/deploy/bin/livecam-run" /usr/local/bin/livecam-run
   systemctl daemon-reload
-  if [ -f "$APP/.env" ]; then systemctl enable --now livecam-follow.timer >/dev/null; log "livecam-follow.timer enabled"; fi
   sudo -u "$SVC" -H bash -c "cd $APP && .venv/bin/livecam validator manifest --check" >/dev/null && log "manifest check ok"
-  log "follower done (dry run until LIVECAM_FOLLOW_EXECUTE=1 in $APP/.env)"
+  # The follower timer starts once, with the first env file (dry run by default); later installs respect an operator
+  # who switched it off. The signer timer is never started by the installer.
+  if [ ! -f "$APP/$ENV_NAME" ]; then
+    log "no $APP/$ENV_NAME yet: pass it with --env"
+  elif [ "$MODE" = follower ] && [ ! -e "$DATA/follower/.timer-installed" ]; then
+    systemctl enable --now livecam-follow.timer >/dev/null
+    touch "$DATA/follower/.timer-installed"
+    log "livecam-follow.timer enabled"
+  elif ! systemctl is-enabled "$UNIT.timer" >/dev/null 2>&1; then
+    log "$UNIT.timer is off: try one pass (systemctl start $UNIT.service), then systemctl enable --now $UNIT.timer"
+  fi
+  log "$MODE done (dry run until LIVECAM_$([ "$MODE" = signer ] && echo SIGN || echo FOLLOW)_EXECUTE=1 in $APP/$ENV_NAME)"
   exit 0
 fi
 
@@ -53,29 +79,19 @@ chmod 755 "$APP"
 id "$SVC" >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --create-home --shell /usr/sbin/nologin "$SVC"
 install -d -o "$SVC" -g "$SVC" -m 750 "$DATA" "$DATA/runs" "$DATA/judge-cache" "$DATA/assets" "$DATA/plans" "$DATA/.cache"
 install -d -o root -g root -m 755 "$LOGS"  # systemd opens the append: logs as root; logrotate runs as root
-# data lives outside the code tree so `rsync --delete` of a new release never touches it
-if [ -d "$APP/sim" ]; then  # internal simulator checkout only (not in the public repository)
-  for pair in "sim/runs:$DATA/runs" "sim/judge_bench/cache:$DATA/judge-cache" "sim/assets:$DATA/assets"; do
-    link="$APP/${pair%%:*}"; target="${pair#*:}"
-    if [ -e "$link" ] && [ ! -L "$link" ]; then rm -rf "$link"; fi
-    ln -sfn "$target" "$link"
-  done
-fi
-# the service writes small state files next to the code (sim/runs is a link); everything else stays root-owned.
-# livecam's CLI defaults to cwd-relative .livecam/ (obs logs) and data/ (local store, indexer): make them writable.
+[ -f "$APP/deploy/internal/sim-slot.sh" ] && . "$APP/deploy/internal/sim-slot.sh" links
+# data lives in $DATA so `rsync --delete` of a new release never touches it; only commands run by hand without
+# LIVECAM_STATE_DIR write next to the code (.livecam/, data/). Everything else in the code tree stays root-owned.
 install -d -o "$SVC" -g "$SVC" -m 750 "$APP/.livecam" "$APP/data"
-[ -f "$APP/.env" ] && chown "$SVC:$SVC" "$APP/.env" && chmod 600 "$APP/.env"
+lock_env_files
 
 install_units() {
   if [ -n "${LIVECAM_NO_UNITS:-}" ]; then log "second slot $APP: units not installed"; return; fi
   install -m 644 "$APP"/deploy/systemd/*.service "$APP"/deploy/systemd/*.timer /etc/systemd/system/
   install -m 644 "$APP/deploy/logrotate/livecam-validator" /etc/logrotate.d/livecam-validator
-  for b in livecam-status livecam-run livecam-campaign; do
-    [ -f "$APP/deploy/bin/$b" ] && install -m 755 "$APP/deploy/bin/$b" "/usr/local/bin/$b"
-  done
+  install -m 755 "$APP"/deploy/bin/* /usr/local/bin/
   systemctl daemon-reload
   systemctl enable --now livecam-guard.timer >/dev/null
-  [ -f "$APP/.env" ] && chown "$SVC:$SVC" "$APP/.env" && chmod 600 "$APP/.env"
 }
 
 if [ "$LINKS_ONLY" = 1 ]; then
@@ -103,19 +119,19 @@ install -d -m 755 "$UV_PYTHON_INSTALL_DIR" "$UV_CACHE_DIR"
 [ -x "$APP/.venv/bin/python" ] || uv venv -q --python 3.12 "$APP/.venv"
 PY="$APP/.venv/bin/python"
 # The pinned stack: exactly uv.lock (the same versions as the Docker image and every other validator; CPU-only
-# torch/torchvision from the PyTorch CPU index on Linux, pyiqa for TOPIQ / MUSIQ), then exactly one OpenCV build:
-# pyiqa and mediapipe pull GUI/contrib wheels, cv2 needs the contrib headless one (FaceDetectorYN / FaceRecognizerSF).
+# torch/torchvision from the PyTorch CPU index on Linux, pyiqa for TOPIQ / MUSIQ). The lock keeps one OpenCV build;
+# the reinstall below repairs a venv made from an older lock, whose other OpenCV wheels shared the same cv2/ folder.
 XARGS=()
 for x in $(echo "$EXTRAS,iqa" | tr ',' '\n' | sort -u); do XARGS+=(--extra "$x"); done
 (cd "$APP" && UV_PROJECT_ENVIRONMENT="$APP/.venv" uv sync -q --frozen --no-dev --python 3.12 "${XARGS[@]}")
 uv pip uninstall -q --python "$PY" opencv-python opencv-python-headless opencv-contrib-python 2>/dev/null || true
 uv pip install -q --python "$PY" --no-deps --reinstall "opencv-contrib-python-headless==5.1.0.95"
 chmod -R a+rX "$UV_PYTHON_INSTALL_DIR"
-find "$APP" -path "$APP/.env*" -prune -o -exec chmod a+rX {} + 2>/dev/null || true
+open_code
 
 log "CV assets"
 sudo -u "$SVC" -H bash "$APP/scripts/fetch-cv-assets.sh" >/dev/null
-[ -f "$APP/sim/fetch_assets.sh" ] && sudo -u "$SVC" bash "$APP/sim/fetch_assets.sh" >/dev/null  # internal simulator tools
+[ -f "$APP/deploy/internal/sim-slot.sh" ] && . "$APP/deploy/internal/sim-slot.sh" assets
 
 log "pyiqa weights warm-up (as $SVC)"
 sudo -u "$SVC" -H bash -c "cd $APP && $PY - <<'EOF'
@@ -135,11 +151,11 @@ fi
 install_units
 log "self-check"
 sudo -u "$SVC" -H bash -c "cd $APP && $PY -c 'import cv2, mediapipe, pyiqa, torch, boto3; print(\"imports ok\", cv2.__version__, torch.__version__)'"
-[ -f "$APP/.env" ] && chown "$SVC:$SVC" "$APP/.env" && chmod 600 "$APP/.env"
+lock_env_files
 if [ -x "$APP/scripts/fetch-cv-assets.sh" ] || [ -f "$APP/scripts/fetch-cv-assets.sh" ]; then
   sudo -u "$SVC" -H bash -c "cd $APP && bash scripts/fetch-cv-assets.sh" | tail -2   # pinned assets of livecam.metrics
 fi
 # the installed scoring stack and the CV asset hashes against the manifest (prints the drift, never fails the deploy)
-sudo -u "$SVC" -H bash -c "cd $APP && .venv/bin/livecam validator manifest --check --stack" > /tmp/livecam-stack-check.json 2>&1 \
-  && log "stack check ok" || { log "STACK DRIFT (scores may differ from other validators):"; grep -A20 stack_check /tmp/livecam-stack-check.json | head -20; }
+sudo -u "$SVC" -H bash -c "cd $APP && .venv/bin/livecam validator manifest --check --stack" > "$LOGS/stack-check.json" 2>&1 \
+  && log "stack check ok" || { log "STACK DRIFT (scores may differ from other validators):"; grep -A20 stack_check "$LOGS/stack-check.json" | head -20; }
 log "done"

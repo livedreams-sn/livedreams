@@ -83,6 +83,9 @@ API_STYLE_ALIASES: dict[str, str] = {
 # API paths a base URL may carry (they are appended per api_style, so they are stripped)
 _API_PATHS = ("/chat/completions", "/images/generations", "/image/generate", "/text-to-speech")
 
+# `extra_body` fields only the default provider (Venice) understands
+PROVIDER_FIELDS = ("venice_parameters", "safe_mode", "hide_watermark")
+
 # The validator standard for scoring windows: the model per role (owner decision 2026-12-20). Every validator
 # must make scoring tapes with exactly these models; where they are served is free.
 SCORING_STANDARD: dict[Role, str] = {
@@ -190,7 +193,13 @@ def parse_model_config(
             ov = override[role]
             if not isinstance(ov, Mapping):
                 raise ValueError(f"override for {role!r} must be an object")
+            home = str(fields.get("base_url", "")).rstrip("/")
             fields.update(ov)
+            if "extra_body" not in ov and ModelEndpoint.model_validate(fields).base_url != home:
+                # request fields of our default provider mean nothing (or an error) on another server
+                fields["extra_body"] = {
+                    k: v for k, v in (fields.get("extra_body") or {}).items() if k not in PROVIDER_FIELDS
+                }
         merged[role] = fields
     if override:
         unknown = set(override) - {*ROLES, "version", "note"}

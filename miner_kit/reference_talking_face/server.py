@@ -1,4 +1,4 @@
-"""Positive SFW reference talking-face WebSocket + mmap shm server (TZ §5.3).
+"""Positive SFW reference talking-face WebSocket + mmap shm server (protocol: docs/SPEC.md §6).
 
 Streams real-time 720p frames of the fictional adult reference portrait at >= 25 fps,
 animating mouth opening directly from incoming 24 kHz companion PCM chunks with natural

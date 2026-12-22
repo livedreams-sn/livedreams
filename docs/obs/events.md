@@ -37,6 +37,7 @@
 | `scheduler.history.unreadable` | `scheduler` | Private store read or JSON decode fails | `hotkey` | `window-live` | — |
 | `scheduler.history.unwritable` | `scheduler` | Private store write fails | `hotkey` | `window-live` | — |
 | `scheduler.prefetch.error` | `scheduler` | Prefetch thread catches an exception for one candidate | `hotkey` | `window-live` | — |
+| `scheduler.verdict.unwritable` | `scheduler` | Private store write fails | `hotkey`, `tape_id` | `window-live` | — |
 | `scheduler.window.transition` | `scheduler` | Window moves between OPEN, CUT_OFF, PRICES_FROZEN, ..., CLOSED | `from_state`, `to_state`, `queue_size` | `window-live` | `window-stalled` |
 | `scoring.crown.decided` | `scoring` | At window close after confirmation checks | `new_king`, `previous_king`, `changed`, `confirmed_winners` | `window-live`, `artifact-explain` | — |
 | `scoring.duel.decision` | `scoring` | After screening, early-stop checkpoint, or full duel bootstrap | `lcb95`, `ucb95`, `tapes`, `outcome` | `artifact-explain` | — |

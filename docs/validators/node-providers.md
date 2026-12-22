@@ -36,9 +36,11 @@ cannot be used for scoring at all.
 validator's nodes older than their budget; spending is reserved in a ledger before renting. Keep a low balance on
 the provider account used by the validator.
 
-To add a provider: implement the methods above (an adapter class with the same signatures), map its errors to
-`LiumApiError` status codes (409 capacity, 404 gone), pass it as `LiumRemoteEvaluator(lium_factory=...)`, and try it
-against a fake client before renting real nodes.
+**Another provider needs a code change today.** Lium is the only adapter in this repository and no setting selects
+another one. Implement the methods above (an adapter class with the same signatures) and map its errors to
+`LiumApiError` status codes (409 capacity, 404 gone). Then pass it in three places: `LiumRemoteEvaluator(...,
+lium_factory=...)` in `livecam/scheduler/window_config.py`, the pod reaper (`livecam nodes guard`) and the health check.
+Try it against a fake client before you rent real nodes.
 
 ## Storage: any S3-compatible service
 

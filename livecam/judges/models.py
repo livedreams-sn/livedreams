@@ -322,7 +322,8 @@ def _seat_override(spec: JudgeModelSpec, seat: str, env: Mapping[str, str]) -> J
         return spec
     data: dict[str, Any] = {}
     if base_url:
-        data["base_url"] = base_url
+        # the path is appended per api_style, so a full request URL is accepted too
+        data["base_url"] = base_url.rstrip("/").removesuffix("/chat/completions")
         data["api_style"] = api_style or "openai"
     elif api_style:
         data["api_style"] = api_style

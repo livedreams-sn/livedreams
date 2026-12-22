@@ -23,7 +23,8 @@ pointer to it on chain. For every window (7,200 blocks, about 24 h) the validato
 
 ## 2. On-chain commitment (`ChainCommitV2`)
 
-Set with `SetChannelCommitment` on channel 0 of netuid 136, at most 1,024 bytes (`livecam/common/schemas.py`).
+Set with `SetChannelCommitment` on channel 0 of netuid 136, at most 512 bytes (`livecam/common/schemas.py`):
+a repository name of up to about 65 characters fits.
 Build and submit it with `livecam miner commit` (dry run by default).
 
 ```json
@@ -34,7 +35,7 @@ Build and submit it with `livecam miner commit` (dry run by default).
   "manifest_sha256": "sha256:<64 hex>",
   "artifact_hash": "sha256:<64 hex>",
   "setup": {"gpu_model": "RTX 5090", "gpu_count": 1, "interconnect": "any"},
-  "payload_sig": "<hotkey signature>",
+  "payload_sig": "<hotkey signature, base64>",
   "n_streams": 1
 }
 ```
@@ -57,9 +58,10 @@ Build and submit it with `livecam miner commit` (dry run by default).
 | `serve.sh` | load and warm up the model, then bind `$LIVECAM_SOCKET_PATH` and serve §6 | serve container: uid 10001, no network |
 
 **Adapter files** = every file of the revision except weights, archives and media and except files over 10 MB; at
-most 64 MB in total. Only adapter files are fetched by the validator; weights stay in your repository (LFS) or any
+most 500 files and 64 MB in total. Hidden files and Python bytecode are ignored. Only adapter files are fetched by the validator; weights stay in your repository (LFS) or any
 pinned public source and are downloaded by `setup.sh`. `livecam miner pack <dir>` runs the same checks as the
-validator and prints the manifest hash.
+validator and prints the manifest hash; `arena-lite sandbox <dir>` runs the adapter the way §4–§7 describe.
+A complete example: [`miner_kit/example_adapter`](../miner_kit/example_adapter).
 
 ## 4. The sandbox (sandbox-v1)
 
@@ -95,26 +97,40 @@ plus an **8-slot shared-memory frame ring** under `$LIVECAM_SHM_DIR` (`/run/live
 64-byte slot header (`seq: u64`, `write_ts_ns: u64`, `payload_len: u32`, `state: u32`) and the raw frame.
 
 **Harness → model**
-- JSON text: `session_start` (persona: portrait as a data URI, voice, outfit, setting), `directive`
+- JSON text: `session_start` (persona: `reference_frames` = the portrait as a data URI, `body_description`, `clothing`,
+  `hair`, `tattoos`, `allowed_acts`, `width`, `height`, `target_fps`, `pixfmt`), `directive`
   (`{act, position, framing, intensity, clothing, text?}` — `act` is a canonical id from the open catalog
   `livecam/tapes/profiles/intimate-explicit.v4.json`, `text` the caller's request in natural language; parsers must
-  accept messages without `text`), `companion_alignment`, `event` (`user_speaking_start` / `stop`, `barge_in`,
+  accept messages without `text`), `event` (`user_speaking_start` / `stop`, `barge_in`,
   `line_cut`, `safe_mode`, `credits_cutoff`, `call_end`), `session_end`.
-- Binary: a 12-byte header (`kind: u8`, `stream: u8`, `reserved: u16`, `t_ms: u64`) + PCM s16le mono audio:
-  `kind=1` the companion's voice at 24 kHz (the speech your model lip-syncs), `kind=2` the caller's microphone at
-  16 kHz.
+- Binary: a 10-byte little-endian header (`<BBq`: `kind: u8`, `stream: u8`, `t_ms: i64`, no padding) + PCM s16le mono
+  audio, one message of each kind per 100 ms: `kind=1` the companion's voice at 24 kHz (4,800 bytes; what the mouth
+  follows), `kind=2` the caller's microphone at 16 kHz (3,200 bytes).
+
+**Audio contract.** The model is silent: it returns video frames only, and there is no message for audio. The
+validator (and later the product) supplies the voice: speech, and between the sentences non-speech sounds (moans,
+sighs, breathing). It is sent in real time, each chunk at its moment, with no look-ahead, no transcript and no marker
+for the non-speech sounds. The lips follow the speech, the mouth opens on the sounds and rests in silence. The same
+audio is laid over the recorded video afterwards. A/V lag is how much later than the audio the mouth moves; it is
+measured per stretch of speech and must stay the same during the call. How to test it with any voice:
+[miner guide §2](miners/README.md).
 
 **Frame format:** 9:16 vertical, **720×1280** (the call is a phone video call). `session_start` carries the size
 (`persona.width` / `persona.height`), and `ready` must answer exactly that size; any other geometry is a protocol
 violation.
 
-**Model → harness:** `ready {stream, width, height, pixfmt}` after `session_start`; `frame_ready {stream, seq,
-pts_ms}` after writing slot `seq % 8`; `error {stream, code, msg}`.
+**Model → harness:** `ready {stream, width, height, pixfmt}` within 15 s of `session_start`; `frame_ready {stream, seq,
+pts_ms}` after writing slot `seq % 8`; `error {stream, code, msg}`. JSON text only, at most 64 KiB per message; a
+binary message from the model is a protocol violation.
 
 All timing (frame rate, latency, stalls) is measured on the harness clock when a frame arrives; model-reported
-`pts_ms` is ignored. Sending frames faster than 1.5× the declared rate is a protocol violation.
+`pts_ms` is ignored. Required: at least 24 frames per second in every 10-s stretch, no gap over 300 ms, no black
+frames, the first frame within 250 ms of the first audio. Frames above 36 per second (1.5 × 24, bursts of 4) are
+dropped unread; a session with more than 20 % of its frames dropped fails (`frame_rate_cap`).
 
 ## 7. What is measured
+
+The lip-sync measure is being recalibrated before mining starts (see the miner guide).
 
 Per session: anti-cheat and live-call gates (real-time frame rate, time to the first live frame, lip sync and A/V lag,
 face present, blinks and natural face motion, full body in view, no pre-rendered clips, adults only), picture

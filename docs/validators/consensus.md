@@ -10,8 +10,8 @@ threshold, a judge score on a different directive. The launch policy is built to
 - gates other than safety need ≥ 2/3 clean sessions, not all of them (a borderline session does not flip the king);
 - the ranking uses one value with a fixed duel margin; the crown changes only when a challenger beats the king by
   that margin on the duel and confirmation tapes;
-- the payout is a fixed ladder (king 80 % × max(0.25, action / 0.6), the rest burned), so small score differences
-  change little unless they change the king.
+- the payout is a fixed ladder (king 80 % × max(0.25, action / 0.6), former kings up to 15 % and 5 %, the rest
+  burned), so small score differences change little unless they change the king.
 
 Validators may still disagree on close calls (for example one crowns a challenger that another keeps below the
 margin). That is expected and resolved by Yuma.
@@ -23,11 +23,50 @@ above the consensus are clipped to it. Validators whose rows agree with the cons
 earn dividends; a validator that consistently disagrees (or sets random weights) loses trust and dividends. With
 commit-reveal, rows are revealed only after the epoch, so validators cannot copy each other.
 
-For LiveCam this means: when full validators agree on the king — the normal case for a clear winner — their rows are
+For LiveCam this means: when full validators agree on the king (the normal case for a clear winner), their rows are
 nearly identical (same ladder, same burn hotkey). When they disagree on a close call, the stake-weighted majority
 decides, and the outlier's extra weight is clipped. Followers add stake to the primary's verified decision without
-running GPUs; because they recompute it, a primary that published a decision not supported by its own evidence
-would lose its followers immediately (they fall back to their own last vector).
+running GPUs. They recompute it, so a primary whose decision does not follow from its own published evidence loses
+its followers at once: they fall back to their own last vector.
+
+## Where the network stands today
+
+On 2026-12-22 the primary validator holds about 75 % of the subnet's alpha stake. Yuma's majority threshold is 50 %, so
+the primary's row alone is the consensus. In practice:
+
+- a validator that names another king is clipped to the primary's row and loses validator trust and dividends for the
+  part that differs, even when its own measurement is right;
+- several honest full validators do not yet outvote a wrong primary. They make the error visible: their own published
+  windows show different measurements for the same public artifact;
+- what followers can prove is that the decision follows from the published evidence. They cannot prove that the
+  evidence is a true measurement: the recordings are not public.
+
+This changes only when other validators hold more stake together than the primary.
+
+## Several full validators at once
+
+They do not get in each other's way:
+
+- **Artifacts.** Everyone fetches the same public Hugging Face revision. No miner key and no shared mirror is involved.
+- **Tapes, storage, nodes, chain state.** Each validator has its own secret, buckets, GPU account and on-chain
+  commitment. Do not share a GPU account between two validators ([install.md](install.md#1-configure)).
+- **CPU differences.** The CV metrics of the same recording can differ in the fourth decimal or later between CPUs. We
+  measured 12 recordings on an AVX-512 server and again on an AVX2 machine: 7 values differed slightly, none of
+  the 228 gate results changed. On 3 of these recordings an Intel and an AMD machine, both AVX2, gave identical
+  values. This only matters for a value right at a threshold.
+
+A **new** full validator needs time to agree with the others. It starts with an empty ladder, so it knows no king, and
+it works through all past commitments, oldest first, 8 per day. Until it has measured the current king, its own first
+king can be a different one. Its weights would then disagree with the consensus for days.
+
+## Which mode to run
+
+1. **Start as a follower.** Its weights are the verified decision of the primary, so it keeps full validator trust. It
+   costs only a small VPS.
+2. **Add a full validator without a signer.** Run the window loop on a second host and publish to your own bucket, while
+   the follower keeps setting the weights of your hotkey. Compare your windows with the primary's.
+3. **Let your own windows set the weights** (the signer instead of the follower, never both) once your king has been the
+   same as the primary's for several windows. From then on you accept that a disagreement costs dividends.
 
 ## Why models, precision and policy are pinned
 

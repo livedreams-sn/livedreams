@@ -1,7 +1,11 @@
 # LiveCam follower (auditor) validator: CPU only, ~1 vCPU / 1 GB RAM, no model API keys.
 #
 #   cp deploy/env/follower.env.example deploy/docker/follower.env   # fill in, chmod 600
-#   mkdir -p wallets && cp -r ~/.bittensor/wallets/<name> wallets/  # hotkey + coldkeypub.txt only, NEVER the coldkey
+#   # copy ONLY the hotkey file and coldkeypub.txt, never the coldkey:
+#   mkdir -p wallets/<name>/hotkeys
+#   cp ~/.bittensor/wallets/<name>/hotkeys/<hotkey> wallets/<name>/hotkeys/
+#   cp ~/.bittensor/wallets/<name>/coldkeypub.txt wallets/<name>/
+#   sudo chown -R 10001:10001 wallets                               # the container user must be able to read them
 #   docker compose -f deploy/docker/compose.follower.yml up -d --build
 #   docker compose -f deploy/docker/compose.follower.yml logs -f
 #
@@ -20,14 +24,20 @@ services:
     volumes:
       - follower-state:/var/lib/livecam
       - ${LIVECAM_WALLETS_DIR:-../../wallets}:/var/lib/livecam/.bittensor/wallets:ro
-    command: ["validator", "follow", "--interval-s", "1200", "--timeout", "600"]
+    entrypoint: ["/bin/sh", "-c"]
+    # LIVECAM_FOLLOW_FLAGS: extra options from follower.env, e.g. --proxy-for <validator hotkey>
+    command: ["exec livecam validator follow --interval-s 1200 --timeout 600 $$LIVECAM_FOLLOW_FLAGS"]
     mem_limit: 1g
     cpus: 1.0
     read_only: true
     tmpfs:
       - /tmp
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: {max-size: 20m, max-file: "5"}
 
 volumes:
   follower-state:

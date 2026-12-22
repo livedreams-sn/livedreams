@@ -6,9 +6,9 @@ short interjection ("Mmm... ahh..."), the result is trimmed, bounded in length a
 
 - :func:`elevenlabs_nonverbals` — Eleven v4 Turbo performs ``[moans softly]`` / ``[sighs]`` / ``[gasps]`` /
   ``[breathes heavily]`` itself, in the persona's own library voice.
-- :func:`engine_nonverbals` — an open-weight engine server (``sim/models/tts-bench2/engine_server.py`` API,
-  ``POST /synth``) that clones the persona's Qwen3-TTS reference voice; the engine and its tag syntax are
-  chosen in ``docs/research/2026-12-20-open-tts-nonverbals.md``.
+- :func:`engine_nonverbals` — an open-weight engine server (``POST /synth``: JSON with text, reference WAV,
+  reference text and seed, answers WAV) that clones the persona's Qwen3-TTS reference voice; the tag syntax of
+  each engine is in ``ENGINE_PROMPTS``.
 """
 
 from __future__ import annotations
@@ -156,8 +156,8 @@ BURST_FAMILY: dict[str, str] = {
 def burst_classifier_gate(
     url: str, *, client: httpx.Client | None = None, timeout_s: float = 60.0
 ) -> QualityGate:
-    """Quality gate backed by the VocalBurst classifier server (`sim/models/tts-bench2/burst_server.py`,
-    `POST /classify` with a WAV body) on the GPU node: the probability of the kind's burst family."""
+    """Quality gate backed by the VocalBurst classifier server (`POST /classify` with a WAV
+    body) on the GPU node: the probability of the kind's burst family."""
     from livecam.tapes.nonverbal import wav_bytes
 
     def gate(pcm: bytes, sample_rate: int, kind: str) -> float:
@@ -222,8 +222,8 @@ class EngineClient:
                 http.close()
 
 
-# Engine tag syntax per open-weight engine, from the tts-bench2 moan round (docs/research/
-# 2026-12-20-open-tts-nonverbals.md). "text || style" passes a style caption with the text.
+# Engine tag syntax per open-weight engine, from our listening tests. "text || style" passes a style
+# caption with the text.
 ENGINE_PROMPTS: dict[str, dict[str, tuple[str, ...]]] = {
     "irodori": {
         "moan": (

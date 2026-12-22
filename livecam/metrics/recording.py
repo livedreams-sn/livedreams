@@ -87,6 +87,9 @@ class RecordingAnalysis:
     live_start_ms: float | None = None
     av_lag_drift_ms: float | None = None  # lag of the last − the first significant speech window
     av_lag_sig_share: float | None = None  # share of speech windows with a significant correlation peak
+    # like `face_quality_rel`, but the 25th percentile of the face samples instead of their median: a clean
+    # portrait shown for a part of the call does not hide the faces of the rest
+    face_quality_rel_p25: float | None = None
 
 
 @dataclass(frozen=True)
@@ -174,7 +177,19 @@ class _Plan:
     sample_t: np.ndarray
 
 
-def _plan(ft: FrameTimes, duration_s: float, cfg: AnalysisConfig) -> _Plan:
+def face_sample_times(mp4: Path, duration_s: float, n: int) -> list[float]:
+    """`n` moments, one per equal part of the call, at a place inside the part drawn from the hash of the
+    recording. A model cannot know them during the call (fixed moments could be served a clean face), and
+    everybody who measures the same file gets the same ones."""
+    h = hashlib.sha256()
+    with mp4.open("rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    rng = np.random.default_rng(int.from_bytes(h.digest()[:8], "big"))
+    return [float(t) for t in (np.arange(n) + rng.uniform(0.1, 0.9, n)) * duration_s / n]
+
+
+def _plan(ft: FrameTimes, duration_s: float, cfg: AnalysisConfig, face_iqa_times: list[float]) -> _Plan:
     def frame_at(t: np.ndarray) -> np.ndarray:
         if ft.n_frames == 0:
             return np.zeros(len(t), dtype=int)
@@ -191,8 +206,6 @@ def _plan(ft: FrameTimes, duration_s: float, cfg: AnalysisConfig) -> _Plan:
     n_fi = max(1, cfg.frame_iqa_samples)
     frame_iqa = {int(i) for i in frame_at((np.arange(n_fi) + 0.5) * duration_s / n_fi)} if cfg.iqa else set()
     step = max(1, int(round(cfg.sample_fps / cfg.identity_fps)))
-    n_qi = max(1, cfg.face_iqa_samples)
-    face_iqa_times = [(k + 0.5) * duration_s / n_qi for k in range(n_qi)] if cfg.iqa else []
     return _Plan(face=dict(face), pose=pose, frame_iqa=frame_iqa, identity_samples=set(range(0, n, step)),
                  face_iqa_times=face_iqa_times, sample_t=sample_t)
 
@@ -287,7 +300,8 @@ def analyze_recording_report(
     t_start = time.perf_counter()
 
     ft = probe_frame_times(mp4, duration_s)
-    plan = _plan(ft, duration_s, cfg)
+    face_times = face_sample_times(mp4, duration_s, max(1, cfg.face_iqa_samples)) if cfg.iqa else []
+    plan = _plan(ft, duration_s, cfg, face_times)
     n = len(plan.sample_t)
     W, H = cfg.width, cfg.height
 
@@ -425,6 +439,7 @@ def analyze_recording_report(
         id_p10 = float(np.percentile(id_cos, 10)) if id_cos else 0.0
     fiqa = float(np.median(face_iqa)) if face_iqa else None
     rel = fiqa / por_iqa if (fiqa is not None and por_iqa) else None
+    rel_p25 = float(np.percentile(face_iqa, 25)) / por_iqa if (face_iqa and por_iqa) else None
     timings["post"] = time.perf_counter() - t
     timings["total"] = time.perf_counter() - t_start
 
@@ -450,6 +465,7 @@ def analyze_recording_report(
         live_start_ms=round(live.live_start_ms, 1),
         av_lag_drift_ms=round(lip.drift_ms, 1),
         av_lag_sig_share=round(lip.sig_share, 4),
+        face_quality_rel_p25=_r(rel_p25),
     )
     return RecordingReport(
         analysis=analysis,

@@ -333,6 +333,7 @@ def _resubmit_last(
     last_onchain_hotkeys: Mapping[int, str] | None,
     window_id: int | None,
     decision_sha256: str | None,
+    burn_hotkey: str | None = None,
 ) -> WeightPlan:
     if not last_onchain or not any(w > 0 for w in last_onchain.values()):
         return WeightPlan(
@@ -368,6 +369,11 @@ def _resubmit_last(
             decision_sha256=decision_sha256,
             dropped_uids=tuple(dropped),
         )
+    # The share of a miner that left is burned: renormalising would hand it to the others (a departed king's
+    # 80 % would turn the 15 % / 5 % places into 75 % / 25 %).
+    burn_uid = hotkey_to_uid.get(burn_hotkey) if burn_hotkey is not None else None
+    if dropped and burn_uid is not None:
+        kept[burn_uid] = kept.get(burn_uid, 0.0) + sum(float(last_onchain[u]) for u in dropped)
     uids, norm = quantize_weights_u16(kept)
     return WeightPlan(
         kind="resubmit_last",
@@ -409,6 +415,7 @@ def select_weight_vector(
             last_onchain_hotkeys=last_onchain_hotkeys,
             window_id=wid,
             decision_sha256=sha,
+            burn_hotkey=burn_hotkey,
         )
 
     if bundle is None:
@@ -434,9 +441,12 @@ def select_weight_vector(
     if bad_banned:
         return _fallback(f"banned hotkey(s) {bad_banned} in the window vector: refused")
     missing = sorted(hk for hk in positive if hk not in hotkey_to_uid)
-    if missing:
+    left = [hk for hk in missing if hk != burn_hotkey]
+    if burn_hotkey not in hotkey_to_uid and missing:
         what = "burn hotkey" if missing == [burn_hotkey] else "hotkey(s)"
         return _fallback(f"{what} {missing} not registered: whole window vector refused")
+    for hk in left:  # the miner lost its slot after the window closed: only its own share is burned
+        positive[burn_hotkey] = positive.get(burn_hotkey, 0.0) + positive.pop(hk)
     uid_map: dict[int, float] = {}
     for hk, w in positive.items():
         uid = hotkey_to_uid[hk]
@@ -448,7 +458,8 @@ def select_weight_vector(
         uids=tuple(uids),
         weights=tuple(norm),
         hotkey_weights={uid_to_hk[u]: w for u, w in zip(uids, norm, strict=True)},
-        reason=f"window {bundle.window_id} decision ({bundle.outcome}, burned {bundle.burned:.4f})",
+        reason=f"window {bundle.window_id} decision ({bundle.outcome}, burned {bundle.burned:.4f})"
+        + (f"; no longer registered, share burned: {left}" if left else ""),
         window_id=wid,
         decision_sha256=sha,
         king_uid=hotkey_to_uid.get(bundle.king_hotkey) if bundle.king_hotkey else None,

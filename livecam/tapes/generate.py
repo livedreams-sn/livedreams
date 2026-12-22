@@ -1,6 +1,6 @@
 """Generate a private window tape set from the command line (validator side).
 
-  python -m livecam.tapes.generate --window-id 9401 --out sim/runs/w9401/tapes --duration 60 --for-scoring
+  python -m livecam.tapes.generate --window-id 9401 --window-seed <secret> --out ./w9401/tapes --for-scoring
       # the validator standard: profile DEFAULT_PROFILE (intimate-explicit@4), the standard dialogue /
       # portrait / voice models (livecam/tapes/models.json, any endpoint serving them: --models
       # my-endpoints.json), nonverbals in the persona's own voice, full-body portrait check
@@ -229,7 +229,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m livecam.tapes.generate", description=__doc__.split("\n")[0])
     ap.add_argument("--profile", default=DEFAULT_PROFILE)
     ap.add_argument("--window-id", type=int, required=True)
-    ap.add_argument("--window-seed", default=None, help="default: sha256('window-<id>-<profile>')")
+    ap.add_argument(
+        "--window-seed",
+        default=None,
+        help="secret seed of the window (required with --for-scoring); default for test tapes: a public "
+        "value anyone can compute, sha256('window-<id>-<profile>')",
+    )
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--duration", type=float, default=60.0)
     ap.add_argument("--duels", type=int, default=2)
@@ -258,6 +263,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--resume", action="store_true", help="keep tapes already complete in --out")
     a = ap.parse_args(argv)
+    if a.for_scoring and not a.window_seed:
+        ap.error("--for-scoring needs --window-seed with a secret value (e.g. `openssl rand -hex 32`): the "
+                 "default seed is public, so miners could generate the same tapes")  # fmt: skip
 
     from livecam.common.config import load_settings
 

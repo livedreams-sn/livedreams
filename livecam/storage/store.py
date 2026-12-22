@@ -262,6 +262,8 @@ def make_object_store(
         "public": settings.r2_bucket_public,
         "archive": settings.r2_bucket_archive,
     }
+    if not bucket_map[bucket_kind].strip():
+        raise ValueError(f"no {bucket_kind} bucket configured: set R2_BUCKET_{bucket_kind.upper()}")
     return R2Store(
         account_id=settings.r2_account_id,
         access_key_id=settings.r2_access_key_id.get_secret_value(),

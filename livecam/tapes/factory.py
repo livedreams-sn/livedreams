@@ -1,7 +1,7 @@
 """WP4 private window tape factory: profile-driven personas and directives, persona portraits, fixed persona
 voices, nonverbal splicing, R2 upload.
 
-Closes TZ §9 #22 (preventing overfitting to a static tape generator):
+Prevents overfitting to a static tape generator:
 - Deterministic seed derivation from window_seed + window_id + tape index.
 - Procedural fictional adult personas with zero ID reuse across windows.
 - Enforces >= 30% novel directive combinations compared to historical tape sets; no act twice in one tape.
@@ -679,7 +679,7 @@ def _place_turn_pcm(
 
 
 def directive_combo_key(d: DirectiveLabel) -> str:
-    """Canonical key for tracking directive novelty across windows (TZ §9 #22)."""
+    """Canonical key for tracking directive novelty across windows."""
     return f"{d.act}|{d.position}|{d.framing}"
 
 
@@ -993,7 +993,7 @@ class WindowTapeFactory:
         force_novel: bool,
     ) -> list[DirectiveLabel]:
         """Pick `count` directives: every act at most once per tape, garments the act needs still on, novel
-        act|position|framing combos first (TZ §9 #22)."""
+        act|position|framing combos first."""
         vocab = self.prof.directives
         item = clothing if isinstance(clothing, ClothingItem) else ClothingItem(text=clothing)
         worn = set(item.has)
@@ -1883,7 +1883,7 @@ class WindowTapeFactory:
         novel_ratio = round(novel_directives / max(1, total_directives), 4)
         if baseline_combos and novel_ratio < MIN_NOVEL_DIRECTIVE_RATIO:
             raise RuntimeError(
-                f"Novel directive ratio {novel_ratio:.2%} < {MIN_NOVEL_DIRECTIVE_RATIO:.0%} (TZ §9 #22)"
+                f"Novel directive ratio {novel_ratio:.2%} < {MIN_NOVEL_DIRECTIVE_RATIO:.0%}"
             )
 
         storage_prefix = f"windows/{window_id}/tapes" if store is not None else None

@@ -44,45 +44,81 @@ window with another hash, or an older window over a newer one, is refused.
 policy or a recompute mismatch → the follower re-submits **its own** last on-chain vector (or sends nothing when it
 has none). It never zeroes weights, never burns because of a failure, and never copies the primary's weight row.
 
+**Verified, with a warning.** `decision.warnings` lists what a recomputation cannot settle: the ladder, the best
+consolation record or the previous payout does not continue the previous anchored window, or that check was not
+possible. The weights are still set, because the decision itself is correct for its inputs. Look at each warning: they
+come from the primary's own state between two windows. A wrong hash is never a warning, it fails closed.
+
+What each situation gives:
+
+| Situation | Result |
+|---|---|
+| audit inputs, bundle or link changed by one digit | `fail_closed`: recompute, hash or chain mismatch |
+| one of the three files is missing | `fail_closed`: download failed |
+| a new window is published but not anchored yet | the last anchored window stays in force |
+| no window for a long time | the last verified weights are sent again before they expire |
+| the follower was off for more than 64 windows | `fail_closed`: the chain walk is too long; see below |
+
+After more than 64 missed windows, delete `follower_state.json` in the state directory. The follower then trusts the
+current anchored head as a new starting point, so first compare the hash in `livecam validator head` with another
+follower's last verified hash.
+
 The follower keeps its state in `LIVECAM_FOLLOWER_STATE_DIR` (`follower_state.json`: last verified window and hash,
 history; `weights_state.json`; a cache of the last 8 verified bundles).
 
 ## Install
 
-You need a hotkey registered on netuid 136 with enough stake for a validator permit. Copy only the hotkey file and
-`coldkeypub.txt` to the server, never the coldkey. With an ops key and a `Weights`/`Validate` proxy, pass
-`--proxy-for <validator hotkey>`.
+You need a hotkey registered on netuid 136 with a validator permit ([registration.md](registration.md)). Copy only the
+hotkey file and `coldkeypub.txt` to the server, **never the coldkey** (do not copy the whole wallet folder). With an
+ops key and a `Weights`/`Validate` proxy, set `LIVECAM_FOLLOW_FLAGS=--proxy-for <validator hotkey>` in the env file.
 
 ### Docker compose
 
 ```bash
 cp deploy/env/follower.env.example deploy/docker/follower.env   # fill in; chmod 600
-mkdir -p wallets/<name>/hotkeys && cp ~/.bittensor/wallets/<name>/hotkeys/<hotkey> wallets/<name>/hotkeys/ \
-  && cp ~/.bittensor/wallets/<name>/coldkeypub.txt wallets/<name>/
+mkdir -p wallets/<name>/hotkeys
+cp ~/.bittensor/wallets/<name>/hotkeys/<hotkey> wallets/<name>/hotkeys/
+cp ~/.bittensor/wallets/<name>/coldkeypub.txt wallets/<name>/
+sudo chown -R 10001:10001 wallets                                # the container runs as uid 10001 and must read them
 docker compose -f deploy/docker/compose.follower.yml up -d --build
 docker compose -f deploy/docker/compose.follower.yml logs -f     # one JSON report per pass (every 20 min)
+```
+
+`Permission denied: '/var/lib/livecam/follower/follower.lock'` after an update means that the state volume was made by
+an older image with another user id. Give it to the current one once:
+
+```bash
+docker compose -f deploy/docker/compose.follower.yml run --rm --user root --cap-add CHOWN --cap-add DAC_OVERRIDE \
+  follower "chown -R 10001:10001 /var/lib/livecam/follower"
 ```
 
 ### systemd on a VPS
 
 ```bash
 deploy/install.sh --host <ip> --mode follower --env follower.env
+# copy the hotkey (from your machine)
+ssh root@<ip> install -d -o livecam -g livecam -m 700 /var/lib/livecam-validator/.bittensor/wallets/<name>/hotkeys
+scp ~/.bittensor/wallets/<name>/coldkeypub.txt root@<ip>:/var/lib/livecam-validator/.bittensor/wallets/<name>/
+scp ~/.bittensor/wallets/<name>/hotkeys/<hotkey> root@<ip>:/var/lib/livecam-validator/.bittensor/wallets/<name>/hotkeys/
+ssh root@<ip> chown -R livecam:livecam /var/lib/livecam-validator/.bittensor
 # on the server
+systemctl start livecam-follow.service && tail -n 40 /var/log/livecam-validator/follow.log
 systemctl list-timers livecam-follow.timer
-tail -f /var/log/livecam-validator/follow.log
 ```
 
 ### By hand
 
 ```bash
-uv sync --frozen --no-dev                          # core package only: no torch, no CV, no GPU
-livecam validator follow --verify-only             # check the current head, no wallet needed
-livecam validator follow                           # dry run: shows the vector it would send
-livecam validator follow --execute --interval-s 1200
+uv sync --frozen --no-dev                                    # core package only: no torch, no CV, no GPU
+export LIVECAM_NETWORK=finney                                # the default is a local test chain
+.venv/bin/livecam validator follow --verify-only             # check the current head, no wallet needed
+.venv/bin/livecam validator follow --wallet <name> --hotkey <hotkey>              # dry run: shows the vector
+.venv/bin/livecam validator follow --wallet <name> --hotkey <hotkey> --execute --interval-s 1200
 ```
 
 Every pass prints `decision.status` (`verified` / `fail_closed`), the reason, the recomputed weights and the
-weight action (`dry_run`, `submitted`, `skipped_recent`, `nothing`, …). Start with a dry run, compare the
+weight action (`dry_run`, `submitted`, `skipped_recent`, `nothing`, `refused`, …). `--verify-only` exits with 0 when the
+head is verified and 2 when it is not. Start with a dry run, compare the
 recomputed vector with the primary's published `window_bundle.json`, then set `LIVECAM_FOLLOW_EXECUTE=1`.
 
 ## Options worth knowing
@@ -91,6 +127,9 @@ recomputed vector with the primary's published `window_bundle.json`, then set `L
 |---|---|---|
 | `--primary-hotkey` / `LIVECAM_PRIMARY_HOTKEY` | manifest `follower.primary_hotkey` (UID 0) | whose bundles to audit |
 | `--bundle-url` / `LIVECAM_BUNDLE_BASE_URL` | `https://arena.livedreams.ai` | public base URL (or a local mirror directory) |
+| `--proxy-for` / `LIVECAM_PROXY_FOR` | none | the validator hotkey whose weights the ops key sets |
+| `--network` / `LIVECAM_NETWORK` | `local` | set it to `finney` |
+| `--netuid` / `LIVECAM_NETUID` | 136 | the subnet |
 | `--backend` | `legacy` | where the anchor lives: `legacy` commitment or a `channel` commitment (channel 7) |
 | `--manifest` / `LIVECAM_VALIDATOR_MANIFEST` | packaged | accepted policy hashes |
 | `--execute` / `LIVECAM_FOLLOW_EXECUTE` | off | real weight extrinsics |

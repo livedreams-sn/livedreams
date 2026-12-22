@@ -3,7 +3,7 @@
 1. Server-side backstop: every rental sets `termination_hours = termination_hours_for(timeout)`
    (Refinery `cloud_lium.py:131-137`: ceil((timeout + margin) / 3600) + 1).
 2. Prefix reaper (`reap_pods`): at validator start and every 10–30 min deletes OUR pods (name starts with
-   `livecam-`) older than the session timeout. Never touches other pods (the owner's `ld-*`, `Lustify*`).
+   `livecam-`) older than the session timeout. Never touches other pods of the account.
    Deletion is by exact id after re-reading the pod and checking its name, then the list is re-read to
    confirm it is gone (Attelier `pilot_lium.py:70-129`).
 3. Independent watchdog (`PodWatchdog`, Witness `watchdog.py`): kills every `livecam-` pod when the

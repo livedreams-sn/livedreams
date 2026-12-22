@@ -110,7 +110,7 @@ def manifest_cmd(
 def head_cmd(
     hotkey: Annotated[str, typer.Option("--hotkey", envvar="LIVECAM_PRIMARY_HOTKEY", help="Validator SS58.")],
     network: Annotated[str | None, typer.Option("--network")] = None,
-    netuid: Annotated[int, typer.Option("--netuid")] = 136,
+    netuid: Annotated[int, typer.Option("--netuid", envvar="LIVECAM_NETUID")] = 136,
     backend: Annotated[Literal["legacy", "channel"], typer.Option("--backend")] = "legacy",
 ) -> None:
     """Read a validator's on-chain bundle anchor (read-only)."""
@@ -143,7 +143,7 @@ def follow_cmd(
     ] = "https://arena.livedreams.ai",
     namespace: Annotated[str | None, typer.Option("--namespace", help="Non-production namespace.")] = None,
     network: Annotated[str | None, typer.Option("--network")] = None,
-    netuid: Annotated[int, typer.Option("--netuid")] = 136,
+    netuid: Annotated[int, typer.Option("--netuid", envvar="LIVECAM_NETUID")] = 136,
     backend: Annotated[Literal["legacy", "channel"], typer.Option("--backend")] = "legacy",
     wallet_name: Annotated[str, typer.Option("--wallet", envvar="BT_WALLET")] = "default",
     wallet_hotkey: Annotated[str, typer.Option("--hotkey", envvar="BT_WALLET_HOTKEY")] = "default",
@@ -151,7 +151,7 @@ def follow_cmd(
     validator_hotkey: Annotated[
         str | None, typer.Option("--validator-hotkey", help="Our weight-row owner SS58 (proxied validator).")
     ] = None,
-    proxy_for: Annotated[str | None, typer.Option("--proxy-for")] = None,
+    proxy_for: Annotated[str | None, typer.Option("--proxy-for", envvar="LIVECAM_PROXY_FOR")] = None,
     proxy_type: Annotated[str | None, typer.Option("--proxy-type")] = None,
     owner_hotkey: Annotated[list[str] | None, typer.Option("--owner-hotkey")] = None,
     version_key: Annotated[int | None, typer.Option("--version-key")] = None,
@@ -208,9 +208,12 @@ def follow_cmd(
             with exclusive_lock(lock), hard_timeout(timeout), bt.Subtensor(net) as sub:
                 reader = SubtensorCommitmentReader(sub, backend=backend)
                 if verify_only:
-                    from livecam.validator.follow import load_follower_state
+                    from livecam.validator.follow import chain_block_hash, load_follower_state
 
-                    decision = evaluate_head(reader, fetch, cfg, state=load_follower_state(cfg.state_path))
+                    decision = evaluate_head(
+                        reader, fetch, cfg, state=load_follower_state(cfg.state_path),
+                        block_hash=chain_block_hash(sub),
+                    )  # fmt: skip
                     _echo({"decision": decision.to_dict(), "weights_action": "verify_only"})
                     exit_code = 0 if decision.verified else 2
                 else:
@@ -251,7 +254,7 @@ def commit_bundle_cmd(
     namespace: Annotated[str | None, typer.Option("--namespace")] = None,
     store_backend: Annotated[Literal["local", "r2"] | None, typer.Option("--store")] = None,
     network: Annotated[str | None, typer.Option("--network")] = None,
-    netuid: Annotated[int, typer.Option("--netuid")] = 136,
+    netuid: Annotated[int, typer.Option("--netuid", envvar="LIVECAM_NETUID")] = 136,
     backend: Annotated[Literal["legacy", "channel"], typer.Option("--backend")] = "legacy",
     wallet_name: Annotated[str, typer.Option("--wallet", envvar="BT_WALLET")] = "default",
     wallet_hotkey: Annotated[str, typer.Option("--hotkey", envvar="BT_WALLET_HOTKEY")] = "default",
@@ -309,14 +312,17 @@ def sign_cmd(
     ] = None,
     namespace: Annotated[str | None, typer.Option("--namespace")] = None,
     network: Annotated[str | None, typer.Option("--network")] = None,
-    netuid: Annotated[int, typer.Option("--netuid")] = 136,
+    netuid: Annotated[int, typer.Option("--netuid", envvar="LIVECAM_NETUID")] = 136,
     backend: Annotated[Literal["legacy", "channel"], typer.Option("--backend")] = "legacy",
     wallet_name: Annotated[str, typer.Option("--wallet", envvar="BT_WALLET")] = "default",
     wallet_hotkey: Annotated[str, typer.Option("--hotkey", envvar="BT_WALLET_HOTKEY")] = "default",
     wallet_path: Annotated[str | None, typer.Option("--wallet-path", envvar="BT_WALLET_PATH")] = None,
     bundle_url: Annotated[
-        str, typer.Option("--bundle-url", envvar="LIVECAM_BUNDLE_BASE_URL")
-    ] = "https://arena.livedreams.ai",
+        str,
+        typer.Option(
+            "--bundle-url", envvar="LIVECAM_BUNDLE_BASE_URL", help="HTTPS address of YOUR public bucket."
+        ),
+    ] = "",
     owner_hotkey: Annotated[list[str] | None, typer.Option("--owner-hotkey")] = None,
     manifest: Annotated[Path | None, typer.Option("--manifest")] = None,
     state_dir: Annotated[Path, typer.Option("--state-dir", envvar="LIVECAM_SIGNER_STATE_DIR")] = (
@@ -336,6 +342,8 @@ def sign_cmd(
 
     It trusts nothing from the evaluation server: the bundle must recompute bit-for-bit from its audit inputs
     (`anchor_window`), and the weights are those of the recomputation (`follow_once`, fail closed)."""
+    if not bundle_url.strip():
+        raise typer.BadParameter("set LIVECAM_BUNDLE_BASE_URL to the HTTPS address of your own public bucket")
     import bittensor as bt
 
     from livecam.chain.bundle_commit import SubtensorCommitmentReader
@@ -373,9 +381,6 @@ def sign_cmd(
                 backend=backend, execute=execute, proxy_for=proxy_for,
             )  # fmt: skip
             out["anchor"] = anchor.to_dict()
-            if anchor.action in ("refused", "failed"):
-                _echo(out)
-                raise typer.Exit(code=1)
             cfg = FollowerConfig(
                 netuid=netuid, primary_hotkey=validator_hotkey,
                 accepted_policy_sha256=tuple(m.policy.accepted_sha256), state_dir=state_dir,
@@ -389,6 +394,8 @@ def sign_cmd(
             if anchor.action == "dry_run":
                 out["weights"] = "skipped: the anchor is a dry run, there is no on-chain head to verify yet"
             else:
+                # also when the new window was refused: the on-chain head is then still the last good window
+                # (or fails closed to our last vector), so our weights do not expire while we look into it
                 fetch = HttpFetcher(bundle_url, max_bytes=512 * 1024 * 1024)
                 res = follow_once(sub, wallet, reader=reader, fetch=fetch, cfg=cfg, setter_cfg=setter_cfg)
                 out["weights"] = res.to_dict()
@@ -397,6 +404,10 @@ def sign_cmd(
     except TimeoutError as exc:
         out["action"] = f"timeout: {exc}"
     _echo(out)
+    weights = out.get("weights")
+    weights_failed = isinstance(weights, dict) and weights["weights_action"] == "failed"
+    if "action" in out or out["anchor"]["action"] in ("refused", "failed") or weights_failed:
+        raise typer.Exit(code=1)
 
 
 def signer_route(signer_hotkey: str, validator_hotkey: str) -> tuple[str | None, str | None]:

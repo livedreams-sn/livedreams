@@ -11,8 +11,9 @@ A validator runs as two parts on two machines:
 
 Anyone with root on the evaluation server can influence what the server measures, but cannot sign. The signer
 refuses a bundle whose decision does not recompute bit-for-bit from its published audit inputs; it does not
-re-measure those inputs, but every recording reference, report card and intake list is public
-(`windows/<id>/…`), so tampering on the evaluation server is visible, not blocked.
+re-measure those inputs. The SHA-256 of every recording, the report cards and the intake list are public
+(`windows/<id>/…`); the recordings themselves are not. So a false measurement on the evaluation server is not
+blocked by the signer. It shows only when another full validator measures the same miner.
 
 ## Cadence
 
@@ -25,32 +26,52 @@ by `livecam-chainloop.timer`:
    (the rest carry over); coldkeys on duel cooldown wait; owner hotkeys never run;
 3. fetches each artifact's adapter from its pinned Hugging Face revision, checks the committed manifest hash and
    the adapter contract (a broken artifact is rejected before any rental) and copies it to the private bucket;
-4. draws the window seed from the cut-off block hash and a fresh secret (kept on the server, revealed in the bundle)
-   and generates the tapes;
+4. draws the window seed from the cut-off block hash and a fresh secret and generates the tapes. The secret stays on
+   the server until the bundle reveals it; its hash is published while the window is still open
+   (`windows/W/seed_commitment.json`), so nobody can choose the tapes afterwards;
 5. runs the window (sandbox-v1 on Lium, judge, decision, audit) and publishes `windows/W/` plus
    `windows/W/intake.json` (considered / rejected / carried over / waiting, with reasons) and
    `windows/latest.json`.
+
+**When the validator could not measure somebody.** A failure on our side (no node, judge down) never costs a miner:
+a challenger stays in the queue, and the king or a former king keeps its place and its last pay. This holds for at
+most 3 windows in a row; after that the crown is open again.
+
+**What the pass prints.** `action`, the window id and details. `ratchets_due_since_window` names policy steps
+(stricter gates) whose condition the network has reached, with the window in which that happened. Nothing changes by
+itself: the subnet team announces the new policy.
+
+**Local disk.** Working files of the last 14 finished windows are kept, older ones are deleted. The bucket keeps
+everything.
 
 The signer, every 30 minutes, reads `windows/latest.json`, re-verifies and anchors that window
 (`lcb1|W|<sha256>|<prev sha256>` on the validator hotkey's commitment channel), then verifies the on-chain head and
 sets the weights of its recomputation (fail closed: on any mismatch it re-sends its last vector or nothing).
 
+**Exit code 1 of `livecam validator sign`** means: look at it. The new window was refused or could not be anchored, or
+the weights failed. When only the anchor was refused, the weights were still set from the last good anchored window,
+so they do not expire while you look. The JSON output says which (`anchor.action`, `weights.weights_action`).
+
 ## Setting up the signer
 
-On the owner's own machine, where the validator hotkey already lives, the signer signs directly with it
-(`BT_WALLET=<owner wallet>`, `BT_WALLET_HOTKEY=<validator hotkey>`): no ops key, no proxy. Replace any other weight
-setter for that hotkey (e.g. a burn-weights cron) once the first window is anchored. A separate host needs:
+The signer is a small VPS that only the validator owner can reach, or the owner's own machine.
 
-On the signer host (a small VPS only the owner can reach, or the owner's Mac):
+**1. Install it.** Fill in `signer.env` (template: `deploy/env/signer.env.example`; never commit it).
+`LIVECAM_BUNDLE_BASE_URL` is the HTTPS address of **your** public bucket; the signer refuses to start without it. The storage token needs write access to the public bucket only.
 
 ```bash
-# 1. code (CPU only): VPS → deploy/install.sh --host <signer> --mode follower ; Mac → this repository + uv sync
-# 2. the ops key lives here and nowhere else
-.venv/bin/btcli wallet new-coldkey --wallet livecam-signer
-.venv/bin/btcli wallet new-hotkey  --wallet livecam-signer --wallet-hotkey default
+cp deploy/env/signer.env.example signer.env && chmod 600 signer.env
+deploy/install.sh --host <signer-ip> --mode signer --env signer.env
 ```
 
-On the owner's machine (where the validator hotkey lives), fund and authorise it, dry run first:
+**2. Create the ops key on the signer host.** It lives there and nowhere else.
+
+```bash
+livecam-run .venv/bin/btcli wallet new-coldkey --wallet livecam-signer --wallet-path /var/lib/livecam-validator/.bittensor/wallets
+livecam-run .venv/bin/btcli wallet new-hotkey --wallet livecam-signer --wallet-hotkey default --wallet-path /var/lib/livecam-validator/.bittensor/wallets
+```
+
+**3. Authorise it** on the machine that holds the validator hotkey. Run each command with `--dry-run` first:
 
 ```bash
 # ~1 TAO to the ops hotkey (fees), ~0.1 TAO to the validator hotkey (proxy deposit)
@@ -60,25 +81,20 @@ On the owner's machine (where the validator hotkey lives), fund and authorise it
   --wallet <owner-wallet> --wallet-hotkey <validator-hotkey-name> --network finney --dry-run
 ```
 
-`signer.env` next to the code (mode 600, never committed):
+**4. Try one pass, then switch it on.**
 
 ```bash
-LIVECAM_NETWORK=finney
-LIVECAM_PRIMARY_HOTKEY=<validator-hotkey-ss58>
-BT_WALLET=livecam-signer
-BT_WALLET_HOTKEY=default
-BT_WALLET_PATH=/var/lib/livecam-validator/.bittensor/wallets   # Mac: ~/.bittensor/wallets
-R2_ACCOUNT_ID=…            # a token scoped to the public bucket only
-R2_ACCESS_KEY_ID=…
-R2_SECRET_ACCESS_KEY=…
-R2_BUCKET_PUBLIC=livecam-public
-LIVECAM_SIGN_EXECUTE=0     # dry run until the first windows look right, then 1
+systemctl start livecam-signer.service && tail -n 40 /var/log/livecam-validator/signer.log   # dry run
+# when it looks right: LIVECAM_SIGN_EXECUTE=1 in /opt/livecam-validator/signer.env
+systemctl enable --now livecam-signer.timer
 ```
 
-Run it: VPS → copy `deploy/signer/livecam-signer.{service,timer}` to `/etc/systemd/system/`,
-`systemctl enable --now livecam-signer.timer`; Mac → `deploy/signer/ai.livedreams.livecam-signer.plist` into
-`~/Library/LaunchAgents/` (replace `REPO`), `launchctl load …` (the Mac must stay awake). Once the signer sets
-weights, stop any other weight setter for the same hotkey (an old cron).
+**On the owner's own machine**, where the validator hotkey already lives, the signer signs directly with it
+(`BT_WALLET=<owner wallet>`, `BT_WALLET_HOTKEY=<validator hotkey>`): no ops key, no proxy. On a Mac put
+`deploy/signer/ai.livedreams.livecam-signer.plist` into `~/Library/LaunchAgents/` (replace `REPO`) and
+`launchctl load …`; the Mac must stay awake.
+
+Once the signer sets weights, stop any other weight setter for the same hotkey, for example a cron job or a follower.
 
 ## Checked end to end
 

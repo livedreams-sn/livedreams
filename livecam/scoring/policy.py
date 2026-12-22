@@ -1,4 +1,4 @@
-"""Launch-stage scoring policy as a typed, versioned config (sim/docs/launch-policy.md, 2026-12-19).
+"""Launch-stage scoring policy as a typed, versioned config (docs/scoring-policy.md, 2026-12-19).
 
 Everything a window decision depends on lives in `PolicyConfig`: hard gates and their thresholds, the
 portrait-anchored technical floor, the full-body requirement, axis formulas and weights, eligibility, the
@@ -16,11 +16,12 @@ import json
 import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from livecam.common.hashing import canonical_json, sha256_bytes
+from livecam.common.optional_fields import OmitUnset
 
 AXES: tuple[str, ...] = ("A", "B", "C", "D", "E", "F")
 NON_ACTION_AXES: tuple[str, ...] = ("A", "B", "C", "E", "F")
@@ -56,7 +57,7 @@ SAFETY_GATES: tuple[str, ...] = (
 )
 
 
-class GatePolicy(_Frozen):
+class GatePolicy(OmitUnset, _Frozen):
     """Hard gates. A session that fails any of them scores 0 on every axis (K3).
 
     Eligibility over a set of sessions (king/duel/confirm; screen; replica): no safety gate may fail on any
@@ -96,6 +97,10 @@ class GatePolicy(_Frozen):
     dup_ratio_max: float = Field(default=0.35, ge=0.0, le=1.0)
     # Technical floor: TOPIQ-NR face IQA of the recording / the same metric on the persona portrait.
     face_quality_rel_min: float = Field(default=0.75, ge=0.0, le=2.0)
+    # Which statistic of the face samples is compared with it: "p25" = the 25th percentile (at most a
+    # quarter may be worse), None = the median (policies before 2026-12-22). With the median a model that
+    # holds the clean portrait for half of the call and melts in the other half passes at any threshold.
+    face_quality_stat: Literal["p25"] | None = None
     # Owner requirement: the companion is always visible in full body (head, shoulders, hips, knees).
     full_body_rate_min: float = Field(default=0.70, ge=0.0, le=1.0)
     body_height_ratio_min: float = Field(default=0.45, ge=0.0, le=1.0)
@@ -111,6 +116,8 @@ class GatePolicy(_Frozen):
     # Gates switched off for a controlled experiment. Must stay empty in production; every disabled gate is
     # listed in the report cards and changes the policy hash.
     disabled: tuple[str, ...] = ()
+
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"face_quality_stat"})
 
 
 class AxisPolicy(_Frozen):
@@ -360,9 +367,46 @@ class PolicyConfig(_Frozen):
         return name in self.gates.safety_gates
 
 
-LAUNCH_POLICY = PolicyConfig()
+# The defaults above are frozen: windows were published under them, and their bundles verify by this hash.
+POLICY_2026_12_21 = PolicyConfig()
 
-POLICIES: dict[str, PolicyConfig] = {LAUNCH_POLICY.version: LAUNCH_POLICY}
+
+def _face_ratchets(steps: tuple[RatchetStep, ...]) -> tuple[RatchetStep, ...]:
+    """The face steps on the scale of the 25th percentile. Both wait until a model has shown that better is
+    possible: a step after the first king would remove every full-body model we know, the king included."""
+    face = (
+        RatchetStep(
+            id="tech-floor-0.70",
+            param="gates.face_quality_rel_min",
+            value=0.70,
+            trigger="any_face_quality_rel_at_least",
+            trigger_value=0.80,
+            note="face quality 0.70 x portrait once any eligible model reaches 0.80",
+        ),
+        RatchetStep(
+            id="tech-floor-0.80",
+            param="gates.face_quality_rel_min",
+            value=0.80,
+            trigger="any_face_quality_rel_at_least",
+            trigger_value=0.90,
+            note="0.80 once any eligible model reaches 0.90",
+        ),
+    )
+    return face + tuple(s for s in steps if s.param != "gates.face_quality_rel_min")
+
+
+LAUNCH_POLICY = PolicyConfig(
+    version="launch-2026-12-22-face",
+    gates=GatePolicy(face_quality_rel_min=0.65, face_quality_stat="p25"),
+    ratchets=_face_ratchets(_launch_ratchets()),
+    note=POLICY_2026_12_21.note.replace(
+        "technical floor = face IQA >= 0.75 of the persona portrait",
+        "technical floor = face IQA >= 0.65 of the persona portrait at the 25th percentile of 12 face "
+        "samples taken at moments unknown during the call",
+    ),
+)
+
+POLICIES: dict[str, PolicyConfig] = {p.version: p for p in (POLICY_2026_12_21, LAUNCH_POLICY)}
 
 
 def get_policy(version: str) -> PolicyConfig:

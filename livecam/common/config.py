@@ -48,11 +48,10 @@ class Settings(BaseSettings):
     r2_account_id: str = Field(default="", alias="R2_ACCOUNT_ID")
     r2_access_key_id: SecretStr = Field(default=SecretStr(""), alias="R2_ACCESS_KEY_ID")
     r2_secret_access_key: SecretStr = Field(default=SecretStr(""), alias="R2_SECRET_ACCESS_KEY")
-    r2_bucket_artifacts: str = Field(
-        default="livecam-artifacts-dev", alias="R2_BUCKET_ARTIFACTS"
-    )
-    r2_bucket_public: str = Field(default="livecam-public-dev", alias="R2_BUCKET_PUBLIC")
-    r2_bucket_archive: str = Field(default="livecam-archive-dev", alias="R2_BUCKET_ARCHIVE")
+    # no default bucket: a validator that forgets one must not write to somebody else's
+    r2_bucket_artifacts: str = Field(default="", alias="R2_BUCKET_ARTIFACTS")
+    r2_bucket_public: str = Field(default="", alias="R2_BUCKET_PUBLIC")
+    r2_bucket_archive: str = Field(default="", alias="R2_BUCKET_ARCHIVE")
     # Any S3-compatible store (AWS S3, MinIO, B2, Wasabi): overrides the R2 endpoint built from R2_ACCOUNT_ID.
     s3_endpoint_url: str | None = Field(default=None, alias="LIVECAM_S3_ENDPOINT_URL")
     s3_region: str = Field(default="auto", alias="LIVECAM_S3_REGION")

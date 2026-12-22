@@ -35,7 +35,7 @@ obs = [
 metrics = [
     "numpy>=2.0",
     "mediapipe>=0.10",
-    "opencv-python-headless>=4.10",
+    "opencv-contrib-python-headless>=4.10",
     "Pillow>=10.0",
 ]
 # learned image quality for the validator's technical floor (pulls torch; CPU wheels are enough).
@@ -66,6 +66,13 @@ include = ["livecam*", "miner_kit*"]
 [tool.uv]
 required-environments = [
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+# mediapipe and pyiqa ask for three other OpenCV builds that unpack into the same `cv2/` directory, so the result
+# depended on install order. Keep exactly one: contrib-headless (the build validators score with).
+override-dependencies = [
+    "opencv-python; sys_platform == 'never'",
+    "opencv-python-headless; sys_platform == 'never'",
+    "opencv-contrib-python; sys_platform == 'never'",
 ]
 
 [tool.uv.sources]

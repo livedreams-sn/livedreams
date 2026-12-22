@@ -12,13 +12,28 @@ WorkingDirectory=/opt/livecam-validator
 # R2_*/LIVECAM_S3_* (public bucket), LIVECAM_NETWORK, BT_WALLET* of the Validate proxy (ops key),
 # LIVECAM_ANCHOR_FLAGS: "--proxy-for <validator hotkey> --execute" once the dry run looks right
 EnvironmentFile=/opt/livecam-validator/.env
-Environment=PYTHONUNBUFFERED=1 HOME=/var/lib/livecam-validator LIVECAM_STORAGE_BACKEND=r2
+Environment=PYTHONUNBUFFERED=1 HOME=/var/lib/livecam-validator LIVECAM_STATE_DIR=/var/lib/livecam-validator/state LIVECAM_STORAGE_BACKEND=r2
 ExecStart=/bin/sh -c 'exec /opt/livecam-validator/.venv/bin/livecam validator commit-bundle --window-id %i --state /var/lib/livecam-validator/anchor_state.json $LIVECAM_ANCHOR_FLAGS'
 StandardOutput=append:/var/log/livecam-validator/anchor.log
 StandardError=append:/var/log/livecam-validator/anchor.log
 TimeoutStartSec=10min
 NoNewPrivileges=yes
 PrivateTmp=yes
-ProtectSystem=full
+PrivateDevices=yes
+ProtectSystem=strict
 ProtectHome=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
 ReadWritePaths=/var/lib/livecam-validator /var/log/livecam-validator

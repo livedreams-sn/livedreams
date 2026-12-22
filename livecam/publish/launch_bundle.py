@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -282,6 +282,11 @@ def publish_launch_window(
             render_markdown(card).encode("utf-8"),
             content_type="text/markdown; charset=utf-8",
         )
+    # a window published again (a repeated evaluation) must not keep cards of miners who are no longer in it
+    current = {f"{prefix}/report_cards/{c.hotkey}.{ext}" for c in cards for ext in ("json", "md")}
+    for key in store.list_prefix(f"{prefix}/report_cards/"):
+        if key not in current:
+            store.delete(key)
     store.put_bytes(
         f"{prefix}/leaderboard.json",
         json.dumps(leaderboard.model_dump(mode="json"), indent=2, sort_keys=True).encode("utf-8"),
@@ -313,19 +318,26 @@ def verify_launch_bundle(
     audit: LaunchAuditInputs,
     *,
     verifier: Callable[[bytes, str], bool] | None = None,
+    published: tuple[Mapping[str, Any], Mapping[str, Any]] | None = None,
 ) -> BundleVerificationResult:
+    """`published` = the JSON of (window_bundle, audit_inputs) as read from the files. The hashes are then
+    taken over what was published: re-serialising the models adds every field that exists only in the reader's
+    version, and an older window (or a validator one release apart) would no longer match its own hash."""
     errors: list[str] = []
+    if published is None:
+        published = bundle.model_dump(mode="json"), audit.model_dump(mode="json")
+    raw_bundle, raw_audit = published
     if bundle.seed_commitment != make_seed_commitment(bundle.revealed_secret):
         errors.append("seed commitment mismatch")
-    signable = _signable(bundle)
+    signable = canonical_json({**raw_bundle, "signature": ""})
     if verifier is not None:
         if not verifier(signable, bundle.signature):
             errors.append("bundle cryptographic signature verification failed")
     elif bundle.signature != sha256_prefixed(signable):
         errors.append("bundle integrity hash mismatch")
-    if bundle.audit_sha256 != audit_sha256(audit):
+    if bundle.audit_sha256 != sha256_bytes(canonical_json(raw_audit)):
         errors.append("audit_sha256 does not match the audit inputs")
-    if bundle.policy_sha256 != audit.policy.sha256():
+    if bundle.policy_sha256 not in (audit.policy.sha256(), sha256_bytes(canonical_json(raw_audit["policy"]))):
         errors.append("policy_sha256 does not match the policy in the audit inputs")
     if bundle.window_id != audit.window_id:
         errors.append("window id mismatch")
@@ -390,11 +402,14 @@ def _verify_derived(
     return errors
 
 
+def load_json(path: Path) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return data
+
+
 def load_bundle_dir(bundle_dir: Path | str) -> tuple[WindowBundle, dict[str, Any]]:
     root = Path(bundle_dir)
-    bundle = WindowBundle.model_validate(
-        json.loads((root / "window_bundle.json").read_text(encoding="utf-8"))
-    )
+    bundle = WindowBundle.model_validate(load_json(root / "window_bundle.json"))
     audit_path = root / "audit_inputs.json"
     audit = json.loads(audit_path.read_text(encoding="utf-8")) if audit_path.is_file() else {}
     return bundle, audit
@@ -408,7 +423,12 @@ def verify_any_bundle(
     if not raw:
         return bundle, False, ["audit_inputs.json missing"]
     if raw.get("format") == "launch-v1":
-        res = verify_launch_bundle(bundle, LaunchAuditInputs.model_validate(raw), verifier=verifier)
+        res = verify_launch_bundle(
+            bundle,
+            LaunchAuditInputs.model_validate(raw),
+            verifier=verifier,
+            published=(load_json(Path(bundle_dir) / "window_bundle.json"), raw),
+        )
     else:
         res = verify_window_bundle(bundle, WindowAuditInputs.model_validate(raw), verifier=verifier)
     return bundle, res.ok, list(res.errors)

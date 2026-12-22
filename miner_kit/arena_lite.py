@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import importlib
 import json
 import os
 import platform
@@ -15,8 +16,9 @@ import sys
 import tarfile
 import tempfile
 import time
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Protocol
 
 import typer
 from pydantic import BaseModel, ConfigDict, Field
@@ -38,7 +40,8 @@ from livecam.publish.report_cards import (
     policy_thresholds,
     session_report_lines,
 )
-from livecam.scheduler.evaluation import JudgeClient
+from livecam.scheduler.evaluation import EvalPhase, JudgeClient, SessionMeasurement
+from livecam.scheduler.faults import InfraFault, MinerFault
 from livecam.scheduler.local_eval import LocalReferenceEvaluator, OfflineJudge, score_measurements
 from livecam.scheduler.orchestrator import CandidateSubmission
 from livecam.scoring.canned import HistoryEntry, dump_history, parse_history
@@ -50,10 +53,32 @@ from livecam.scoring.launch import (
     StreamCheck,
 )
 from livecam.scoring.policy import LAUNCH_POLICY
-from livecam.tapes.demo_builder import build_demo_tape, load_tape_bundle
+from livecam.tapes.demo_builder import LoadedTape, build_demo_tape, load_tape_bundle
 from miner_kit.dummy_artifact.server import serve as serve_dummy
-from miner_kit.reference_talking_face.animator import DEFAULT_PORTRAIT_PATH, reference_persona
-from miner_kit.reference_talking_face.server import serve as serve_reference
+
+# The reference avatar and the recording analysis need OpenCV (the `metrics` extra and libGL). They are
+# imported where they are used, so that `doctor` can run on a bare install and say what is missing.
+
+LOCAL_HOTKEY = "local-arena-lite"
+
+
+class SessionEvaluatorLike(Protocol):
+    """What `_score` needs: `LocalReferenceEvaluator` or the sandbox's `LocalSandboxEvaluator`."""
+
+    def measure(
+        self,
+        *,
+        candidate: CandidateSubmission,
+        tapes: Sequence[LoadedTape],
+        window_id: int,
+        phase: EvalPhase,
+        window_seed: str,
+    ) -> list[SessionMeasurement]: ...
+
+    def verify_streams(
+        self, *, candidate: CandidateSubmission, tapes: Sequence[LoadedTape]
+    ) -> StreamCheck | None: ...
+
 
 app = typer.Typer(
     name="arena-lite",
@@ -62,16 +87,57 @@ app = typer.Typer(
 )
 
 
+def _import_problem(module: str) -> str | None:
+    """Why `module` cannot be imported here (None = it can); a missing system library counts too."""
+    try:
+        importlib.import_module(module)
+    except Exception as exc:
+        return f"{type(exc).__name__}: {exc}"[:300]
+    return None
+
+
+def _cv_assets_problem() -> str | None:
+    try:
+        from livecam.metrics.assets import resolve_cv_assets
+
+        resolve_cv_assets().require()
+    except Exception as exc:
+        return f"{type(exc).__name__}: {exc}"[:300]
+    return None
+
+
+def environment_problems() -> list[str]:
+    """What `arena-lite run` needs and this machine lacks, each with the command that fixes it."""
+    apt = "sudo apt-get install -y ffmpeg tesseract-ocr libgl1 libegl1 libgles2 libglib2.0-0t64"
+    sync = "uv sync --frozen --extra dev --extra metrics --extra iqa"
+    out: list[str] = []
+    for tool in ("ffmpeg", "ffprobe"):
+        if shutil.which(tool) is None:
+            out.append(f"{tool} not found (records and decodes every session): {apt}")
+    if shutil.which("tesseract") is None:
+        out.append(f"tesseract not found (the offline judge scans for text; without it: no verdict): {apt}")
+    missing_cv = False
+    for module in ("cv2", "mediapipe", "pyiqa"):
+        why = _import_problem(module)
+        if why is None:
+            continue
+        missing_cv = True
+        fix = apt if "lib" in why and ".so" in why else sync
+        out.append(f"{module} cannot be imported ({why}): {fix}")
+    if not missing_cv:
+        why = _cv_assets_problem()
+        if why is not None:
+            out.append(f"analysis model files are missing ({why}): scripts/fetch-cv-assets.sh")
+    return out
+
+
 @app.command("doctor")
 def doctor() -> None:
-    """Check local environment readiness (Python, Bittensor v11, ffmpeg, Docker, GPU, shm)."""
+    """Check that this machine can run `arena-lite run`; lists what is missing and how to install it."""
     import bittensor as bt
 
-    gpu_info = "none (CPU mode — fine for dummy/contract tests; RTX 5090 recommended for models)"
     nvidia_smi = shutil.which("nvidia-smi")
-    if nvidia_smi:
-        gpu_info = f"nvidia-smi found at {nvidia_smi}"
-
+    problems = environment_problems()
     shm_path = Path("/dev/shm") if platform.system() == "Linux" else Path("/tmp/livecam/shm")
     report = {
         "os": platform.system(),
@@ -80,14 +146,16 @@ def doctor() -> None:
         "bittensor_sdk": getattr(bt, "__version__", "unknown"),
         "ffmpeg": shutil.which("ffmpeg"),
         "ffprobe": shutil.which("ffprobe"),
+        "tesseract": shutil.which("tesseract"),
         "docker": shutil.which("docker"),
-        "gpu": gpu_info,
+        "nvidia_smi": nvidia_smi or "not found (fine for the reference avatar; your model needs its GPU)",
         "default_shm_dir": str(shm_path),
         "venice_api_key_set": bool(os.environ.get("VENICE_API_KEY")),
-        "ok": sys.version_info >= (3, 12) and shutil.which("ffmpeg") is not None,
+        "problems": problems,
+        "ok": not problems,
     }
     typer.echo(json.dumps(report, indent=2))
-    if not report["ok"]:
+    if problems:
         raise typer.Exit(code=1)
 
 
@@ -231,11 +299,15 @@ class ArenaLiteReport(BaseModel):
     gates: list[GateLine]
     sessions: list[SessionLine]
     what_to_fix: list[str]
+    # the recorded calls with the tape's voice over your silent video: as streamed, and delayed by the lag
+    watch: list[str] = Field(default_factory=list)
     thresholds: dict[str, Any]
 
 
 def _tape_dirs(tapes: str, out_dir: Path, duration: float) -> list[Path]:
     if tapes == "demo":
+        from miner_kit.reference_talking_face.animator import DEFAULT_PORTRAIT_PATH, reference_persona
+
         tape_dir = out_dir / "demo_tape"
         build_demo_tape(
             tape_dir,
@@ -297,6 +369,11 @@ def run_eval(
     own process), the validator's recording analysis (`livecam.metrics.recording`), the judge, the canned-clip
     check against your earlier local runs (`<out>/canned_history.json`) and the launch policy's gates, axes
     and ranking. The sessions count as screening sessions (1 clean of 2 needed, safety gates on all)."""
+    for module in ("cv2", "mediapipe"):
+        why_missing = _import_problem(module)
+        if why_missing:
+            typer.echo(f"Error: cannot import {module} ({why_missing}). Run: arena-lite doctor", err=True)
+            raise typer.Exit(code=1)
     out_dir.mkdir(parents=True, exist_ok=True)
     if tapes == "demo" and duration < 10.0:
         typer.echo(
@@ -310,6 +387,73 @@ def run_eval(
         raise typer.Exit(code=1)
     loaded = [load_tape_bundle(d) for d in tape_dirs]
 
+    if artifact in {"reference", "dummy"}:
+        from miner_kit.reference_talking_face.server import serve as serve_reference
+
+        evaluator = LocalReferenceEvaluator(
+            artifact_server=serve_reference if artifact == "reference" else serve_dummy,
+            work_dir=out_dir / "runs",
+            pixfmt=pixfmt,
+        )
+        artifact_id = f"miner_kit:{artifact}"
+    else:
+        evaluator = LocalReferenceEvaluator(
+            socket_path=Path(artifact),
+            shm_dir=shm_dir or Path(os.environ.get("LIVECAM_SHM_DIR", "/tmp/livecam/shm")),
+            work_dir=out_dir / "runs",
+            pixfmt=pixfmt,
+        )
+        artifact_id = f"socket:{artifact}"
+    shutil.rmtree(out_dir / "runs", ignore_errors=True)
+    _score(
+        evaluator,
+        artifact_id=artifact_id,
+        loaded=loaded,
+        setup=setup,
+        count=count,
+        streams=streams,
+        gpu_price=gpu_price,
+        ref_price=ref_price,
+        judge=judge,
+        out_dir=out_dir,
+    )
+
+
+def _watch_videos(
+    measurements: Sequence[SessionMeasurement], loaded: Sequence[LoadedTape], out_dir: Path
+) -> list[str]:
+    """Every recorded call with its tape's voice laid over it (see `miner_kit.voice_overlay`)."""
+    from miner_kit.voice_overlay import watch_videos
+
+    shutil.rmtree(out_dir, ignore_errors=True)
+    voices = {t.meta.tape_id: t.companion_wav_path for t in loaded}
+    out: list[str] = []
+    for m in measurements:
+        voice = voices.get(m.tape_id)
+        if m.clip is None or voice is None or not m.clip.is_file():
+            continue
+        lag = getattr(m.analysis, "av_lag_ms", None)
+        try:
+            out += [str(p) for p in watch_videos(m.clip, voice, out_dir, m.tape_id, lag)]
+        except RuntimeError as exc:
+            typer.echo(f"Warning: no watch video for {m.tape_id}: {exc}", err=True)
+    return out
+
+
+def _score(
+    evaluator: SessionEvaluatorLike,
+    *,
+    artifact_id: str,
+    loaded: list[LoadedTape],
+    setup: str,
+    count: int,
+    streams: int,
+    gpu_price: float,
+    ref_price: float,
+    judge: Literal["mock", "venice"],
+    out_dir: Path,
+) -> None:
+    """Measure the tapes with `evaluator`, score them under the launch policy, write and print the report."""
     policy = LAUNCH_POLICY
     price_table = PriceTable(
         window_id=0,
@@ -356,25 +500,9 @@ def run_eval(
         judge_client = JudgeV3Adapter(cascade)
         judge_name = "validator v3 cascade"
 
-    if artifact in {"reference", "dummy"}:
-        evaluator = LocalReferenceEvaluator(
-            artifact_server=serve_reference if artifact == "reference" else serve_dummy,
-            work_dir=out_dir / "runs",
-            pixfmt=pixfmt,
-        )
-        artifact_id = f"miner_kit:{artifact}"
-    else:
-        evaluator = LocalReferenceEvaluator(
-            socket_path=Path(artifact),
-            shm_dir=shm_dir or Path(os.environ.get("LIVECAM_SHM_DIR", "/tmp/livecam/shm")),
-            work_dir=out_dir / "runs",
-            pixfmt=pixfmt,
-        )
-        artifact_id = f"socket:{artifact}"
-    shutil.rmtree(out_dir / "runs", ignore_errors=True)
     cand = CandidateSubmission(
-        hotkey="local-arena-lite",
-        coldkey="local-arena-lite",
+        hotkey=LOCAL_HOTKEY,
+        coldkey=LOCAL_HOTKEY,
         artifact_hash=f"sha256:{sha256_bytes(artifact_id.encode())}",
         commit_block=0,
         setup=GpuSetup(gpu_model=setup, gpu_count=count, interconnect="any"),
@@ -477,6 +605,7 @@ def run_eval(
         gates=gate_lines,
         sessions=session_lines,
         what_to_fix=fix_hints(failed, standing, policy),
+        watch=_watch_videos(measurements, loaded, out_dir / "watch"),
         thresholds=policy_thresholds(policy),
     )
 
@@ -490,6 +619,271 @@ def run_eval(
                 fh.write(json.dumps(row) + "\n")
     (out_dir / "report_card.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
     typer.echo(report.model_dump_json(indent=2))
+
+
+DEFAULT_REQUESTS = ("3:Wave at me and smile.", "12:Lean a bit closer to the camera.")
+
+
+@app.command("tape")
+def tape(
+    out_dir: Annotated[Path, typer.Option("--out", "-o", help="Tape directory to write.")],
+    voice: Annotated[
+        Path | None, typer.Option("--voice", help="Audio file with the companion's voice (WAV, MP3, ...).")
+    ] = None,
+    script: Annotated[
+        Path | None,
+        typer.Option(
+            "--script",
+            help="Text file: one spoken line per row; '@kind path/to/clip.wav' inserts a non-speech sound.",
+        ),
+    ] = None,
+    elevenlabs: Annotated[
+        bool, typer.Option("--elevenlabs", help="Speak the script with your key ($ELEVENLABS_API_KEY).")
+    ] = False,
+    voice_id: Annotated[str | None, typer.Option("--voice-id", help="ElevenLabs voice.")] = None,
+    speech_url: Annotated[
+        str | None,
+        typer.Option("--speech-url", help="Speak the script with an OpenAI-compatible speech server."),
+    ] = None,
+    speech_model: Annotated[str | None, typer.Option("--speech-model")] = None,
+    speech_voice: Annotated[str | None, typer.Option("--speech-voice")] = None,
+    sound: Annotated[
+        list[str] | None,
+        typer.Option("--sound", help="Non-speech sound in --voice, kind:start-end in seconds (repeatable)."),
+    ] = None,
+    directive: Annotated[
+        list[str] | None,
+        typer.Option("--directive", help="Request to the model, seconds:text (repeatable)."),
+    ] = None,
+    portrait: Annotated[
+        Path | None, typer.Option("--portrait", help="Persona portrait, 9:16 (default: the reference one).")
+    ] = None,
+    body: Annotated[str | None, typer.Option("--body", help="Description of the person.")] = None,
+    clothing: Annotated[str | None, typer.Option("--clothing", help="What the portrait wears.")] = None,
+) -> None:
+    """Make a practice tape with any voice: play it with `run` or `sandbox` (`--tapes <dir>`).
+
+    Without --voice and --script the tape carries a built-in speech-like signal (no key, no network)."""
+    from miner_kit.reference_talking_face.animator import DEFAULT_PORTRAIT_PATH, reference_persona
+    from miner_kit.voice_overlay import (
+        COMPANION_SAMPLE_RATE,
+        MIN_TAPE_S,
+        ElevenLabsBackend,
+        HttpSpeechBackend,
+        SoundSpan,
+        SpeechBackend,
+        build_voice_tape,
+        parse_directive,
+        parse_sound,
+        read_voice,
+        voice_from_script,
+    )
+
+    try:
+        if voice is not None and script is not None:
+            raise ValueError("use either --voice or --script")
+        sounds: list[SoundSpan] = [parse_sound(x) for x in sound or []]
+        if script is not None:
+            backend: SpeechBackend
+            if speech_url:
+                backend = HttpSpeechBackend(speech_url, model=speech_model, voice=speech_voice)
+            elif elevenlabs:
+                backend = ElevenLabsBackend(os.environ.get("ELEVENLABS_API_KEY", ""), voice_id=voice_id)
+            else:
+                raise ValueError("--script needs --elevenlabs or --speech-url")
+            if sounds:
+                raise ValueError("--sound marks spans of --voice; in a script use '@kind clip.wav' lines")
+            pcm, sounds = voice_from_script(script, backend)
+            source = "elevenlabs" if elevenlabs and not speech_url else "speech-server"
+        elif voice is not None:
+            pcm, source = read_voice(voice), "file"
+        else:
+            from livecam.tapes.demo_builder import _synthesize_speech_pcm
+
+            pcm, _ = _synthesize_speech_pcm(
+                duration_s=30.0, sample_rate=COMPANION_SAMPLE_RATE, seed="arena-lite-practice"
+            )
+            source = "built-in"
+        seconds = len(pcm) / 2 / COMPANION_SAMPLE_RATE
+        requests = [parse_directive(d) for d in directive or DEFAULT_REQUESTS]
+        if directive is None:
+            requests = [r for r in requests if r[0] < seconds]
+        persona = reference_persona()
+        if portrait is not None and not (body and clothing):
+            raise ValueError("--portrait needs --body and --clothing: they are sent to the model")
+        update = {k: v for k, v in (("body_description", body), ("clothing", clothing)) if v}
+        meta = build_voice_tape(
+            out_dir,
+            pcm=pcm,
+            sounds=sounds,
+            directives=requests,
+            portrait=portrait or DEFAULT_PORTRAIT_PATH,
+            persona=persona.model_copy(update=update),
+            source=source,
+        )
+    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    if seconds < MIN_TAPE_S:
+        typer.echo(
+            f"Warning: {seconds:.1f} s of voice is too short for the lip-sync and A/V lag gates "
+            f"(at least {MIN_TAPE_S:g} s; validators play 60 s).",
+            err=True,
+        )
+    typer.echo(
+        json.dumps(
+            {
+                "tape": str(out_dir),
+                "duration_s": round(seconds, 2),
+                "voice": source,
+                "sounds": [
+                    {"kind": s.kind, "start_ms": s.start_ms, "end_ms": s.end_ms}
+                    for s in meta.nonverbal_labels
+                ],
+                "directives": [{"t_ms": d.start_ms, "text": d.text} for d in meta.directive_labels],
+                "next": f"arena-lite run --tapes {out_dir} --artifact <your socket>",
+            },
+            indent=2,
+        )
+    )
+
+
+@app.command("overlay")
+def overlay(
+    video: Annotated[Path, typer.Argument(help="Video of your model (its own sound is dropped).")],
+    voice: Annotated[Path, typer.Argument(help="The audio the model was driven with, from second 0.")],
+    sound: Annotated[
+        list[str] | None,
+        typer.Option("--sound", help="Non-speech sound in the voice, kind:start-end in s (repeatable)."),
+    ] = None,
+    out_dir: Annotated[Path, typer.Option("--out", "-o")] = Path("/tmp/livecam_overlay"),
+) -> None:
+    """Lay a voice over a silent video and measure the lip sync with the validator's analysis.
+
+    Writes the video with the voice as is and delayed by the measured lag."""
+    from miner_kit.voice_overlay import (
+        COMPANION_SAMPLE_RATE,
+        overlay_report,
+        parse_sound,
+        read_voice,
+        watch_videos,
+        write_wav,
+    )
+
+    for module in ("cv2", "mediapipe"):
+        why_missing = _import_problem(module)
+        if why_missing:
+            typer.echo(f"Error: cannot import {module} ({why_missing}). Run: arena-lite doctor", err=True)
+            raise typer.Exit(code=1)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        sounds = [parse_sound(x) for x in sound or []]
+        wav = out_dir / "voice.wav"
+        write_wav(wav, read_voice(voice), COMPANION_SAMPLE_RATE)
+        with contextlib.redirect_stdout(sys.stderr):
+            rep = overlay_report(video, wav, sounds=sounds)
+        videos = watch_videos(video, wav, out_dir, video.stem, rep.av_lag_ms)
+    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    gates = LAUNCH_POLICY.gates
+    measured = (rep.lag_measured_share or 0.0) >= gates.av_lag_min_sig_share
+    out = {
+        **rep.to_dict(),
+        "lag_measured": measured,
+        "lip_sync_ok": measured and rep.lip_sync_corr >= gates.lip_sync_corr_min,
+        "watch": [str(p) for p in videos],
+    }
+    (out_dir / "overlay.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+    typer.echo(json.dumps(out, indent=2))
+
+
+@app.command("sandbox")
+def sandbox(
+    adapter_dir: Annotated[Path, typer.Argument(help="Your adapter directory (model.json at its root).")],
+    tapes: Annotated[
+        str, typer.Option("--tapes", help="'demo', a tape dir, or a dir of tape dirs (as in `run`).")
+    ] = "demo",
+    duration: Annotated[
+        float, typer.Option("--duration", help="Demo tape length in seconds (validators play 60 s tapes).")
+    ] = 60.0,
+    streams: Annotated[int, typer.Option("--streams", "-n", min=1, max=8)] = 1,
+    gpu_price: Annotated[float, typer.Option("--price", help="GPU $/hr of your setup.")] = 0.50,
+    ref_price: Annotated[float, typer.Option("--ref-price")] = 0.50,
+    judge: Annotated[Literal["mock", "venice"], typer.Option("--judge")] = "mock",
+    base_image: Annotated[
+        str | None,
+        typer.Option("--base-image", help="Outside a rented pod: image to use as the pod's file system."),
+    ] = None,
+    any_gpu: Annotated[
+        bool, typer.Option("--any-gpu", help="Go on when the GPUs differ from the declared setup.")
+    ] = False,
+    reuse_workspace: Annotated[
+        bool,
+        typer.Option("--reuse-workspace", help="Keep earlier downloads (faster; a validator starts empty)."),
+    ] = False,
+    out_dir: Annotated[Path, typer.Option("--out", "-o")] = Path("/tmp/livecam_arena_sandbox"),
+) -> None:
+    """Run your adapter exactly as a validator does, before you commit it: setup.sh and serve.sh in the
+    validator's sandbox, then the harness, the analysis and the gates. Run it on the machine you declare."""
+    from livecam.miner.adapter_repo import AdapterError
+    from livecam.nodes.remote_eval import MinerAdapter
+    from miner_kit.local_sandbox import LocalSandboxEvaluator, machine_problems, stage_adapter
+
+    if not adapter_dir.is_dir():
+        typer.echo(f"Error: adapter directory not found: {adapter_dir}", err=True)
+        raise typer.Exit(code=2)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        staged, left_out = stage_adapter(adapter_dir, out_dir / "adapter")
+        adapter = MinerAdapter.from_dir(staged)
+    except (AdapterError, ValueError) as exc:
+        typer.echo(f"Error: a validator rejects this adapter: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    problems = machine_problems(needs_base_image=adapter.image is None and base_image is None)
+    if problems:
+        for text in problems:
+            typer.echo(f"Error: {text}", err=True)
+        raise typer.Exit(code=1)
+    if left_out:
+        typer.echo(
+            "Note: validators do not fetch these files (weights, media or over 10 MB); setup.sh must "
+            f"download them: {', '.join(left_out[:20])}",
+            err=True,
+        )
+    tape_dirs = _tape_dirs(tapes, out_dir, duration)
+    if not tape_dirs:
+        typer.echo(f"Error: no tape.json under {tapes}", err=True)
+        raise typer.Exit(code=1)
+    loaded = [load_tape_bundle(d) for d in tape_dirs]
+    shutil.rmtree(out_dir / "runs", ignore_errors=True)
+    evaluator = LocalSandboxEvaluator(
+        adapter=adapter,
+        hotkey=LOCAL_HOTKEY,
+        work_dir=out_dir,
+        base_image=base_image,
+        any_gpu=any_gpu,
+        reuse_workspace=reuse_workspace,
+        say=lambda text: typer.echo(text, err=True),
+    )
+    evaluator.bind_window(tapes={"screen": loaded}, window_id=0, window_seed="local", work_dir=out_dir)
+    try:
+        _score(
+            evaluator,
+            artifact_id=f"adapter:{adapter.name}",
+            loaded=loaded,
+            setup=adapter.gpu_type,
+            count=adapter.gpu_count,
+            streams=streams,
+            gpu_price=gpu_price,
+            ref_price=ref_price,
+            judge=judge,
+            out_dir=out_dir,
+        )
+    except (MinerFault, InfraFault) as exc:
+        who = "your adapter" if isinstance(exc, MinerFault) else "this machine"
+        typer.echo(f"Error ({who}): {exc}", err=True)
+        raise typer.Exit(code=1) from exc
 
 
 if __name__ == "__main__":
