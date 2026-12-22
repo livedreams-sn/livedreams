@@ -3,9 +3,8 @@
 # CV assets, the service user's SSH key for Lium pods, systemd units, logrotate, `livecam-status`.
 # Called by deploy/install.sh; can be re-run by hand as root: bash /opt/livecam-validator/deploy/bootstrap.sh
 #   --links-only   only (re)create data links and units (after a code-only sync)
-# LIVECAM_MODE=follower installs the CPU-only follower (auditor) instead: core package, no GPU/CV/API deps,
-# units livecam-follow.{service,timer} (docs/validators/follower.md). LIVECAM_MODE=signer is the same CPU-only
-# install with the units livecam-signer.{service,timer} and signer.env (docs/validators/chain-loop.md).
+# LIVECAM_MODE=signer installs the CPU-only signer instead: core package, no GPU/CV/API deps, units
+# livecam-signer.{service,timer} and signer.env (docs/validators/chain-loop.md).
 set -euo pipefail
 APP=${LIVECAM_APP:-/opt/livecam-validator}
 MODE=${LIVECAM_MODE:-full}
@@ -30,13 +29,12 @@ open_code() {
   find "$APP" \( "${keep[@]}" \) -prune -o ! -type l -exec chmod a+rX {} + 2>/dev/null || true
 }
 
-if [ "$MODE" = follower ] || [ "$MODE" = signer ]; then
-  # CPU-only: verify published bundles, recompute, set weights. No keys but the hotkey / ops key.
-  UNIT=livecam-follow UNITS="$APP/deploy/systemd" ENV_NAME=.env
-  [ "$MODE" = signer ] && UNIT=livecam-signer UNITS="$APP/deploy/signer" ENV_NAME=signer.env
+if [ "$MODE" = signer ]; then
+  # CPU-only: verify our published windows, recompute, set weights. No keys but the hotkey / ops key.
+  UNIT=livecam-signer UNITS="$APP/deploy/signer" ENV_NAME=signer.env
   chmod 755 "$APP"
   id "$SVC" >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --create-home --shell /usr/sbin/nologin "$SVC"
-  install -d -o "$SVC" -g "$SVC" -m 750 "$DATA" "$DATA/follower" "$DATA/signer"
+  install -d -o "$SVC" -g "$SVC" -m 750 "$DATA" "$DATA/signer"
   install -d -o "$SVC" -g "$SVC" -m 700 "$DATA/.bittensor" "$DATA/.bittensor/wallets"  # hotkey files go here
   install -d -o root -g root -m 755 "$LOGS"  # systemd opens the append: logs as root; logrotate runs as root
   lock_env_files
@@ -60,18 +58,13 @@ if [ "$MODE" = follower ] || [ "$MODE" = signer ]; then
   install -m 755 "$APP/deploy/bin/livecam-run" /usr/local/bin/livecam-run
   systemctl daemon-reload
   sudo -u "$SVC" -H bash -c "cd $APP && .venv/bin/livecam validator manifest --check" >/dev/null && log "manifest check ok"
-  # The follower timer starts once, with the first env file (dry run by default); later installs respect an operator
-  # who switched it off. The signer timer is never started by the installer.
+  # The signer timer is never started by the installer.
   if [ ! -f "$APP/$ENV_NAME" ]; then
     log "no $APP/$ENV_NAME yet: pass it with --env"
-  elif [ "$MODE" = follower ] && [ ! -e "$DATA/follower/.timer-installed" ]; then
-    systemctl enable --now livecam-follow.timer >/dev/null
-    touch "$DATA/follower/.timer-installed"
-    log "livecam-follow.timer enabled"
   elif ! systemctl is-enabled "$UNIT.timer" >/dev/null 2>&1; then
     log "$UNIT.timer is off: try one pass (systemctl start $UNIT.service), then systemctl enable --now $UNIT.timer"
   fi
-  log "$MODE done (dry run until LIVECAM_$([ "$MODE" = signer ] && echo SIGN || echo FOLLOW)_EXECUTE=1 in $APP/$ENV_NAME)"
+  log "$MODE done (dry run until LIVECAM_SIGN_EXECUTE=1 in $APP/$ENV_NAME)"
   exit 0
 fi
 

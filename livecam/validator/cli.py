@@ -1,7 +1,6 @@
-"""`livecam validator ...`: manifest, follower mode, primary bundle anchoring.
+"""`livecam validator ...`: manifest, bundle anchoring, the signer.
 
     livecam validator manifest [--check] [--stack] [--env] [--json]
-    livecam validator follow --primary-hotkey <ss58> [--bundle-url URL] [--execute] [--interval-s 1200]
     livecam validator head --hotkey <ss58>
     livecam validator commit-bundle --window-id N [--execute] [--proxy-for <validator ss58>]
 
@@ -11,7 +10,6 @@ Everything chain-related is a dry run unless `--execute` is given (finney writes
 from __future__ import annotations
 
 import json
-import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -19,7 +17,7 @@ from typing import Annotated, Any, Literal
 import typer
 
 validator_app = typer.Typer(
-    help="Validator setup: model manifest, follower (auditor) mode, primary bundle anchoring.",
+    help="Validator setup: model manifest, bundle anchoring, the signer.",
     no_args_is_help=True,
 )
 
@@ -121,131 +119,6 @@ def head_cmd(
     with bt.Subtensor(_network(network)) as sub:
         c = read_bundle_commitment(SubtensorCommitmentReader(sub, backend=backend), netuid, hotkey)
     _echo(asdict(c) if c is not None else {"commitment": None})
-
-
-@validator_app.command("follow")
-def follow_cmd(
-    primary_hotkey: Annotated[
-        str | None,
-        typer.Option(
-            "--primary-hotkey",
-            envvar="LIVECAM_PRIMARY_HOTKEY",
-            help="Primary validator SS58 (default: the manifest's follower.primary_hotkey).",
-        ),
-    ] = None,
-    bundle_url: Annotated[
-        str,
-        typer.Option(
-            "--bundle-url",
-            envvar="LIVECAM_BUNDLE_BASE_URL",
-            help="Public base URL (or local mirror dir) of the primary's windows/<id>/ files.",
-        ),
-    ] = "https://arena.livedreams.ai",
-    namespace: Annotated[str | None, typer.Option("--namespace", help="Non-production namespace.")] = None,
-    network: Annotated[str | None, typer.Option("--network")] = None,
-    netuid: Annotated[int, typer.Option("--netuid", envvar="LIVECAM_NETUID")] = 136,
-    backend: Annotated[Literal["legacy", "channel"], typer.Option("--backend")] = "legacy",
-    wallet_name: Annotated[str, typer.Option("--wallet", envvar="BT_WALLET")] = "default",
-    wallet_hotkey: Annotated[str, typer.Option("--hotkey", envvar="BT_WALLET_HOTKEY")] = "default",
-    wallet_path: Annotated[str | None, typer.Option("--wallet-path", envvar="BT_WALLET_PATH")] = None,
-    validator_hotkey: Annotated[
-        str | None, typer.Option("--validator-hotkey", help="Our weight-row owner SS58 (proxied validator).")
-    ] = None,
-    proxy_for: Annotated[str | None, typer.Option("--proxy-for", envvar="LIVECAM_PROXY_FOR")] = None,
-    proxy_type: Annotated[str | None, typer.Option("--proxy-type")] = None,
-    owner_hotkey: Annotated[list[str] | None, typer.Option("--owner-hotkey")] = None,
-    version_key: Annotated[int | None, typer.Option("--version-key")] = None,
-    manifest: Annotated[
-        Path | None, typer.Option("--manifest", help="Manifest (accepted policy hashes).")
-    ] = None,
-    state_dir: Annotated[Path, typer.Option("--state-dir", envvar="LIVECAM_FOLLOWER_STATE_DIR")] = (
-        DEFAULT_STATE_DIR / "follower"
-    ),
-    execute: Annotated[
-        bool,
-        typer.Option(
-            "--execute",
-            envvar="LIVECAM_FOLLOW_EXECUTE",
-            help="Send real weight extrinsics (default: dry run).",
-        ),
-    ] = False,
-    verify_only: Annotated[
-        bool, typer.Option("--verify-only", help="Verify the head; no wallet, no weights.")
-    ] = False,
-    interval_s: Annotated[
-        float, typer.Option("--interval-s", help="Repeat every N seconds (0 = once).")
-    ] = 0.0,
-    timeout: Annotated[float, typer.Option("--timeout", help="Hard timeout per pass (s).")] = 600.0,
-    max_bundle_mb: Annotated[int, typer.Option("--max-bundle-mb")] = 512,
-) -> None:
-    """Follower (auditor) validator: verify the primary's bundle on CPU, set own weights, fail closed."""
-    import bittensor as bt
-
-    from livecam.chain.bundle_commit import SubtensorCommitmentReader
-    from livecam.chain.weights_cmd import WeightSetterConfig, WriterLocked, exclusive_lock, hard_timeout
-    from livecam.scoring.policy import SN136_BURN_HOTKEY
-    from livecam.validator.follow import FollowerConfig, HttpFetcher, evaluate_head, follow_once
-    from livecam.validator.manifest import load_manifest
-
-    m = load_manifest(manifest)
-    primary = primary_hotkey or str(m.follower.get("primary_hotkey") or "")
-    if not primary:
-        raise typer.BadParameter("no primary hotkey: pass --primary-hotkey or set LIVECAM_PRIMARY_HOTKEY")
-    cfg = FollowerConfig(
-        netuid=netuid,
-        primary_hotkey=primary,
-        accepted_policy_sha256=tuple(m.policy.accepted_sha256),
-        state_dir=state_dir,
-        namespace=namespace,
-    )
-    fetch = HttpFetcher(bundle_url, max_bytes=max_bundle_mb * 1024 * 1024)
-    net = _network(network)
-    wallet: Any = None if verify_only else _wallet(wallet_name, wallet_hotkey, wallet_path)
-    lock = state_dir / "follower.lock"
-    exit_code = 0
-    while True:
-        try:
-            with exclusive_lock(lock), hard_timeout(timeout), bt.Subtensor(net) as sub:
-                reader = SubtensorCommitmentReader(sub, backend=backend)
-                if verify_only:
-                    from livecam.validator.follow import chain_block_hash, load_follower_state
-
-                    decision = evaluate_head(
-                        reader, fetch, cfg, state=load_follower_state(cfg.state_path),
-                        block_hash=chain_block_hash(sub),
-                    )  # fmt: skip
-                    _echo({"decision": decision.to_dict(), "weights_action": "verify_only"})
-                    exit_code = 0 if decision.verified else 2
-                else:
-                    row_owner = validator_hotkey or proxy_for or str(wallet.hotkey.ss58_address)
-                    setter_cfg = WeightSetterConfig(
-                        netuid=netuid,
-                        validator_hotkey=row_owner,
-                        burn_hotkey=SN136_BURN_HOTKEY,
-                        owner_hotkeys=tuple(owner_hotkey or ()),
-                        local_version_key=version_key,
-                        dry_run=not execute,
-                        state_path=state_dir / "weights_state.json",
-                        proxy_for=proxy_for,
-                        proxy_type=proxy_type,
-                    )
-                    out = follow_once(sub, wallet, reader=reader, fetch=fetch, cfg=cfg, setter_cfg=setter_cfg)
-                    _echo(out.to_dict())
-                    exit_code = 1 if out.weights_action == "failed" else 0
-        except WriterLocked as exc:
-            _echo({"action": "locked", "reason": str(exc)})
-            exit_code = 3
-        except TimeoutError as exc:
-            _echo({"action": "timeout", "reason": str(exc)})
-            exit_code = 4
-        except Exception as exc:  # RPC down etc.: report and keep the loop alive
-            _echo({"action": "error", "reason": f"{type(exc).__name__}: {exc}"[:500]})
-            exit_code = 1
-        if interval_s <= 0:
-            break
-        time.sleep(interval_s)
-    if exit_code:
-        raise typer.Exit(code=exit_code)
 
 
 @validator_app.command("commit-bundle")

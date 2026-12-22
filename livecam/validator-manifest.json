@@ -15,7 +15,7 @@
     ],
     "code_ref": "livecam.scoring.policy:LAUNCH_POLICY",
     "doc": "docs/scoring-policy.md",
-    "note": "sha256 of the canonical JSON of the PolicyConfig. Every window bundle carries it; `verify-bundle` recomputes the decision with the policy stored in the audit inputs, and a follower only accepts bundles whose policy_sha256 is in accepted_sha256 (a new policy version means a manifest update announced >= 14 days ahead)."
+    "note": "sha256 of the canonical JSON of the PolicyConfig. Every window bundle carries it; `verify-bundle` recomputes the decision with the policy stored in the audit inputs, and the signer only accepts bundles whose policy_sha256 is in accepted_sha256 (a new policy version means a manifest update announced >= 14 days ahead)."
   },
   "consensus_levels": {
     "must_match": "Changes a score directly (judge verdicts, CV metrics, gates, payout). A different model, revision, precision or parameter makes your weights diverge from other validators.",
@@ -431,7 +431,7 @@
     },
     "full_validator_host": "4 vCPU, 16 GB RAM, 200 GB disk, no GPU (orchestration, judge client, scoring, publishing); CV analysis on CPU manages ~45-60 recordings/h",
     "analysis_worker_optional": "1x RTX 5090 + 32 vCPU rented for the windows phase: ~330 recordings/h (110-recording window in 20-25 min)",
-    "follower_host": "1 vCPU, 1-2 GB RAM, 10 GB disk, no GPU, no API keys"
+    "signer_host": "1 vCPU, 1-2 GB RAM, 10 GB disk, no GPU, no model API keys"
   },
   "storage": {
     "requirement": "Any S3-compatible object store with SigV4 presigned GET/PUT URLs (GPU nodes never get storage credentials). Three buckets: artifacts (private: tapes, portraits, recordings), public (served over HTTPS: window bundles, audit inputs, report cards, leaderboard, bundle links), archive (logs, telemetry).",
@@ -481,18 +481,17 @@
       "notes": "A public data feed, not a compute requirement: any validator reads the same public numbers."
     }
   },
-  "follower": {
+  "window_anchor": {
     "anchor": "Bittensor commitment of the primary validator hotkey: lcb1|<window_id>|<sha256(window_bundle.json)>|<prev_bundle_sha256 or ->",
     "bundle_url_env": "LIVECAM_BUNDLE_BASE_URL",
     "bundle_url_default": "https://arena.livedreams.ai",
     "primary_hotkey": "5EFsusfL8R2i7iNhp4BfTh8sPMfDtrzGGwJWofXRA2eaFsiY",
-    "primary_hotkey_env": "LIVECAM_PRIMARY_HOTKEY",
-    "needs": "no GPU, no model API keys; a registered validator hotkey with stake to set weights"
+    "primary_hotkey_env": "LIVECAM_PRIMARY_HOTKEY"
   },
   "costs": {
     "full_window_usd": "about 10 per 10-candidate window on rented RTX 5090 nodes (about 2 with warm nodes)",
     "judge_usd": "about 0.0027 per judged clip, 0.08-0.15 per window",
     "tts_usd": "a few cents per window",
-    "follower_usd": "about 5 per month (small VPS)"
+    "signer_usd": "about 5 per month (small VPS)"
   }
 }

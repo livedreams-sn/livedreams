@@ -49,10 +49,10 @@ Try it against a fake client before you rent real nodes.
 S3, MinIO, Backblaze B2, Wasabi or anything else. Requirements:
 
 - three buckets: **artifacts** (private: tapes, portraits, recordings), **public** (served over HTTPS without
-  auth: window bundles, audit inputs, report cards, leaderboard, bundle links — this is what miners and followers
+  auth: window bundles, audit inputs, report cards, leaderboard, bundle links — this is what miners and the signer
   read), **archive** (logs, telemetry);
 - presigned GET and PUT URLs (GPU nodes never receive storage credentials);
-- separate tokens: the validator's token never needs to be on a GPU node; followers need no token at all.
+- separate tokens: the validator's token never needs to be on a GPU node.
 
 ## Model endpoints
 

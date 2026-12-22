@@ -19,7 +19,7 @@ from typing import Any
 
 APP_DIR = Path(os.environ.get("LIVECAM_APP_DIR", Path(__file__).resolve().parents[2]))
 OUR_POD_PREFIXES = ("livecam-eval", "livecam-sim")
-TIMERS = ("livecam-chainloop.timer", "livecam-guard.timer", "livecam-follow.timer", "livecam-signer.timer")
+TIMERS = ("livecam-chainloop.timer", "livecam-guard.timer", "livecam-signer.timer")
 
 
 def check() -> dict[str, Any]:

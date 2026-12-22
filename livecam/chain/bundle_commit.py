@@ -4,8 +4,8 @@ After a window the primary validator publishes `windows/<id>/window_bundle.json`
 
     lcb1|<window_id>|<sha256(window_bundle.json bytes)>|<prev_bundle_sha256 or "-">
 
-as its Bittensor commitment on the subnet. Followers read that commitment, download the bundle over plain
-HTTP(S), check the hash, recompute the decision on CPU and set their own weights (`livecam validator follow`).
+as its Bittensor commitment on the subnet. Readers take that commitment, download the bundle over plain
+HTTP(S), check the hash and recompute the decision on CPU (`livecam validator sign`, `livecam verify-bundle`).
 
 Two write paths (SDK v11 has no intent for the legacy commitment, so the first one is a raw call):
 
@@ -93,7 +93,7 @@ def decode_bundle_commitment(data: str, *, block: int | None = None, hotkey: str
 
 
 class CommitmentReader(Protocol):
-    """What the follower needs from the chain (real SDK adapter below, fakes in tests)."""
+    """What a reader needs from the chain (real SDK adapter below, fakes in tests)."""
 
     def read_commitment(self, netuid: int, hotkey: str) -> tuple[int, str] | None:
         """(block, utf-8 data) of `hotkey`'s commitment on `netuid`, or None."""

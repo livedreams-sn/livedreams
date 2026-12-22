@@ -94,7 +94,45 @@ systemctl enable --now livecam-signer.timer
 `deploy/signer/ai.livedreams.livecam-signer.plist` into `~/Library/LaunchAgents/` (replace `REPO`) and
 `launchctl load …`; the Mac must stay awake.
 
-Once the signer sets weights, stop any other weight setter for the same hotkey, for example a cron job or a follower.
+Once the signer sets weights, stop any other weight setter for the same hotkey, for example a cron job.
+
+## What is published and anchored
+
+`windows/<id>/` in the public bucket (ours: `https://arena.livedreams.ai`) holds `audit_inputs.json` (every session's
+measurements and judge verdicts, the policy, the ladder, the price table), `report_cards/`, `leaderboard.json`,
+`window_bundle.json` (decision, weights, hashes) and `bundle_link.json` (this bundle's hash and the previous one's).
+
+The signer commits on chain, as the validator hotkey's commitment on netuid 136:
+
+```
+lcb1|<window_id>|<sha256 of window_bundle.json bytes>|<sha256 of the previous anchored bundle, or ->
+```
+
+It uses `Commitments.set_commitment` (free, hotkey-signed, allowed through a `Validate` proxy). An anchored window is
+immutable: anchoring the same window with another hash, or an older window over a newer one, is refused.
+
+Before it sets weights the signer checks the hash against the chain, the chain of previous hashes back to the last window
+it verified, the window id, the validator hotkey and the policy hash (`policy.accepted_sha256` in the manifest), and
+recomputes the whole decision: gates, axes, duels, crown, payout, report cards. `warnings` in its output lists what a
+recomputation cannot settle, for example a ladder that does not continue the previous window: look at each one.
+
+After more than 64 missed windows the walk back is too long and the signer stops with `fail_closed`. Compare the hash in
+`livecam validator head` with your own records, then delete `follower_state.json` in the signer's state directory: it
+starts again from the current anchored window.
+
+## Check a published window
+
+Anybody can recompute a decision on a laptop, without keys or GPUs:
+
+```bash
+W=<window id>; B=https://arena.livedreams.ai/windows/$W; mkdir -p w$W && cd w$W
+curl -fO $B/window_bundle.json && curl -fO $B/audit_inputs.json && shasum -a 256 window_bundle.json
+cd .. && .venv/bin/livecam verify-bundle w$W                                      # recomputes gates, crown and pay
+.venv/bin/livecam validator head --hotkey <validator hotkey> --network finney     # the hash on chain
+```
+
+This proves that the decision follows from the published measurements, not that the measurements are true: the
+recordings are not public.
 
 ## Checked end to end
 

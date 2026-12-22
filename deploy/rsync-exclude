@@ -1,6 +1,6 @@
 .env
 .env.*
-# operator env files next to the code (follower.env, signer.env, ...): installed only through --env, mode 600
+# operator env files next to the code (signer.env, ...): installed only through --env, mode 600
 *.env
 .git
 .venv

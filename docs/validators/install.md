@@ -3,10 +3,7 @@
 Two ways, same pinned dependencies (`uv.lock`):
 
 - **VPS with systemd** (`deploy/install.sh` + `deploy/bootstrap.sh`): the setup the subnet team runs and tests.
-- **Container images** (`deploy/docker/`, targets `full` and `follower`): the same environment as an
-  image, for operators who prefer Docker.
-
-For the follower mode see [follower.md](follower.md).
+- **Container image** (`deploy/docker/`): the same environment as an image, for operators who prefer Docker.
 
 ## 0. Prerequisites
 

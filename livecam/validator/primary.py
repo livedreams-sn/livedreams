@@ -1,4 +1,4 @@
-"""Primary validator side of the follower protocol: anchor a published window bundle on chain.
+"""Anchor a published window bundle on chain.
 
 After `livecam window run` has published `windows/<id>/` (bundle last), `anchor_window`:
 

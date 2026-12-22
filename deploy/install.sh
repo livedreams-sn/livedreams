@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # Install or update a LiveCam validator on your server (Ubuntu 24.04+/26.04, root SSH by key). Run from the repo
 # root. The host is yours: pass --host or set VPS_HOST (nothing is hard-coded). Secrets come from YOUR .env
-# (templates: deploy/env/full.env.example, deploy/env/follower.env.example); docs: docs/validators/README.md.
+# (templates: deploy/env/full.env.example, deploy/env/signer.env.example); docs: docs/validators/README.md.
 #
 #   deploy/install.sh --host 1.2.3.4 --env .env                    # full validator: code, .env, bootstrap, units
-#   deploy/install.sh --host 1.2.3.4 --mode follower --env follower.env  # follower (auditor): CPU-only, no API keys
 #   deploy/install.sh --host 1.2.3.4 --mode signer --env signer.env      # signer: anchors your windows, sets weights
 #   deploy/install.sh --host 1.2.3.4                               # update code + deps (idempotent)
 #   deploy/install.sh --host 1.2.3.4 --code-only                   # sync code only (no apt/pip)
@@ -39,7 +38,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$HOST" ] || { echo "no host: pass --host <ip> or set VPS_HOST" >&2; exit 2; }
-case "$MODE" in full|follower|signer) ;; *) echo "--mode must be full, follower or signer" >&2; exit 2 ;; esac
+case "$MODE" in full|signer) ;; *) echo "--mode must be full or signer" >&2; exit 2 ;; esac
 if [ -n "$ENV_FILE" ]; then
   [ -f "$ENV_FILE" ] || { echo "no env file $ENV_FILE" >&2; exit 2; }
   ENV_FILE="$(cd "$(dirname "$ENV_FILE")" && pwd)/$(basename "$ENV_FILE")"

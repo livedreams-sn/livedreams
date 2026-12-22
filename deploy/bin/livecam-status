@@ -21,7 +21,7 @@ df -h / /var/lib/livecam-validator | tail -n +2
 du -sh /var/lib/livecam-validator/state /var/lib/livecam-validator/runs 2>/dev/null
 echo "== health"
 /usr/local/bin/livecam-run python -m livecam.validator.health
-for log in chainloop signer follow; do
+for log in chainloop signer; do
   [ -s "/var/log/livecam-validator/$log.log" ] || continue
   echo "== $log.log (tail)"
   tail -n 12 "/var/log/livecam-validator/$log.log"

@@ -1,4 +1,7 @@
-"""Follower ("auditor") validator: verify the primary's published window decision on CPU and set own weights.
+"""The signer's check: verify a published window decision on CPU, then set the weights of the recomputation.
+
+`livecam validator sign` runs it on the validator's own windows (the "primary" below is that validator), so a
+broken or tampered evaluation server cannot make the signer send weights that its evidence does not support.
 
 Pattern: SN56 G.O.D auditor + an on-chain bundle hash (SN64 chutes-audit, without its fail-open) + a hash
 chain (SN20 Witness, Affine journal) — sim/docs/validator-best-practices.md §2.6, checklist items 13 and 26.
@@ -8,8 +11,8 @@ One pass (`follow_once`):
 1. read the primary hotkey's commitment `lcb1|<window>|<bundle sha256>|<prev sha256>` from the chain;
 2. download `windows/<window>/window_bundle.json` and `audit_inputs.json` over HTTP(S) from the public bucket;
 3. check sha256(bundle bytes) == the committed hash, the bundle link and the chain of previous hashes back to
-   the last bundle this follower verified, the bundle's window / validator hotkey, and that its policy hash is
-   one this follower's manifest accepts;
+   the last bundle this signer verified, the bundle's window / validator hotkey, and that its policy hash is
+   one this signer's manifest accepts;
 4. recompute the whole decision from the audit inputs (`verify_launch_bundle`: gates, axes, duels, crown,
    payout, report cards, every session) and take the weights from the recomputation; the cut-off block hash
    behind the window seed must be the chain's; a window whose ladder, record or previous payout does not
@@ -18,10 +21,10 @@ One pass (`follow_once`):
    inhibit file, version key, state before the chain call, landing check.
 
 Fail closed: a missing or malformed commitment, an unavailable or oversized download, any hash or chain
-mismatch, an unknown policy or a recompute mismatch → the follower re-submits ITS OWN last on-chain vector (or
+mismatch, an unknown policy or a recompute mismatch → the signer re-submits ITS OWN last on-chain vector (or
 sends nothing when it has none). It never zeroes weights and never copies the primary's weight row.
 
-No GPU, no model API keys: the CV metrics and judge verdicts are inputs in the published audit; the follower
+No GPU, no model API keys: the CV metrics and judge verdicts are inputs in the published audit; the signer
 recomputes everything derived from them with the pinned policy.
 """
 
@@ -66,7 +69,7 @@ class FetchError(RuntimeError):
 
 
 Fetch = Callable[[str], bytes]
-BlockHash = Callable[[int], str | None]  # block number → hash on the follower's own node
+BlockHash = Callable[[int], str | None]  # block number → hash on the signer's own node
 
 
 class HttpFetcher:
@@ -275,7 +278,7 @@ def recompute_bundle(
         return (
             bundle,
             None,
-            ["audit inputs are not launch-v1: a follower only verifies launch-policy bundles"],
+            ["audit inputs are not launch-v1: the signer only verifies launch-policy bundles"],
         )
     try:
         audit = LaunchAuditInputs.model_validate(raw)
@@ -289,7 +292,7 @@ def recompute_bundle(
 
 
 def chain_block_hash(sub: Any) -> BlockHash:
-    """Block hashes from the follower's own node (None when it cannot tell)."""
+    """Block hashes from the signer's own node (None when it cannot tell)."""
 
     def read(block: int) -> str | None:
         try:
@@ -414,8 +417,7 @@ def evaluate_head(
     if bundle.policy_sha256 not in cfg.accepted_policy_sha256:
         return _fail(
             f"policy {bundle.policy_version} ({bundle.policy_sha256[:12]}…) is not accepted by this "
-            "follower's "
-            "manifest: update the manifest after the announced policy change",
+            "signer's manifest: update the manifest after the announced policy change",
             commitment=c,
             chain=chain,
             bundle=bundle,
@@ -482,7 +484,7 @@ def follow_once(
     set_weights: bool = True,
     now: float | None = None,
 ) -> FollowOutcome:
-    """Verify the head and set the follower's own weights (fail-closed → re-submit its own last vector)."""
+    """Verify the head and set the validator's weights (fail-closed → re-submit its own last vector)."""
     from livecam.chain.weights_cmd import run_weight_setter
 
     t = time.time() if now is None else now

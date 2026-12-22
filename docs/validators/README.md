@@ -22,25 +22,26 @@ livecam validator manifest --env      # which key / endpoint variables are set (
 | [models.md](models.md) | Each model: role, version, precision, API style, how to self-host it, its env variables |
 | [registration.md](registration.md) | Chain steps: keys, registration, stake for the permit, the ops key |
 | [install.md](install.md) | Step-by-step install of a full validator (`deploy/`, your host, your `.env`) and the container images |
-| [follower.md](follower.md) | Follower (auditor) mode: CPU-only, no API keys; how the primary anchors bundles on chain |
 | [node-providers.md](node-providers.md) | The GPU-node interface (`NodeProvider`) and the storage contract, for providers other than ours |
-| [chain-loop.md](chain-loop.md) | The window loop on the evaluation server and the signer on another host |
-| [consensus.md](consensus.md) | How several validators agree, what a disagreement costs, which mode to start with |
+| [chain-loop.md](chain-loop.md) | The window loop on the evaluation server, the signer on another host, how windows are anchored on chain and checked |
+| [consensus.md](consensus.md) | How several validators agree, what a disagreement costs, how to start |
 
-## Two modes
+## What a validator does
 
-**Start as a follower.** It is cheap, it checks every published decision, and its weights agree with the consensus.
-Run a full validator next to it when you want to measure miners yourself ([consensus.md](consensus.md#which-mode-to-run)).
+It generates its own secret tapes, rents the GPU setup each miner declares, runs the miner's model in a sandbox, analyses
+the recordings, judges them, scores, publishes the window and sets weights from it.
 
-| | Full validator | Follower (auditor) |
-|---|---|---|
-| What it does | Generates its own secret tapes, rents the GPU setup each miner declares, runs the miner's model in a sandbox, analyses the recordings, judges them, scores, publishes the window bundle, sets weights | Downloads the primary's published window bundle, checks its SHA-256 against the primary's on-chain commitment and the hash chain, recomputes every gate, score, the crown and the payout on CPU, sets its own weights from the recomputation |
-| Models | All of the manifest (LLM, image, TTS, three judges, CV models) | None (the recomputation uses the published judge verdicts and CV measurements) |
-| Hardware | 4 vCPU / 16 GB RAM / 200 GB disk host, no GPU; GPU nodes rented per candidate | 1 vCPU / 1 GB RAM / 10 GB disk |
-| Keys | model endpoints (or your own servers), S3 storage, GPU provider, a validator hotkey | a validator hotkey only |
-| Running cost | $40 to $1,000+ per month plus the host, see [below](#what-it-costs) | only a small VPS |
-| Stake for the permit | stake weight of 1000 or more, about 9 TAO at the price of 2026-12-22 ([registration.md](registration.md)) | the same |
-| Failure rule | Our failure (provider down, judge error, storage error) never burns or zeroes weights: the last on-chain vector is re-submitted | Any missing commitment, hash / chain / recompute mismatch or unknown policy: re-submit the follower's own last vector (never zero, never copy the primary's row) |
+| | |
+|---|---|
+| Models | all of the manifest (LLM, image, TTS, three judges, CV models) |
+| Hardware | host with 4 vCPU / 16 GB RAM / 200 GB disk, no GPU; GPU nodes rented per candidate |
+| Keys | model endpoints (or your own servers), S3 storage, GPU provider, a validator hotkey |
+| Running cost | $40 to $1,000+ per month plus the host, see [below](#what-it-costs) |
+| Stake for the permit | stake weight of 1000 or more, about 9 TAO at the price of 2026-12-22 ([registration.md](registration.md)) |
+| Failure rule | your own failure (provider down, judge error, storage error) never burns or zeroes weights: the last on-chain vector is sent again |
+
+There is no mode that only repeats another validator's decision: it would add no measurement to the network.
+To check a published window without validating, see [chain-loop.md](chain-loop.md#check-a-published-window).
 
 ## Hardware
 
@@ -54,7 +55,7 @@ Run a full validator next to it when you want to measure miners yourself ([conse
   host (the last 14 windows are kept) and about 1 GB in your bucket.
 - **Self-hosted judge tier 1 (optional).** `Qwen/Qwen4-35B-A3B-FP8`: 1× RTX PRO 6000 96 GB or 1× H100 80 GB (or 2×
   RTX 5090 with tensor parallel 2).
-- **Follower and signer.** Any small VPS: 1 vCPU, 1 GB RAM.
+- **Signer.** Any small VPS (1 vCPU, 1 GB RAM), or your own machine.
 
 ## What it costs
 
@@ -69,7 +70,7 @@ Venice, ElevenLabs API). One window per day, 30 per month; your VPS comes on top
 | **Per month** | **≈ $36** | **≈ $105** | **≈ $1,030** |
 
 `livecam window auto --daily-cap-usd` (default 60) stops renting nodes above the cap. So the worst case is about
-$1,900 per month. A follower or a signer costs only its VPS. Self-hosting judge tier 1 does not save money at this
+$1,900 per month. A signer costs only its VPS. Self-hosting judge tier 1 does not save money at this
 volume: the hosted model costs a few cents per window.
 
 The stake is not a running cost, but for most newcomers it is the largest sum: 1000 alpha cost about 9 TAO (≈ $1,500 on
@@ -79,7 +80,6 @@ The stake is not a running cost, but for most newcomers it is the largest sum: 1
 
 Every model has a key variable and base-URL / model overrides (the manifest's `override_env`), so a validator can point
 any role at its own server. Templates: [`deploy/env/full.env.example`](../../deploy/env/full.env.example),
-[`deploy/env/follower.env.example`](../../deploy/env/follower.env.example),
 [`deploy/env/signer.env.example`](../../deploy/env/signer.env.example).
 
 The overrides are read from the process environment. The systemd units, `livecam-run` and Docker's `env_file` pass
@@ -104,16 +104,9 @@ through a `Validate` proxy (ops key), so the validator hotkey itself can stay of
 ## Quick start
 
 ```bash
-# follower (auditor), Docker (copy the hotkey first: follower.md)
-cp deploy/env/follower.env.example deploy/docker/follower.env      # fill in, chmod 600
-docker compose -f deploy/docker/compose.follower.yml up -d --build  # dry run until LIVECAM_FOLLOW_EXECUTE=1
-
-# follower, systemd on your VPS
-deploy/install.sh --host <ip> --mode follower --env follower.env
-
 # full validator on your VPS, and its signer on another one
 deploy/install.sh --host <ip> --env .env
 deploy/install.sh --host <signer-ip> --mode signer --env signer.env
 ```
 
-Details: [install.md](install.md), [follower.md](follower.md).
+Details: [install.md](install.md), [chain-loop.md](chain-loop.md).

@@ -65,9 +65,9 @@ On the server only the ops wallet exists (`BT_WALLET=my-ops`, `BT_WALLET_HOTKEY=
 `BT_WALLET_PATH=/var/lib/livecam-validator/.bittensor/wallets`, owner `livecam`, mode 700). The validator sets weights
 **for** your validator hotkey: `livecam weights set … --proxy-for <validator-hotkey-ss58>`.
 
-## 5. Server, stack, follow
+## 5. Server and stack
 
-- Install the server: [install.md](install.md) (full validator) or [follower.md](follower.md) (CPU-only auditor).
+- Install the server: [install.md](install.md).
 - Prove your stack is the pinned one before you set any weight:
   `livecam validator manifest --check --stack` must print `"ok": true` for both checks (same models, policy, package
   versions, one OpenCV build, CV asset hashes). A drift there changes measurements, so your weights would drift too.
@@ -78,8 +78,7 @@ On the server only the ops wallet exists (`BT_WALLET=my-ops`, `BT_WALLET_HOTKEY=
 
 Nothing private. Miners commit public Hugging Face revisions, so every validator fetches the same artifacts itself.
 The code, the policy hash and the models are in this repository. The primary's window bundles are served at
-`https://arena.livedreams.ai/windows/<id>/`. Until the first window is anchored on chain a follower reports
-`no bundle commitment by the primary` and sends nothing; that is expected.
+`https://arena.livedreams.ai/windows/<id>/`.
 
 Watch the repository releases: a new scoring policy is announced at least 14 days ahead with a new manifest. A
-follower with an old manifest refuses the new policy and keeps its last weights until you update it.
+signer with an old manifest refuses the new policy and keeps its last weights until you update it.

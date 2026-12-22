@@ -25,9 +25,7 @@ commit-reveal, rows are revealed only after the epoch, so validators cannot copy
 
 For LiveCam this means: when full validators agree on the king (the normal case for a clear winner), their rows are
 nearly identical (same ladder, same burn hotkey). When they disagree on a close call, the stake-weighted majority
-decides, and the outlier's extra weight is clipped. Followers add stake to the primary's verified decision without
-running GPUs. They recompute it, so a primary whose decision does not follow from its own published evidence loses
-its followers at once: they fall back to their own last vector.
+decides, and the outlier's extra weight is clipped.
 
 ## Where the network stands today
 
@@ -38,8 +36,9 @@ the primary's row alone is the consensus. In practice:
   part that differs, even when its own measurement is right;
 - several honest full validators do not yet outvote a wrong primary. They make the error visible: their own published
   windows show different measurements for the same public artifact;
-- what followers can prove is that the decision follows from the published evidence. They cannot prove that the
-  evidence is a true measurement: the recordings are not public.
+- anybody can prove that a published decision follows from the published evidence
+  ([how](chain-loop.md#check-a-published-window)), but not that the evidence is a true measurement: the recordings are
+  not public.
 
 This changes only when other validators hold more stake together than the primary.
 
@@ -59,14 +58,12 @@ A **new** full validator needs time to agree with the others. It starts with an 
 it works through all past commitments, oldest first, 8 per day. Until it has measured the current king, its own first
 king can be a different one. Its weights would then disagree with the consensus for days.
 
-## Which mode to run
+## How to start
 
-1. **Start as a follower.** Its weights are the verified decision of the primary, so it keeps full validator trust. It
-   costs only a small VPS.
-2. **Add a full validator without a signer.** Run the window loop on a second host and publish to your own bucket, while
-   the follower keeps setting the weights of your hotkey. Compare your windows with the primary's.
-3. **Let your own windows set the weights** (the signer instead of the follower, never both) once your king has been the
-   same as the primary's for several windows. From then on you accept that a disagreement costs dividends.
+1. **Run the window loop without a signer.** Publish to your own bucket and compare your windows with the primary's. Your
+   hotkey sets no weights yet and earns no dividends.
+2. **Switch the signer on** once your king has been the same as the primary's for several windows. From then on a
+   disagreement costs dividends.
 
 ## Why models, precision and policy are pinned
 
@@ -79,7 +76,7 @@ Scores come from three places, and all three must be identical across validators
   calibrated on the exact MediaPipe / YuNet / SFace / TOPIQ / MUSIQ files, pinned by SHA-256. Another file version
   moves gate values across thresholds.
 - **Policy** (`must_match`): gate thresholds, axis weights, eligibility, ranking, pay and the ratchet schedule are
-  one versioned config whose SHA-256 is in every bundle. A follower only accepts the hashes in its manifest; policy
+  one versioned config whose SHA-256 is in every bundle. The signer only accepts the hashes in its manifest; policy
   changes are announced at least 14 days ahead with a new manifest.
 - **Node class** (`must_match`): the node-probe reference decides which rented GPU nodes are fast enough to score
   on. A validator that scored real-time models on slower nodes would fail miners that pass elsewhere.
@@ -89,7 +86,7 @@ per validator anyway.
 
 ## Weights never move because of a validator's own failure
 
-Every validator (full or follower) re-submits its last on-chain vector when it cannot produce a verified decision
+Every validator re-submits its last on-chain vector when it cannot produce a verified decision
 (provider down, judge failure, storage error, missing anchor, hash mismatch). It never zeroes weights and never burns
 the miner share because of its own blindness; burning happens only as a verified window decision ("no eligible
 candidate").

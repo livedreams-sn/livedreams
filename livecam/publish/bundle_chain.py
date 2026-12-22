@@ -8,9 +8,9 @@ Next to every `windows/<id>/window_bundle.json` the primary publishes `windows/<
 The newest link is anchored on chain (`livecam.chain.bundle_commit`: the commitment carries the same window
 id, bundle hash and previous hash); older links are checked by walking back: every link's `bundle_sha256` must
 be the SHA-256 of the bundle bytes served for that window, and its `prev_bundle_sha256` must be the next older
-link's `bundle_sha256`, until the walk reaches a bundle the follower has already verified. A rewritten history
+link's `bundle_sha256`, until the walk reaches a bundle the reader has already verified. A rewritten history
 (a different bundle served for an already anchored window, or a head that does not descend from what the
-follower saw) breaks the chain and the follower fails closed.
+reader saw) breaks the chain and the reader fails closed.
 """
 
 from __future__ import annotations
@@ -72,7 +72,7 @@ def audit_key(window_id: int, namespace: str | None = None) -> str:
 
 
 def published_bundle_sha256(store: ObjectStore, window_id: int, namespace: str | None = None) -> str:
-    """SHA-256 of the exact bundle bytes in the public store (what followers download and hash)."""
+    """SHA-256 of the exact bundle bytes in the public store (what readers download and hash)."""
     return sha256_bytes(store.get_bytes(bundle_key(window_id, namespace)))
 
 
@@ -97,7 +97,7 @@ def publish_bundle_link(
     return link
 
 
-# ----------------------------------------------------------------------------------- follower-side walk
+# ----------------------------------------------------------------------------------- the reader's walk
 
 Fetch = Callable[[str], bytes]  # relative key (e.g. "windows/9301/window_bundle.json") -> bytes
 

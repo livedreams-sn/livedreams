@@ -1,1 +1,1 @@
-"""Validator modes and setup: model manifest, follower (auditor) mode, primary bundle anchoring."""
+"""Validator setup: model manifest, bundle anchoring, the signer's window check."""

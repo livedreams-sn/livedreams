@@ -121,7 +121,7 @@ class ValidatorManifest(_M):
     storage: dict[str, Any]
     compute: dict[str, Any]
     data_sources: dict[str, Any]
-    follower: dict[str, Any]
+    window_anchor: dict[str, Any]
     costs: dict[str, Any]
 
     def model(self, role: str) -> ModelSpec:

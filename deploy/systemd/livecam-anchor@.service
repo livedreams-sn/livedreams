@@ -1,6 +1,6 @@
 [Unit]
 Description=LiveCam primary validator: anchor published window %i (bundle link + on-chain sha256)
-Documentation=file:///opt/livecam-validator/docs/validators/follower.md
+Documentation=file:///opt/livecam-validator/docs/validators/chain-loop.md
 After=network-online.target
 Wants=network-online.target
 

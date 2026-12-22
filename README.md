@@ -167,11 +167,11 @@ A **full validator** runs the whole evaluation: a CPU server (4 vCPU, 16 GB RAM,
 a Lium account to rent GPU nodes, API access to the judge and tape models (or self-hosted open weights), and S3-
 compatible storage. Validators make their own secret tapes; decisions are reproducible from published inputs.
 
-A **follower** needs no GPUs and no API keys: it verifies the primary validator's published bundles on CPU,
-recomputes the decision and sets its own weights from its own recomputation.
+Anybody can recompute a published decision without validating:
+[how](docs/validators/chain-loop.md#check-a-published-window).
 
 Guides: [registration](docs/validators/registration.md), [install](docs/validators/install.md),
-[follower](docs/validators/follower.md), [models](docs/validators/models.md),
+[models](docs/validators/models.md),
 [chain loop and signer](docs/validators/chain-loop.md).
 
 ## Useful resources
