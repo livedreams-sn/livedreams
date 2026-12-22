@@ -32,6 +32,10 @@ RTX 5090 nodes). A slower node is an infrastructure fault, retried on another no
 provider costs you retries, never a miner's score — and a provider whose RTX 5090 nodes cannot reach the reference
 cannot be used for scoring at all.
 
+**One pod per machine.** The validator never puts two of its own pods on one machine: they compete for disk, network and
+PCIe. If every matching machine already runs one, the run waits and is retried. Return the machine id in the quote
+(`selected_executor.id`), otherwise this rule cannot work.
+
 **Budget safety.** Every rented node is named `livecam-*`; the reaper (`livecam nodes guard`) terminates this
 validator's nodes older than their budget; spending is reserved in a ledger before renting. Keep a low balance on
 the provider account used by the validator.

@@ -793,6 +793,10 @@ class LiumRemoteEvaluator:
         self._sb_plans: dict[str, SandboxPlan] = {}  # sandbox plan per adapter (serve restarts reuse it)
         self._reference_runner = reference_replay
         self._quoted_executor: dict[str, str] = {}
+        # pod id → machine of our pods that are still up. Two of them never share a machine: they compete for
+        # disk, network and PCIe, so a good node fails the probe and a model may look slower than it is
+        self._live_executors: dict[str, str] = {}
+        self._rent_lock = threading.Lock()  # one quote → rent at a time, so parallel runs see each other
         self._net_object_ready: bool | None = None  # R2 network-test object: None = not checked yet
         self._cached = CachedRunEvaluator(runs={}, compute_dhashes=True, analyzer=self.analyzer)
         if config.node_probe.enabled and config.node_probe.remember_hours > 0:
@@ -1149,7 +1153,27 @@ class LiumRemoteEvaluator:
         base = _SAFE_NAME.sub("-", f"{self.cfg.pod_prefix}-{self.cfg.window_name}-{cand.hotkey[:10]}").lower()
         return (base + ("-rep" if replica else ""))[:60]
 
+    def _rented(self, hotkey: str, pod: LiumPod, executor_id: str) -> None:
+        if not pod.pod_id:
+            raise InfraFault(f"rent returned no pod id: {pod.raw}")
+        self._quoted_executor[hotkey] = executor_id
+        if executor_id:
+            with self._guard:
+                self._live_executors[pod.pod_id] = executor_id
+
     def _rent(
+        self,
+        client: LiumClient,
+        adapter: MinerAdapter,
+        cand: CandidateSubmission,
+        name: str,
+        *,
+        replica: bool,
+    ) -> tuple[LiumPod, str]:
+        with self._rent_lock:
+            return self._rent_free_machine(client, adapter, cand, name, replica=replica)
+
+    def _rent_free_machine(
         self,
         client: LiumClient,
         adapter: MinerAdapter,
@@ -1168,8 +1192,9 @@ class LiumRemoteEvaluator:
             countries = [c for c in self.cfg.replica_countries if c and c != main_country] or [None]
         exclude_hosts, avoid_drivers = retry_node_preferences(self.node_failures.get(cand.hotkey, []))
         with self._guard:
-            exclude_hosts = exclude_hosts | frozenset(self.slow_nodes.get(setup.gpu_count, set()))
-        if exclude_hosts:  # retry after an adapter failure: another host, preferably another driver
+            ours = frozenset(self._live_executors.values())
+            exclude_hosts = exclude_hosts | frozenset(self.slow_nodes.get(setup.gpu_count, set())) | ours
+        if exclude_hosts:  # failed, slow or already ours: another host, preferably another driver
             countries += [c for c in self.cfg.replica_countries if c not in countries] + [None]
         fallback: str | None | Literal[False] = False  # a different host with an already-failed driver
         last: Exception | None = None
@@ -1191,19 +1216,17 @@ class LiumRemoteEvaluator:
                     continue
                 if exclude_hosts:
                     if executor_id_of(quote.raw) in exclude_hosts:
-                        if not avoid_drivers:  # a slow node: rent the next matching node of the same quote
+                        if not avoid_drivers:  # rent the next matching node of the same quote
                             alt = self._rent_alternative(client, spec, quote, exclude_hosts, cand.hotkey)
                             if alt is not None:
                                 return alt[0], alt[1] or quote.country or (country or "")
-                        continue  # the node the adapter already failed on
+                        continue
                     if executor_driver_of(quote.raw) in avoid_drivers:
                         if fallback is False:
                             fallback = country
                         continue
                 pod = client.rent_by_spec(spec, dry_run=False)
-                if not pod.pod_id:
-                    raise InfraFault(f"rent returned no pod id: {pod.raw}")
-                self._quoted_executor[cand.hotkey] = executor_id_of(quote.raw) or executor_id_of(pod.raw)
+                self._rented(cand.hotkey, pod, executor_id_of(quote.raw) or executor_id_of(pod.raw))
                 return pod, quote.country or (country or "")
             except LiumApiError as exc:
                 last = exc
@@ -1215,12 +1238,13 @@ class LiumRemoteEvaluator:
             quote = client.rent_by_spec(spec, dry_run=True)
             if executor_id_of(quote.raw) not in exclude_hosts:
                 pod = client.rent_by_spec(spec, dry_run=False)
-                if not pod.pod_id:
-                    raise InfraFault(f"rent returned no pod id: {pod.raw}")
-                self._quoted_executor[cand.hotkey] = executor_id_of(quote.raw) or executor_id_of(pod.raw)
+                self._rented(cand.hotkey, pod, executor_id_of(quote.raw) or executor_id_of(pod.raw))
                 return pod, quote.country or (fallback or "")
         if exclude_hosts:
-            raise NoCapacity(f"no node other than {sorted(exclude_hosts)} to retry the adapter on: {last}")
+            raise NoCapacity(
+                f"no other {setup.gpu_count}x {setup.gpu_model} node: {len(ours)} already run one of our "
+                f"pods, {len(exclude_hosts - ours)} failed before; excluded {sorted(exclude_hosts)}: {last}"
+            )
         raise NoCapacity(
             f"no {setup.gpu_count}x {setup.gpu_model} <= ${adapter.max_price_per_gpu_hour}/GPU-h: {last}"
         )
@@ -1333,6 +1357,8 @@ class LiumRemoteEvaluator:
                     spend = None
                 try:
                     client.terminate_pod(pod.pod_id)
+                    with self._guard:  # a pod that could not be terminated still occupies its machine
+                        self._live_executors.pop(pod.pod_id, None)
                 finally:
                     rec.spend_usd = spend
                     self.ledger.settle(reservation.reservation_id, actual_usd=spend, note=f"pod {pod.pod_id}")
@@ -1544,9 +1570,7 @@ class LiumRemoteEvaluator:
                 if exc.status_code in (404, 409):
                     continue  # taken or repriced since the quote
                 raise InfraFault(str(exc)) from exc
-            if not pod.pod_id:
-                raise InfraFault(f"rent returned no pod id: {pod.raw}")
-            self._quoted_executor[hotkey] = ex_id
+            self._rented(hotkey, pod, ex_id)
             self._log("rented an alternative node", hotkey=hotkey, executor=ex_id, excluded=sorted(exclude))
             return pod, str(alt.get("country_code") or "")
         return None
