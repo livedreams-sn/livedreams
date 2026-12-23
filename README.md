@@ -228,8 +228,18 @@ full body, real time, 9:16, explicit acts performed.
 | [FastVideo](https://github.com/hao-ai-lab/fastvideo) | unified inference and post-training framework for accelerated video generation |
 | [AnyFlow](https://github.com/NVlabs/AnyFlow) | large-scale diffusion post-training and distillation |
 | [Resonance over rank](https://www.tbc.co/post/biological-oscillatory-dynamics-maintain-quality-in-few-step-video-generation) (article) | oscillatory adapter instead of LoRA for 4-step distillation of MiniMax-H3 and Wan 2.2; research post by The Biological Computing Co., no code or weights |
+| [LiteCa](https://github.com/samynhn/LiteCa) | training-free feature caching that uses 90–99 % less cache memory than module-level caching; supports MiniMax-H3 and Wan 2.1 (ICLR 2027) |
 | [MPEG Diffusion](https://huggingface.co/Roblox/mpeg-diffusion) | mixed resolution: full detail on the subject, low resolution elsewhere |
 | [SANA-Video 2.5](https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5) | efficient audio-video generation with hybrid linear attention |
+
+**Technical reports by Vivix** — how a closed real-time system is built; no code or weights
+
+| Report | What it covers |
+|---|---|
+| [Vivix A1](https://vivix.ai/research/tech-report-vivix-a1) | full-body interactive characters that listen, speak and act; distillation to 2 steps in latent and raw data space |
+| [Vivix W1](https://vivix.ai/research/tech-report-vivix-w1) | streaming model that generates video and audio together and reacts to the user during generation |
+| [Vivix IVI](https://vivix.ai/research/tech-report-vivix-ivi) | runtime that mixes prepared and live video under a real-time director |
+| [Vivix Model Infra](https://vivix.ai/research/tech-report-vivix-model-infra) | real-time inference on consumer GPUs: FP4, KV-cache offload, multi-GPU over PCIe, separate prefill and decode |
 
 ## Content policy
 
