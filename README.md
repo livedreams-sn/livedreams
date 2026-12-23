@@ -184,17 +184,24 @@ full body, real time, 9:16, explicit acts performed.
 | Project | What it is |
 |---|---|
 | [SenseNova-Realita](https://github.com/OpenSenseNova/SenseNova-Realita) · [weights](https://huggingface.co/sensenova/SenseNova-Realita-V1.0) | real-time streaming audio-video digital human on MiniMax-H3; the strongest open model in our pre-launch tests (4–8× RTX 5090) |
-| [Vidu S3](https://huggingface.co/GensPI/Vidu-S3) · [INT4 avatar-mini](https://huggingface.co/locraftapp/vidu-s3-avatar-mini-int4) | real-time audio-to-video avatar model and a quantized single-GPU build |
+| [Vidu S3](https://huggingface.co/GensPI/Vidu-S3) · [code](https://github.com/shengshu-ai/Vidu-S3) · [report](https://arxiv.org/abs/2612.05429) · [INT4 avatar-mini](https://huggingface.co/locraftapp/vidu-s3-avatar-mini-int4) | real-time audio-to-video avatar model and a quantized single-GPU build |
 | [LiveAvatar](https://github.com/Alibaba-Quark/LiveAvatar) | streaming real-time audio-driven avatar generation of unlimited length (ECCV 2026) |
-| [LongCat-Video-Avatar 1.6](https://huggingface.co/meituan-longcat/LongCat-Video-Avatar-1.6) | audio-driven avatar video and continuation |
+| [LongCat-Video-Avatar 1.6](https://huggingface.co/meituan-longcat/LongCat-Video-Avatar-1.6) · [report](https://arxiv.org/abs/2611.18822) | audio-driven avatar video and continuation |
 | [RealVideo](https://github.com/zai-org/RealVideo) | real-time streaming conversational video with autoregressive diffusion |
 | [SparkLive](https://github.com/enntity/sparklive) | open real-time voice + 25 fps lip-synced avatar stack on a single DGX Spark |
+| [SoulX-LiveAct](https://github.com/Soul-AILab/SoulX-LiveAct) · [paper](https://arxiv.org/abs/2603.11746) | hour-scale streaming human animation with constant memory; 20 fps on two H100 |
+| [AptAvatar](https://github.com/TaoLiveAIGC/AptAvatar) · [paper](https://arxiv.org/abs/2607.24013) | 14B audio-driven avatar distilled to 2 steps, 720p, long videos |
+| [AvatarForcing](https://github.com/KlingAIResearch/AvatarForcing) · [paper](https://arxiv.org/abs/2603.14331) | one-step streaming talking avatar, 34 ms per frame with a 1.3B student |
 | [locavatar](https://github.com/locraftapp/locavatar) | local real-time avatar app on Vidu S3 / Realita / pi-H3 (Linux, Windows, macOS) |
 
 **MiniMax-H3: few-step distillation and fast inference** — most real-time candidates are H3 derivatives
 
 | Project | What it is |
 |---|---|
+| [RH-H3 Infinite](https://github.com/RH-RunningHub/RH-H3-Infinite) · [weights](https://huggingface.co/RunningHub-Official/RH-H3-Infinite-Weights) · [paper](https://arxiv.org/abs/2612.24571) | 768×1344 at 24 fps on 8× RTX 5090 without NVLink; also runs SenseNova-Realita at 25 fps on 4× RTX 5090 (authors' figures) |
+| [RAVEN streaming LoRA for H3](https://huggingface.co/mvp-lab/MiniMax-H3-RAVEN-Streaming-LoRA) · [code](https://github.com/mvp-ai-lab/RAVEN) · [paper](https://arxiv.org/abs/2605.15190) | turns H3 into a causal 4-step chunk-by-chunk generator; early preview, not real time yet, training code included |
+| [LiveVAE](https://github.com/MeiGen-AI/LiveVAE) · [paper](https://arxiv.org/abs/2611.34912) | drop-in streaming VAE for H3: 3.0–3.3× faster decoding, 5.2–6.2× faster encoding |
+| [StreamRender-H3](https://nvlabs.github.io/Sana/Sol-Engine/StreamRender-H3/) · [code](https://github.com/NVlabs/Sana/tree/sol-engine/models/streamrender_h3) | NVIDIA's two-step streaming H3 renderer with a fast causal VAE; built for game worlds, the inference work carries over |
 | [pi-H3](https://huggingface.co/Lakonik/pi-H3) | 2–4-step H3 without a VAE decoder |
 | [HyperFlow H3 Flash](https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash) · [NVFP4 build](https://huggingface.co/BennyDaBall/HyperFlow-H3-Flash-NVFP4-ComfyUI) | compressed 4–8-step H3 with audio; NVFP4 for Blackwell GPUs (RTX 5090) |
 | [Minimax-H3-Turbo-Fusion](https://huggingface.co/lightx2v/Minimax-H3-Turbo-Fusion) | LightX2V Ref2VA distillation fused with turbo adapters (4/8 steps) |
@@ -215,7 +222,7 @@ full body, real time, 9:16, explicit acts performed.
 
 | Project | What it is |
 |---|---|
-| [Krea Realtime 14B](https://github.com/krea-ai/realtime-video) | open real-time video generation model |
+| [Krea Realtime 14B](https://github.com/krea-ai/realtime-video) · [how it was built](https://www.krea.ai/blog/krea-realtime-14b) | open real-time video generation model; the post covers scaling Self-Forcing to 14B and fighting error accumulation |
 | [StreamDiffusionV2](https://github.com/chenfengxu714/StreamDiffusionV2) | live-stream video diffusion pipeline |
 | [FastFrames](https://github.com/apple-aiml-research/ml-fastframes) | video generation at interactive latency |
 | [ShotStream](https://github.com/KlingAIResearch/ShotStream) | streaming multi-shot video generation (ECCV 2026) |
@@ -227,10 +234,50 @@ full body, real time, 9:16, explicit acts performed.
 |---|---|
 | [FastVideo](https://github.com/hao-ai-lab/fastvideo) | unified inference and post-training framework for accelerated video generation |
 | [AnyFlow](https://github.com/NVlabs/AnyFlow) | large-scale diffusion post-training and distillation |
+| [Fine-tune MiniMax-H3 with Unsloth](https://unsloth.ai/docs/models/minimax-h3/fine-tune-minimax-h3) (guide) | H3 video LoRA on your own clips, step by step; every clip needs a soundtrack |
+| [H3 Ref2V LoRA with AI Toolkit](https://www.runcomfy.com/trainer/ai-toolkit/minimax-h3-ref2v-lora-training) (guide) | LoRA training for the reference-to-video variant: references, identity and motion |
+| [VC-Attention](https://arxiv.org/abs/2609.15810) (paper) | training-free 8- and 4-bit attention, tested on H3 among others; the 4-bit denoising loop is 2.14× faster on RTX 5090 |
+| [Flash-VAED](https://github.com/Aoko955/Flash-VAED) · [paper](https://arxiv.org/abs/2602.19161) | about 6× faster VAE decoders for Wan and LTX-Video |
 | [Resonance over rank](https://www.tbc.co/post/biological-oscillatory-dynamics-maintain-quality-in-few-step-video-generation) (article) | oscillatory adapter instead of LoRA for 4-step distillation of MiniMax-H3 and Wan 2.2; research post by The Biological Computing Co., no code or weights |
 | [LiteCa](https://github.com/samynhn/LiteCa) | training-free feature caching that uses 90–99 % less cache memory than module-level caching; supports MiniMax-H3 and Wan 2.1 (ICLR 2027) |
 | [MPEG Diffusion](https://huggingface.co/Roblox/mpeg-diffusion) | mixed resolution: full detail on the subject, low resolution elsewhere |
 | [SANA-Video 2.5](https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5) | efficient audio-video generation with hybrid linear attention |
+
+**Lips, body motion and actions** — a distilled model often keeps the picture and loses the movement
+
+| Paper | What it covers |
+|---|---|
+| [Lip Forcing](https://arxiv.org/abs/2606.11180) · [code](https://github.com/cvlab-kaist/LipForcing) | two-step streaming lip sync over an existing video; 14B weights and training code are open |
+| [DynaForcing](https://arxiv.org/abs/2608.17707) | why self-forcing distillation makes avatars nearly static, and how to bring motion and lip sync back |
+| [StreamAvatar](https://arxiv.org/abs/2512.22065) | streaming avatars beyond head and shoulders: gestures and body motion while talking and listening (CVPR 2026) |
+| [InteractiveAvatar](https://arxiv.org/abs/2606.22905) | long streams with speech and actions that follow what the user asks for |
+
+**Long calls without drift, and new instructions mid-stream**
+
+| Paper | What it covers |
+|---|---|
+| [Echo-Forcing](https://arxiv.org/abs/2605.16003) · [code](https://github.com/mingqiangWu/Echo-Forcing) | training-free KV memory that reacts to a new prompt without leftovers of the old scene |
+| [Clean Forcing](https://arxiv.org/abs/2610.25634) · [code](https://github.com/wnqw/clean-forcing) | a 5.9M-parameter LoRA that corrects drift on a frozen base, at no extra inference cost |
+| [Causal Forcing](https://arxiv.org/abs/2602.02214) · [code](https://github.com/thu-ml/Causal-Forcing) | turning a bidirectional model into a few-step streaming one without losing dynamics (ICML 2026) |
+| [Reference Forcing](https://arxiv.org/abs/2611.21559) | keeps the subject and background close to the first frames over long videos |
+| [LongLive-2.0](https://arxiv.org/abs/2605.18739) · [code](https://github.com/NVlabs/LongLive) | NVFP4 for both training and inference of long interactive video, 45.7 fps with the 5B model |
+
+**Reports by makers of live models** — how others got a video model to hold a conversation
+
+| Report | What it covers |
+|---|---|
+| [Joi 1](https://arxiv.org/abs/2612.35768) | streaming avatar that takes new action instructions while it speaks; runs on one RTX 4090, 35 fps at 720p on one H800 |
+| [Runway Characters](https://arxiv.org/abs/2611.05642) | serving a 57B video model live at 704×1088 and 24 fps on four H100, with seven weeks of production data |
+| [Wan-Streamer](https://arxiv.org/abs/2606.25041) | one model for listening, thinking, speaking and video; about 200 ms model-side latency |
+| [Muse Realtime Avatar](https://research.meta.ai/blog/bringing-your-muse-to-life) | Meta's two-step causal avatar with face, hand and full-body movement, 448×768 at 25 fps |
+| [Visko Orbis 1.0](https://arxiv.org/abs/2607.26694) | live model whose prompt can change at any moment; hour-long streams with bounded memory |
+| [AURA](https://kyutai.org/blog/2026-11-20-aura/) · [weights](https://huggingface.co/kyutai/AURA-1.3B) · [paper](https://arxiv.org/abs/2611.26540) | Kyutai's avatar that needs no audio look-ahead: 576p in real time on one GPU |
+
+**Measuring a live model**
+
+| Project | What it is |
+|---|---|
+| [StreamEval](https://github.com/StreamEval/StreamEval) · [leaderboard](https://streameval.ai) · [paper](https://arxiv.org/abs/2610.28402) | open benchmark for interactive streaming video, including avatar dialogue and performance; useful for self-checks, not our scoring |
 
 **Technical reports by Vivix** — how a closed real-time system is built; no code or weights
 
