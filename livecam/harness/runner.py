@@ -18,6 +18,7 @@ import time
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import websockets
 from websockets.frames import CloseCode
@@ -224,6 +225,13 @@ async def run_replay_session(
     chunk_buckets: dict[int, list[str]] = defaultdict(list)
     first_audio_ts: list[float] = []
     counters = {"announced": 0, "over_cap": 0, "overwritten": 0, "stale_seq": 0, "other_stream": 0}
+    raw_dup_state: dict[str, Any] = {
+        "prev_fh": None,
+        "prev_ms": None,
+        "dup_count": 0,
+        "freeze_start_ms": None,
+        "max_freeze_ms": 0.0,
+    }
     t0 = 0.0
     cap_rate = max(1.0, fps_cap_ratio * target_fps)
 
@@ -484,6 +492,19 @@ async def run_replay_session(
                         fh = sha256_bytes(frame_data)
                         stats.add(frame_data)
                         del frame_data
+                        prev_fh = raw_dup_state["prev_fh"]
+                        if prev_fh is not None:
+                            if fh == prev_fh or stats.last_was_dup:
+                                raw_dup_state["dup_count"] += 1
+                                if raw_dup_state["freeze_start_ms"] is None:
+                                    raw_dup_state["freeze_start_ms"] = raw_dup_state["prev_ms"]
+                                freeze_ms = max(0.0, t_recv_ms - float(raw_dup_state["freeze_start_ms"]))
+                                if freeze_ms > raw_dup_state["max_freeze_ms"]:
+                                    raw_dup_state["max_freeze_ms"] = freeze_ms
+                            else:
+                                raw_dup_state["freeze_start_ms"] = None
+                        raw_dup_state["prev_fh"] = fh
+                        raw_dup_state["prev_ms"] = t_recv_ms
                         recv_times_ms.append(t_recv_ms)
                         frame_hashes.append(fh)
                         sec_bucket = max(0, int(t_recv_ms // 1000.0))
@@ -562,6 +583,12 @@ async def run_replay_session(
     ]
     root = merkle_root(chunk_hashes)
 
+    raw_dup_ratio = (
+        round(raw_dup_state["dup_count"] / (frames_count - 1), 4) if frames_count >= 2 else 0.0
+    )
+    raw_unique_fps = round((frames_count / max(1e-6, elapsed_s)) * (1.0 - raw_dup_ratio), 3)
+    raw_longest_freeze_s = round(float(raw_dup_state["max_freeze_ms"]) / 1000.0, 3)
+
     result = SessionResult(
         session_id=session_id,
         window_id=window_id,
@@ -584,6 +611,9 @@ async def run_replay_session(
             "frames_over_cap": counters["over_cap"],
             "frames_overwritten": counters["overwritten"],
             "frames_stale_seq": counters["stale_seq"],
+            "raw_dup_ratio": raw_dup_ratio,
+            "raw_unique_fps": raw_unique_fps,
+            "raw_longest_freeze_s": raw_longest_freeze_s,
         },
     )
 

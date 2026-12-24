@@ -13,6 +13,7 @@ __pycache__
 *.pyc
 reference
 data
+dataset
 wallets
 private
 .livecam

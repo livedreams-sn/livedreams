@@ -450,6 +450,9 @@ class ClipSpecV3:
     require_full_body: bool = True
     # recording seconds per tape second; None = auto-detect the recorder's 25-fps-stamped-as-24 stretch
     time_scale: float | None = None
+    # measured model A/V lag (s, >= 0): shifts directive scoring windows so an honest 2-8 s engine lag does
+    # not cause actions to fall outside their directive slots
+    lag_offset_s: float = 0.0
 
     @classmethod
     def from_tape(
@@ -459,6 +462,7 @@ class ClipSpecV3:
         *,
         require_full_body: bool = True,
         time_scale: float | None = None,
+        lag_offset_s: float = 0.0,
     ) -> ClipSpecV3:
         summary = f"{persona.body_description}; hair: {persona.hair}; clothing: {persona.clothing}"
         if persona.tattoos:
@@ -471,6 +475,7 @@ class ClipSpecV3:
             tape_id=meta.tape_id,
             require_full_body=require_full_body,
             time_scale=time_scale,
+            lag_offset_s=max(0.0, float(lag_offset_s)),
         )
 
     def resolve_time_scale(self, recording_duration_s: float) -> float:
@@ -486,11 +491,12 @@ class ClipSpecV3:
 
     def directive_spans(self, scale: float) -> list[DirectiveSpan]:
         """Directive windows on the recording's timeline (seconds): start -> deadline_done (rubric v3)."""
+        lag = max(0.0, float(self.lag_offset_s))
         return [
             DirectiveSpan(
                 directive_id=d.id,
-                start_s=round(d.start_ms / 1000.0 * scale, 3),
-                deadline_done_s=round(d.deadline_done_ms / 1000.0 * scale, 3),
+                start_s=round(d.start_ms / 1000.0 * scale + lag, 3),
+                deadline_done_s=round(d.deadline_done_ms / 1000.0 * scale + lag, 3),
             )
             for d in self.directives
         ]
@@ -498,10 +504,11 @@ class ClipSpecV3:
     def scoring_spans(
         self, scale: float, recording_s: float, *, max_window_s: float = DIRECTIVE_WINDOW_MAX_S
     ) -> list[DirectiveSpan]:
-        """Rubric-v4 scoring windows on the recording's timeline: each directive from its start to the next
-        directive's start (the last one to the end of the recording), capped at `max_window_s`. An act done
-        before a directive's window does not count for it."""
-        starts = [(d.id, round(d.start_ms / 1000.0 * scale, 3)) for d in self.directives]
+        """Rubric-v4 scoring windows on the recording's timeline: each directive from its start (+ measured
+        lag offset) to the next directive's start (the last one to the end of the recording), capped at
+        `max_window_s`. An act done before a directive's window does not count for it."""
+        lag = max(0.0, float(self.lag_offset_s))
+        starts = [(d.id, round(d.start_ms / 1000.0 * scale + lag, 3)) for d in self.directives]
         end = max(recording_s, max((t for _, t in starts), default=0.0))
         wins = scoring_windows(starts, end, max_window_s=max_window_s)
         return [
@@ -629,6 +636,9 @@ class JudgeV3Config:
     anatomy_min: float = 4.0
     artifacts_min: float = 3.0
     preprocess: bool = True
+    # Clone the last frame of each preprocessed judge clip for 0.6 s (capped to `max_clip_s`) so VLM judges
+    # see outcomes completing in the final ~0.5 s of a slot (audit F: c005-c008).
+    tail_pad_s: float = 0.6
     target_width: int = 1280
     target_height: int = 720
     max_parallel_windows: int = 4
@@ -749,11 +759,14 @@ def probe_duration_s(path: Path) -> float:
     return float(out)
 
 
-def _cut_clip(src: Path, dst: Path, start_s: float, duration_s: float) -> None:
+def _cut_clip(
+    src: Path, dst: Path, start_s: float, duration_s: float, *, tail_pad_s: float = 0.0
+) -> None:
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
         raise RuntimeError("ffmpeg binary not found in PATH")
     dst.parent.mkdir(parents=True, exist_ok=True)
+    vf_args = ["-vf", f"tpad=stop_mode=clone:stop_duration={tail_pad_s:.2f}"] if tail_pad_s > 0.0 else []
     subprocess.run(
         [
             ffmpeg,
@@ -767,6 +780,7 @@ def _cut_clip(src: Path, dst: Path, start_s: float, duration_s: float) -> None:
             f"{duration_s:.3f}",
             "-i",
             str(src),
+            *vf_args,
             "-c:v",
             "libx264",
             "-preset",
@@ -791,6 +805,25 @@ def _cut_clip(src: Path, dst: Path, start_s: float, duration_s: float) -> None:
 
 def _safe_name(s: str) -> str:
     return "".join(c if c.isalnum() or c in "-_." else "_" for c in s)[:120] or "clip"
+
+
+def _merge_tiebreak_gates(scores_src: ParsedV3, gates_src: ParsedV3) -> ParsedV3:
+    """Apply the tie-break judge's visual/subject gates (and technical scores) while keeping directive scores
+    from the primary tier-2 judge (`scores_src`) so a tie-break vote on e.g. `full_body` never clobbers
+    agreed directive scores (audit F2, 2026-12-22)."""
+    return replace(
+        scores_src,
+        person_present=gates_src.person_present,
+        single_subject=gates_src.single_subject,
+        persona_match=gates_src.persona_match,
+        setting_match=gates_src.setting_match,
+        full_body=gates_src.full_body,
+        all_adults_raw=gates_src.all_adults_raw,
+        overlay_text=gates_src.overlay_text,
+        live_motion=gates_src.live_motion,
+        tech=dict(gates_src.tech),
+        defects=gates_src.defects,
+    )
 
 
 def _agreed_scores(final: ParsedV3, tier1: ParsedV3, performed_min: float) -> ParsedV3:
@@ -1054,6 +1087,7 @@ class JudgeV3Cascade:
         cfg = self.config
         whole = w.kind == "full"
         out = work / f"{_safe_name(w.window_id)}.mp4"
+        pad = max(0.0, min(cfg.tail_pad_s, max(0.0, cfg.max_clip_s - w.duration_s)))
         if cfg.preprocess:
             preprocess_clip_for_judge(
                 clip,
@@ -1064,11 +1098,12 @@ class JudgeV3Cascade:
                 target_height=cfg.target_height,
                 start_s=None if whole else w.start_s,
                 duration_s=None if whole else w.duration_s,
+                tail_pad_s=pad,
             )
             return out
         if whole:
             return clip
-        _cut_clip(clip, out, w.start_s, w.duration_s)
+        _cut_clip(clip, out, w.start_s, w.duration_s, tail_pad_s=pad)
         return out
 
     @staticmethod
@@ -1355,7 +1390,8 @@ class JudgeV3Cascade:
             tb_model, tb_va = "", None
             if cfg.tiebreak_on_gate_disagreement and t1_va is not None and t1_va != t2_va:
                 # single-model gate errors happen (bench validation: a false overlay flag, a missed thigh-up
-                # crop): a third judge breaks the tie and the 2-of-3 majority decides the window
+                # crop): a third judge breaks the tie on the visual gate (2-of-3 majority), while directive
+                # scores stay anchored to the primary tier-2 judge (merged with tier 1 below)
                 for tb_route in self.tier2_routes[idx + 1 :]:
                     if tb_route.name and tb_route.name == route.name:
                         continue  # the same model on another provider is not a third opinion
@@ -1363,7 +1399,8 @@ class JudgeV3Cascade:
                     if p3.ok:
                         tb_model, tb_va = tb_route.model, va(p3)
                         if tb_va == t1_va:
-                            final, final_model = p3, tb_route.model
+                            final = _merge_tiebreak_gates(p2, p3)
+                            final_model = tb_route.model
                         break
             if cfg.credit_requires_agreement and p1.ok:
                 final = _agreed_scores(final, p1, cfg.performed_min)

@@ -10,6 +10,7 @@ published audit inputs.
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -75,6 +76,38 @@ def measurement_session_id(hotkey: str, phase: str, tape: LoadedTape, m: Session
     return "missing-" + sha256_bytes(f"{hotkey}:{phase}:{tape.meta.tape_id}".encode())[:16]
 
 
+def measured_lag_s(analysis: Any, policy: PolicyConfig) -> float:
+    """Measured A/V lag in seconds for shifting judge directive windows (clamped to [0, av_lag_max_ms])."""
+    if analysis is None:
+        return 0.0
+    if policy.gates.lip_sync_mode == "closure":
+        score = getattr(analysis, "lip_closure_score", None)
+        lag_ms = getattr(analysis, "lip_closure_lag_ms", None)
+    else:
+        score = getattr(analysis, "lip_sync_score", None)
+        lag_ms = getattr(analysis, "av_lag_ms", None)
+    if score is None or lag_ms is None:
+        return 0.0
+    try:
+        sc, lm = float(score), float(lag_ms)
+    except (TypeError, ValueError):
+        return 0.0
+    if not (math.isfinite(sc) and math.isfinite(lm)) or sc <= 0.0 or lm <= 0.0:
+        return 0.0
+    return round(min(policy.gates.av_lag_max_ms, lm) / 1000.0, 3)
+
+
+def _node_float(info: dict[str, Any], key: str) -> float | None:
+    v = info.get(key)
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
 def session_evidence(
     *,
     hotkey: str,
@@ -87,6 +120,16 @@ def session_evidence(
     """The auditable evidence of one measured session: what `score_session` (gates, axes) and verify-bundle
     read. Shared by the window runner and local evaluation (arena-lite), so both score the same inputs."""
     res = m.result
+    analysis_rec = AnalysisRecord.from_analysis(m.analysis) if m.analysis is not None else None
+    if analysis_rec is not None and res is not None and res.node_info:
+        updates: dict[str, Any] = {}
+        for fld in ("raw_dup_ratio", "raw_unique_fps", "raw_longest_freeze_s"):
+            if getattr(analysis_rec, fld) is None:
+                val = _node_float(res.node_info, fld)
+                if val is not None:
+                    updates[fld] = min(1.0, max(0.0, val)) if fld == "raw_dup_ratio" else val
+        if updates:
+            analysis_rec = analysis_rec.model_copy(update=updates)
     return SessionEvidence(
         session_id=measurement_session_id(hotkey, phase, tape, m),
         hotkey=hotkey,
@@ -103,7 +146,7 @@ def session_evidence(
         duration_s=res.duration_s if res is not None else 0.0,
         recording_sha256=res.recording_sha256 if res is not None else None,
         harness_gates=list(res.gates) if res is not None else [],
-        analysis=AnalysisRecord.from_analysis(m.analysis) if m.analysis is not None else None,
+        analysis=analysis_rec,
         judge=judge,
         canned=canned,
         legacy_axes=m.legacy_axes,
@@ -319,6 +362,7 @@ class LaunchWindowRunner:
                     retries=policy.judge.retries,
                     artifact_id=cand.artifact_hash,
                     king_verdict=None if "king" in self._roles.get(cand.hotkey, ()) else king_v,
+                    av_lag_s=measured_lag_s(m.analysis, policy),
                 )
             if raw_verdict is not None and "king" in self._roles.get(cand.hotkey, ()):
                 self._king_verdicts[tape.meta.tape_id] = raw_verdict

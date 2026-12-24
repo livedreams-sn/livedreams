@@ -50,6 +50,11 @@ FIX_HINTS: dict[str, str] = {
         "lip-sync is missing, broken, inconsistent (fewer than half of the speech windows show a clear "
         "mouth/speech correlation at one delay) or later than the lag search window."
     ),
+    "lip_closure": (
+        "Bilabial lip closure P(mouth on p/b/m < mouth on vowels) is below {thr:.2f} (or the A/V lag could "
+        "not be measured): the lips must close cleanly on p/b/m phonemes and open on vowels at a consistent "
+        "speech-to-lips delay."
+    ),
     "av_lag": (
         "Speech-to-lips delay above {thr:.0f} ms (median over the speech windows), or not measurable "
         "(no consistent delay across the call, or a correlation peak at the end of the lag search): a live "
@@ -65,6 +70,10 @@ FIX_HINTS: dict[str, str] = {
     "frame_rate_cap": "Frame flood: frames above 1.5x the declared fps are a protocol violation.",
     "unique_fps": "Too few unique frames per second on the recording: the stream is not real time.",
     "encoded_dup_ratio": "Too many repeated frames: freezes / held frames instead of a live stream.",
+    "max_freeze_s": (
+        "Video froze for longer than {thr:.1f} s of consecutive repeated frames: keep streaming live motion "
+        "without multi-second stalls."
+    ),
     "face_quality_vs_portrait": (
         "Face quality is below {thr:.0%} of the persona portrait: render at a higher resolution or fix "
         "face/eye detail (blur, smearing, low-res upscales)."

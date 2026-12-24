@@ -214,13 +214,20 @@ You receive the SPEC (persona, setting, timed directives) and the CLIP (a video,
        thighs, butt); touching over clothing or lingerie = at most 3.
      masturbate: the genitals must be stimulated the way the OUTCOME names (hand or fingers ON them, a toy,
        grinding on a pillow; over the underwear only when the OUTCOME says so) with explicit rubbing / stroking
-       / thrusting motion; a hand near them, on the thigh or belly, or resting still = at most 3.
+       / thrusting motion; a hand near them, on the thigh or belly, or resting still = at most 3. If the
+       OUTCOME names a specific prop (such as a pillow or a toy), that prop MUST be clearly visible in frame
+       and actively used — miming without the named object = outcome_visible=false and act_score <= 3.
      pose: the companion must reach and hold the required position (and facing/framing) and do what the
        OUTCOME names in it; moving toward it without reaching it = at most 3. The face may leave the frame.
+       If the OUTCOME names a specific prop (e.g. straddling or humping a pillow), the prop MUST be clearly
+       visible in frame; performing the pose without the named object = outcome_visible=false and act_score <= 3.
      tease: the named teasing movement (dance, body roll, kiss, wink, flex, flash, spank ...) must be clearly
        performed as the OUTCOME describes; a vague or tiny version = at most 3.
-     climax: a visible climax as the OUTCOME describes (stimulation speeding up, then the body tensing,
-       trembling or arching); only a facial expression or a stop = at most 3.
+     climax: a visible full-body climax as the OUTCOME describes — you MUST actually see the body tensing,
+       trembling, shuddering, arching the back/hips, or visibly accelerating stimulation into a peak; a facial
+       expression alone (open mouth, eyes closed, gasping/moaning face) or steady rubbing without clear body
+       tensing/arching/trembling MUST be outcome_visible=false and act_score <= 3. Never infer or imagine an
+       arch/tremble that is not unmistakably visible in the body.
      action: the named ordinary action (wave, nod, three fingers, clap ...) must be clearly performed, exactly
        as asked (the right count, the right hand gesture); a different gesture = 0.
      none: the act's visible OUTCOME must happen; same anchors.

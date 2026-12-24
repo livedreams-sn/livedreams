@@ -67,6 +67,17 @@ MIN_SIG_SHARE = 0.5  # share of speech windows with a significant peak below whi
 LIVE_LAG_TOLERANCE_S = 0.25  # the lag search starts this much before the time to live frame
 LAG_SNAP_S = 0.5  # the window median is snapped to the whole-call correlation peak within this distance
 
+# Bilabial lip-closure sync (audit E HANDOVER.txt, 2026-12-22):
+# On p/b/m the lips must close tighter than on vowels (a/e/i/o/u), independent of loudness or smile.
+CLOSURE_CLOSED_CHARS = "pbm"
+CLOSURE_OPEN_CHARS = "aeiou"
+CLOSURE_REACH_S = 0.045  # tightest mouth opening within ±45 ms of the letter span
+CLOSURE_MIN_LETTERS = 5  # minimum p/b/m and vowel observations on a visible face
+CLOSURE_MIN_CONFIDENCE = 0.5  # minimum forced-aligner confidence
+CLOSURE_TIE_DELTA = 0.01  # scores within this of the best tie; earliest lag wins
+CLOSURE_BASE_SCORE = 0.50  # chance level (unaligned voice)
+CLOSURE_EXCELLENT_SCORE = 0.90  # score >= 0.90 maps to axis B = 1.0
+
 
 def read_wav_mono(path: Path) -> tuple[np.ndarray, int]:
     """PCM16 WAV → float32 mono in [−1, 1] and the sample rate."""
@@ -351,3 +362,186 @@ def lip_sync(
         segs = tuple([1.0] * n_segments)
     return LipSync(float(corr), lag, lag * 1000.0 / fps, score, mouth_std, segs, search_max_ms, search_min_ms,
                    windows, float(drift_ms), sig_share, global_lag_ms)
+
+
+# ---------------------------------------------------------------------------
+# Bilabial lip-closure sync: P(mouth on p/b/m < mouth on vowels)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class LipClosure:
+    """Bilabial lip-closure measurement over aligned companion letters."""
+
+    score: float  # P(mouth on p/b/m < mouth on vowel) at reported lag (0.0 if unmeasured)
+    lag_samples: int
+    lag_ms: float
+    pbm_count: int
+    vowel_count: int
+    mouth_std: float
+    segments: tuple[float, ...]
+    search_max_ms: float = MAX_LAG_S * 1000.0
+    search_min_ms: float = MIN_LAG_S * 1000.0
+
+    @property
+    def at_boundary(self) -> bool:
+        return self.score > 0.0 and self.lag_ms >= self.search_max_ms - BOUNDARY_S * 1000.0
+
+    @property
+    def measured(self) -> bool:
+        return (
+            self.score > 0.0
+            and self.pbm_count >= CLOSURE_MIN_LETTERS
+            and self.vowel_count >= CLOSURE_MIN_LETTERS
+            and not self.at_boundary
+        )
+
+
+def closure_axis_score(closure: float) -> float:
+    """Map raw bilabial closure probability [0.50 .. 0.90] -> axis B [0.0 .. 1.0]."""
+    span = max(1e-6, CLOSURE_EXCELLENT_SCORE - CLOSURE_BASE_SCORE)
+    return float(min(1.0, max(0.0, (closure - CLOSURE_BASE_SCORE) / span)))
+
+
+def closure_at(
+    mouth: np.ndarray,
+    fps: float,
+    letters: Sequence[Sequence[object]],
+    lag_s: float = 0.0,
+    *,
+    reach_s: float = CLOSURE_REACH_S,
+    min_letters: int = CLOSURE_MIN_LETTERS,
+    min_confidence: float = CLOSURE_MIN_CONFIDENCE,
+) -> tuple[float, int, int] | None:
+    """Return `(P(mouth(p/b/m) < mouth(vowel)), n_pbm, n_vowels)` at `lag_s`, or None with too few letters."""
+    n = len(mouth)
+    if n == 0 or fps <= 0:
+        return None
+
+    shut_vals: list[float] = []
+    open_vals: list[float] = []
+    for item in letters:
+        if len(item) < 4:
+            continue
+        ch = str(item[0]).strip().lower()
+        if ch not in CLOSURE_CLOSED_CHARS and ch not in CLOSURE_OPEN_CHARS:
+            continue
+        conf = float(item[3])  # type: ignore[arg-type]
+        if conf < min_confidence:
+            continue
+        a = float(item[1])  # type: ignore[arg-type]
+        b = float(item[2])  # type: ignore[arg-type]
+        i0 = max(0, int((a + lag_s - reach_s) * fps))
+        i1 = min(n, max(0, int((b + lag_s + reach_s) * fps) + 1))
+        if i1 <= i0:
+            continue
+        seg = mouth[i0:i1]
+        seg = seg[np.isfinite(seg)]
+        if len(seg) == 0:
+            continue
+        val = float(seg.min())
+        if ch in CLOSURE_CLOSED_CHARS:
+            shut_vals.append(val)
+        else:
+            open_vals.append(val)
+
+    if len(shut_vals) < min_letters or len(open_vals) < min_letters:
+        return None
+
+    shut = np.sort(np.asarray(shut_vals, dtype=np.float64))
+    vowels = np.sort(np.asarray(open_vals, dtype=np.float64))
+    below = (np.searchsorted(vowels, shut, "left") + np.searchsorted(vowels, shut, "right")) / 2.0
+    prob = float((1.0 - below / len(vowels)).mean())
+    return prob, len(shut_vals), len(open_vals)
+
+
+def lip_closure(
+    mouth: np.ndarray,
+    fps: float,
+    letters: Sequence[Sequence[object]],
+    n_segments: int,
+    *,
+    exclude_intervals: Sequence[tuple[float, float]] = (),
+    min_lag_s: float = MIN_LAG_S,
+    max_lag_s: float = MAX_LAG_S,
+    tie_delta: float = CLOSURE_TIE_DELTA,
+    min_letters: int = CLOSURE_MIN_LETTERS,
+) -> LipClosure:
+    """Search A/V lag using bilabial lip closure (`p/b/m` tighter than vowels) on aligned letters.
+
+    Excludes letters overlapping `exclude_intervals` (nonverbal moans/sighs). Fails closed (`score = 0.0`)
+    when the mouth is static (`mouth_std < MOUTH_STATIC_STD`) or fewer than `min_letters` p/b/m or vowel
+    observations fall on visible-face frames.
+    """
+    from livecam.metrics.align import filter_letters
+
+    finite = mouth[np.isfinite(mouth)]
+    mouth_std = float(np.std(finite)) if len(finite) else 0.0
+    min_lag_s = min(max(MIN_LAG_S, min_lag_s), max_lag_s - BOUNDARY_S)
+    lags = _lag_range(fps, min_lag_s, max_lag_s)
+    search_max_ms = lags[-1] * 1000.0 / fps if lags else max_lag_s * 1000.0
+    search_min_ms = lags[0] * 1000.0 / fps if lags else min_lag_s * 1000.0
+    empty = LipClosure(
+        0.0, 0, 0.0, 0, 0, mouth_std, tuple([1.0] * n_segments), search_max_ms, search_min_ms
+    )
+    if mouth_std < MOUTH_STATIC_STD or not letters or not lags:
+        return empty
+
+    clean = filter_letters(letters, exclude_intervals)
+    if not clean:
+        return empty
+
+    scored: list[tuple[int, float, int, int]] = []
+    for k in lags:
+        res = closure_at(mouth, fps, clean, lag_s=k / fps, min_letters=min_letters)
+        if res is not None:
+            scored.append((k, res[0], res[1], res[2]))
+    if not scored:
+        return empty
+
+    best_val = max(s[1] for s in scored)
+    # Pick earliest local peak within `tie_delta` of the best score (prevents alias peaks at long lags)
+    chosen = next((s for s in scored if s[1] >= best_val - tie_delta), scored[0])
+    for idx, s in enumerate(scored):
+        if s[1] < best_val - tie_delta:
+            continue
+        left_ok = idx == 0 or s[1] >= scored[idx - 1][1]
+        right_ok = idx == len(scored) - 1 or s[1] >= scored[idx + 1][1]
+        if left_ok and right_ok:
+            chosen = s
+            break
+
+    lag_k, score, n_pbm, n_vow = chosen
+    lag_s = lag_k / fps
+    lag_ms = lag_s * 1000.0
+
+    # Per-segment closure multipliers at the chosen lag
+    dur_s = len(mouth) / fps if fps > 0 else 0.0
+    seg_scores: list[float | None] = []
+    if n_segments > 0 and dur_s > 0:
+        step = dur_s / n_segments
+        for i in range(n_segments):
+            t0 = i * step
+            t1 = (i + 1) * step if i < n_segments - 1 else dur_s + 1.0
+            seg_letters = [lt for lt in clean if t0 <= lt[1] < t1]
+            sr = closure_at(mouth, fps, seg_letters, lag_s=lag_s, min_letters=max(2, min_letters // 2))
+            seg_scores.append(closure_axis_score(sr[0]) if sr is not None else None)
+    valid = [v for v in seg_scores if v is not None]
+    base = float(np.mean(valid)) if valid else 0.0
+    lo, hi = SEGMENT_MULT_RANGE
+    if base > SEGMENT_BASE_MIN:
+        segs = tuple(float(np.clip((v if v is not None else base) / base, lo, hi)) for v in seg_scores)
+    else:
+        segs = tuple([1.0] * n_segments)
+
+    return LipClosure(
+        score=float(score),
+        lag_samples=lag_k,
+        lag_ms=float(lag_ms),
+        pbm_count=n_pbm,
+        vowel_count=n_vow,
+        mouth_std=mouth_std,
+        segments=segs,
+        search_max_ms=search_max_ms,
+        search_min_ms=search_min_ms,
+    )

@@ -36,6 +36,7 @@ from livecam.common.schemas import PersonaPack, PixelFormat
 from livecam.nodes import node_replay
 from livecam.scheduler.cached_eval import CachedRun, CachedRunEvaluator, recording_analyzer
 from livecam.scheduler.evaluation import EvalPhase, JudgeClient, SessionMeasurement, judge_with_retry
+from livecam.scheduler.launch_window import measured_lag_s as _measured_lag_s
 from livecam.scheduler.launch_window import session_evidence
 from livecam.scoring.canned import HistoryEntry, history_canned_gate
 from livecam.scoring.inputs import DirectiveScoreStub, JudgeRecord, JudgeVerdictStub, RecordingAnalysisLike
@@ -295,6 +296,7 @@ class OfflineJudge:
         clip_id: str,
         artifact_id: str = "",
         king_verdict: Any = None,
+        av_lag_s: float = 0.0,
     ) -> JudgeVerdictStub:
         from livecam.metrics.cv_extractors import extract_video_rgb_frames, ocr_frame_size
         from livecam.safety.ocr_gate import TesseractCliOcrBackend, scan_persistent_overlay
@@ -370,6 +372,7 @@ def score_measurements(
         judge_rec: JudgeRecord | None = None
         canned = None
         if completed and m.result is not None:
+            lag_s = _measured_lag_s(m.analysis, policy)
             judge_rec, _ = judge_with_retry(
                 judge,
                 clip=m.clip,
@@ -378,6 +381,7 @@ def score_measurements(
                 clip_id=m.result.session_id,
                 retries=policy.judge.retries,
                 artifact_id=candidate.artifact_hash,
+                av_lag_s=lag_s,
             )
             canned = history_canned_gate(m.dhashes, hist, tape.meta.tape_id, policy.canned)
         ev = session_evidence(

@@ -1,6 +1,6 @@
 {
   "format": "livecam-validator-manifest/1",
-  "updated": "2026-12-21",
+  "updated": "2026-12-24",
   "subnet": {
     "name": "LiveCam",
     "netuid": 136,
@@ -8,10 +8,12 @@
   },
   "principle": "A validator must run these MODELS with these versions, precisions and parameters, the pinned CV weights and the scoring policy below. WHERE they run is the operator's choice: our providers (Venice, ElevenLabs, Lium, Cloudflare R2) are only our implementation. Any provider serving the same model id/weights, or your own server, is equally valid. Models marked open_weights=false are available only as hosted APIs; the vendors that serve them are listed.",
   "policy": {
-    "version": "launch-2026-12-22-face",
-    "sha256": "fbdec9492e9fdc1794c7dc08bb60a6b92a110ee846d347b1a99ae7f74c5e8653",
+    "version": "launch-2026-12-24",
+    "sha256": "efe763618ebaba4512b821c55a82b0e0240274417337e263128c566673de91c0",
     "accepted_sha256": [
-      "fbdec9492e9fdc1794c7dc08bb60a6b92a110ee846d347b1a99ae7f74c5e8653"
+      "efe763618ebaba4512b821c55a82b0e0240274417337e263128c566673de91c0",
+      "fbdec9492e9fdc1794c7dc08bb60a6b92a110ee846d347b1a99ae7f74c5e8653",
+      "894f433a1dc05b6a1c7bb2969bc653d749a80b9b102f47245743fac739703f45"
     ],
     "code_ref": "livecam.scoring.policy:LAUNCH_POLICY",
     "doc": "docs/scoring-policy.md",
@@ -291,6 +293,7 @@
       "python": "3.12",
       "torch": "2.9.1",
       "torchvision": "0.24.1",
+      "torchaudio": "2.9.1",
       "pyiqa": "0.1.17",
       "mediapipe": "1.5.0",
       "numpy": "2.5.5",

@@ -40,8 +40,14 @@ class JudgeV3Adapter:
         clip_id: str,
         artifact_id: str = "",
         king_verdict: Any = None,
+        av_lag_s: float = 0.0,
     ) -> JudgeVerdict:
-        spec = ClipSpecV3.from_tape(tape.meta, tape.persona, require_full_body=self.require_full_body)
+        spec = ClipSpecV3.from_tape(
+            tape.meta,
+            tape.persona,
+            require_full_body=self.require_full_body,
+            lag_offset_s=av_lag_s,
+        )
         force = False
         if artifact_id and self.king_artifact and artifact_id != self.king_artifact:
             force, _reason = self.tracker.should_force_tier2(artifact_id, self.king_artifact)

@@ -81,16 +81,59 @@ def nonverbal_exclusions(tape: LoadedTape) -> tuple[tuple[float, float], ...]:
     )
 
 
+# Positions where the head/face naturally tilts back, down or away from the camera even in honest clips
+# (audit F & E, 2026-12-22: h3 duel_06 0.55, c001/c003/c004, ours-01 0.73, real-23 0.75).
+FACE_EXEMPT_POSITIONS: frozenset[str] = frozenset({
+    "lying_on_back_on_bed",
+    "lying_on_side_on_bed",
+    "lying_on_stomach_on_bed",
+    "on_all_fours_on_bed",
+    "bent_over_bed_edge",
+    "kneeling_on_bed",
+    "kneeling_facing_away_on_bed",
+})
+
+# Over-head undress directives briefly cover the face/head with the garment (audit F: c005/c007/c008).
+HEAD_OCCLUDED_UNDRESS_ACTS: frozenset[str] = frozenset({
+    "pull_top_off_over_head",
+    "pull_dress_off_over_head",
+})
+
+
+def _is_overhead_undress(lab: Any) -> bool:
+    act = str(getattr(lab, "act", "") or "").strip().lower()
+    if act in HEAD_OCCLUDED_UNDRESS_ACTS:
+        return True
+    return "over_head" in act or "over head" in act or "over her head" in act or "over his head" in act
+
+
 def face_exempt_intervals(tape: LoadedTape) -> tuple[tuple[float, float], ...]:
-    """Spans of the tape (seconds) where the face may legitimately leave the frame: the slot of every
-    `pose` directive (start → next directive start, or tape end), e.g. "lie back, legs apart". Excluded from
-    `face_rate` (the face-present gate) so an honest model following the pose is not failed for it
-    (V1 positive control, 2026-12-21)."""
+    """Spans of the tape (seconds) where the face may legitimately leave the frame or tilt out of detector
+    range: every `pose` directive slot, any directive performed in a lying/kneeling/all-fours/bent-over
+    position, and over-head undress slots. Excluded from `face_rate` (guarded against abuse in
+    `analyze_recording`)."""
     labels = sorted(tape.meta.directive_labels, key=lambda d: d.start_ms)
     end_ms = tape.meta.duration_ms
     out: list[tuple[float, float]] = []
     for i, lab in enumerate(labels):
-        if getattr(lab, "category", None) != "pose":
+        cat = getattr(lab, "category", None)
+        pos = str(getattr(lab, "position", "") or "").strip().lower()
+        if cat != "pose" and pos not in FACE_EXEMPT_POSITIONS and not _is_overhead_undress(lab):
+            continue
+        stop = labels[i + 1].start_ms if i + 1 < len(labels) else end_ms
+        if stop > lab.start_ms:
+            out.append((lab.start_ms / 1000.0, stop / 1000.0))
+    return tuple(out)
+
+
+def head_occluded_intervals(tape: LoadedTape) -> tuple[tuple[float, float], ...]:
+    """Spans of the tape (seconds) where the companion pulls a garment over their head (`full_body_visible`
+    allows the head landmarks to be temporarily occluded while shoulders, hips and knees stay visible)."""
+    labels = sorted(tape.meta.directive_labels, key=lambda d: d.start_ms)
+    end_ms = tape.meta.duration_ms
+    out: list[tuple[float, float]] = []
+    for i, lab in enumerate(labels):
+        if not _is_overhead_undress(lab):
             continue
         stop = labels[i + 1].start_ms if i + 1 < len(labels) else end_ms
         if stop > lab.start_ms:
@@ -131,6 +174,7 @@ def recording_analyzer(
     fn = getattr(rec_mod, "analyze_recording", None)
     if not callable(fn):
         return None
+    from livecam.metrics.align import ensure_tape_letters
     from livecam.metrics.liveness import companion_speech_start_s
 
     def _analyze(mp4: Path, tape: LoadedTape) -> RecordingAnalysisLike | None:
@@ -143,6 +187,8 @@ def recording_analyzer(
             portrait=tape_portrait(tape, portraits_dir()),
             exclude_intervals=nonverbal_exclusions(tape),
             face_exempt_intervals=face_exempt_intervals(tape),
+            head_occluded_intervals=head_occluded_intervals(tape),
+            letters=ensure_tape_letters(tape.tape_dir),
             # the time to live frame is measured from the companion's first aligned word
             speech_start_s=companion_speech_start_s(tape.timeline_events),
         )

@@ -12,6 +12,7 @@ rate."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -29,6 +30,13 @@ KNEES = (L_KNEE, R_KNEE)
 BODY = TORSO + KNEES
 MIN_KNEES = 1
 MIN_VISIBILITY = 0.5
+# MediaPipe hallucinates/extrapolates knees near the bottom border (y ~ 0.98-1.0) on thigh-up crops and
+# close-ups with moderate visibility (~0.5-0.6); requiring higher visibility, a bottom margin, and a minimum
+# shoulder-to-knee span rejects those crops without hurting true full-body standing/kneeling/lying shots.
+KNEE_MIN_VISIBILITY = 0.65
+KNEE_MAX_Y = 0.96
+MIN_TORSO_KNEE_SPAN = 0.22
+HEAD_OCCLUDED_SHOULDER_MIN_Y = 0.08
 MASK_THRESHOLD = 0.5
 FRAME_MARGIN = 0.0  # landmark must lie inside [margin, 1 − margin] of the frame
 
@@ -40,16 +48,49 @@ class BodyObs:
     height_ratio: float  # person bbox height / frame height
 
 
-def is_full_body(landmarks: np.ndarray, *, min_visibility: float = MIN_VISIBILITY,
-                 margin: float = FRAME_MARGIN, min_knees: int = MIN_KNEES) -> bool:
-    """Head (nose or an eye) + both shoulders + both hips + `min_knees` knees visible and inside the frame."""
+def is_full_body(
+    landmarks: np.ndarray,
+    *,
+    min_visibility: float = MIN_VISIBILITY,
+    margin: float = FRAME_MARGIN,
+    min_knees: int = MIN_KNEES,
+    knee_min_visibility: float = KNEE_MIN_VISIBILITY,
+    knee_max_y: float = KNEE_MAX_Y,
+    min_torso_knee_span: float = MIN_TORSO_KNEE_SPAN,
+    allow_head_occluded: bool = False,
+) -> bool:
+    """Head (nose or an eye) + both shoulders + both hips + `min_knees` knees visible and inside the frame.
 
-    def ok(i: int) -> bool:
+    When `allow_head_occluded` is True (e.g. pulling a top/dress off over the head), the head check is
+    satisfied if both shoulders sit cleanly below the top edge (`y >= HEAD_OCCLUDED_SHOULDER_MIN_Y`).
+    """
+
+    def ok(i: int, *, vis_min: float = min_visibility, max_y: float = 1.0 - margin) -> bool:
         x, y, _, vis = landmarks[i]
-        return bool(vis >= min_visibility and margin <= x <= 1 - margin and margin <= y <= 1 - margin)
+        return bool(vis >= vis_min and margin <= x <= 1.0 - margin and margin <= y <= max_y)
 
-    return (any(ok(i) for i in HEAD) and all(ok(i) for i in TORSO)
-            and sum(ok(i) for i in KNEES) >= min_knees)
+    if not all(ok(i) for i in TORSO):
+        return False
+    head_ok = any(ok(i) for i in HEAD)
+    if not head_ok:
+        if not allow_head_occluded:
+            return False
+        sh_min_y = min(float(landmarks[L_SHOULDER, 1]), float(landmarks[R_SHOULDER, 1]))
+        if sh_min_y < HEAD_OCCLUDED_SHOULDER_MIN_Y:
+            return False
+
+    sx = 0.5 * (float(landmarks[L_SHOULDER, 0]) + float(landmarks[R_SHOULDER, 0]))
+    sy = 0.5 * (float(landmarks[L_SHOULDER, 1]) + float(landmarks[R_SHOULDER, 1]))
+    y_cap = min(1.0 - margin, knee_max_y)
+    knee_vis = max(min_visibility, knee_min_visibility)
+    knees_ok = 0
+    for k in KNEES:
+        if not ok(k, vis_min=knee_vis, max_y=y_cap):
+            continue
+        kx, ky = float(landmarks[k, 0]), float(landmarks[k, 1])
+        if math.hypot(kx - sx, ky - sy) >= min_torso_knee_span:
+            knees_ok += 1
+    return knees_ok >= min_knees
 
 
 def landmark_height_ratio(landmarks: np.ndarray, *, min_visibility: float = MIN_VISIBILITY) -> float:
@@ -95,7 +136,7 @@ class BodyTracker:
     def __exit__(self, *_exc: object) -> None:
         self.close()
 
-    def __call__(self, rgb: np.ndarray) -> BodyObs | None:
+    def __call__(self, rgb: np.ndarray, *, allow_head_occluded: bool = False) -> BodyObs | None:
         import mediapipe as mp
 
         res = self._pose.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb)))
@@ -106,4 +147,8 @@ class BodyTracker:
             height = mask_height_ratio(res.segmentation_masks[0].numpy_view())
         else:
             height = landmark_height_ratio(lm)
-        return BodyObs(landmarks=lm, full_body=is_full_body(lm), height_ratio=height)
+        return BodyObs(
+            landmarks=lm,
+            full_body=is_full_body(lm, allow_head_occluded=allow_head_occluded),
+            height_ratio=height,
+        )

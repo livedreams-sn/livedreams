@@ -24,6 +24,7 @@ class FrameSampleStats:
     blended_frames: int
     mean_motion_mae: float
     non_rigid_motion_ratio: float
+    longest_dup_run: int = 0
 
 
 def _sample_luma(frame: bytes, width: int, height: int, pixfmt: PixelFormat, stride: int = 32) -> list[int]:
@@ -55,6 +56,9 @@ class FrameStatsAccumulator:
         self.frames = 0
         self._black = 0
         self._dup = 0
+        self._cur_dup_run = 0
+        self._max_dup_run = 0
+        self.last_was_dup = False
         self._blended = 0
         self._mae_sum = 0.0
         self._mae_n = 0
@@ -63,8 +67,10 @@ class FrameStatsAccumulator:
     def add(self, frame: bytes) -> None:
         cur = _sample_luma(frame, self._w, self._h, self._pixfmt, stride=self._stride)
         prev, prev2 = self._prev, self._prev2
+        self.last_was_dup = False
         if not cur:
             self._black += 1
+            self._cur_dup_run = 0
         else:
             if sum(cur) / len(cur) <= BLACK_LUMA_THRESHOLD:
                 self._black += 1
@@ -74,8 +80,13 @@ class FrameStatsAccumulator:
                 self._mae_n += 1
                 if diff <= DUP_MAE_THRESHOLD:
                     self._dup += 1
-                elif diff > 1.5:
-                    self._non_rigid += 1
+                    self._cur_dup_run += 1
+                    self._max_dup_run = max(self._max_dup_run, self._cur_dup_run)
+                    self.last_was_dup = True
+                else:
+                    self._cur_dup_run = 0
+                    if diff > 1.5:
+                        self._non_rigid += 1
         # linear frame blending of the middle frame: f[i] ≈ 0.5 * (f[i-1] + f[i+1]) while f[i-1] != f[i+1]
         if prev2 is not None and prev is not None and prev and len(prev2) == len(prev) == len(cur):
             endpoint_diff = sum(abs(a - b) for a, b in zip(prev2, cur, strict=True)) / len(prev)
@@ -100,6 +111,7 @@ class FrameStatsAccumulator:
             blended_frames=self._blended,
             mean_motion_mae=mean_mae,
             non_rigid_motion_ratio=non_rigid_ratio,
+            longest_dup_run=self._max_dup_run,
         )
 
 

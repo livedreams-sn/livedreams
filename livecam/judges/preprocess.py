@@ -79,11 +79,14 @@ def build_ffmpeg_preprocess_cmd(
     target_height: int = 720,
     start_s: float | None = None,
     duration_s: float | None = None,
+    tail_pad_s: float = 0.0,
 ) -> list[str]:
     """Construct deterministic ffmpeg command applying secret crop + color jitter + H.264 CRF.
 
     `start_s` / `duration_s` cut one evaluation window out of the recording in the same pass (input-side seek
     is frame-accurate when re-encoding, and the output timeline starts at 0 as the judge SPEC assumes).
+    When `tail_pad_s > 0`, clones the final video frame for `tail_pad_s` seconds (`tpad`) so VLM judges do
+    not miss outcomes completing in the last ~0.5 s of a slot.
     """
     z = params.zoom_factor
     # the clip keeps its orientation: a 9:16 call stays vertical (720x1280), a landscape clip 1280x720
@@ -94,6 +97,8 @@ def build_ffmpeg_preprocess_cmd(
         f"scale='if(gt(iw,ih),{long_side},{short_side})':'if(gt(iw,ih),{short_side},{long_side})',"
         f"eq=brightness={params.brightness:.4f}:contrast={params.contrast:.4f}:saturation={params.saturation:.4f}"
     )
+    if tail_pad_s > 0.0:
+        vf += f",tpad=stop_mode=clone:stop_duration={tail_pad_s:.2f}"
     trim: list[str] = []
     if start_s is not None and start_s > 0:
         trim += ["-ss", f"{start_s:.3f}"]
@@ -138,6 +143,7 @@ def preprocess_clip_for_judge(
     target_height: int = 720,
     start_s: float | None = None,
     duration_s: float | None = None,
+    tail_pad_s: float = 0.0,
 ) -> ClipPreprocessParams:
     """Re-encode a clip with secret anti-adversarial transforms before calling VLM judges.
 
@@ -158,6 +164,7 @@ def preprocess_clip_for_judge(
         target_height=target_height,
         start_s=start_s,
         duration_s=duration_s,
+        tail_pad_s=tail_pad_s,
     )
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     return params

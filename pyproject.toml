@@ -46,8 +46,10 @@ iqa = [
     "pyiqa>=0.1.17",
     "torch==2.9.*; sys_platform == 'linux'",
     "torchvision==0.24.*; sys_platform == 'linux'",
+    "torchaudio==2.9.*; sys_platform == 'linux'",
     "torch>=2.9; sys_platform != 'linux'",
     "torchvision>=0.24; sys_platform != 'linux'",
+    "torchaudio>=2.9; sys_platform != 'linux'",
 ]
 
 [project.scripts]
@@ -78,6 +80,7 @@ override-dependencies = [
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torchaudio = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

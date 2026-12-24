@@ -135,6 +135,14 @@ class RecordingAnalysisStub:
     av_lag_drift_ms: float | None = None
     av_lag_sig_share: float | None = None  # None = an analysis without per-window lags (check skipped)
     face_quality_rel_p25: float | None = None
+    lip_closure_score: float | None = None
+    lip_closure_lag_ms: float | None = None
+    lip_closure_pbm_count: int | None = None
+    lip_closure_segments: tuple[float, ...] = ()
+    longest_freeze_s: float | None = None
+    raw_dup_ratio: float | None = None
+    raw_unique_fps: float | None = None
+    raw_longest_freeze_s: float | None = None
 
 
 @dataclass(frozen=True)
@@ -204,7 +212,17 @@ class AnalysisRecord(OmitUnset):
 
     # fields added after the first published windows: left out of the dump when unset, so that the audit
     # inputs of earlier windows hash as before
-    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"face_quality_rel_p25"})
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({
+        "face_quality_rel_p25",
+        "lip_closure_score",
+        "lip_closure_lag_ms",
+        "lip_closure_pbm_count",
+        "lip_closure_segments",
+        "longest_freeze_s",
+        "raw_dup_ratio",
+        "raw_unique_fps",
+        "raw_longest_freeze_s",
+    })
 
     frames_sampled: int = 0
     face_rate: float | None = None
@@ -234,6 +252,16 @@ class AnalysisRecord(OmitUnset):
     av_lag_sig_share: float | None = None
     # 25th percentile of the face samples / the portrait (policy `gates.face_quality_stat`)
     face_quality_rel_p25: float | None = None
+    # Bilabial lip-closure sync (`p/b/m` < vowels) over forced-aligned letters (policy `lip_sync_mode`)
+    lip_closure_score: float | None = None
+    lip_closure_lag_ms: float | None = None
+    lip_closure_pbm_count: int | None = None
+    lip_closure_segments: tuple[float, ...] | None = None
+    # Longest freeze (seconds) on decoded recording and pre-x264 harness raw frame metrics
+    longest_freeze_s: float | None = None
+    raw_dup_ratio: float | None = None
+    raw_unique_fps: float | None = None
+    raw_longest_freeze_s: float | None = None
 
     @classmethod
     def from_analysis(cls, a: RecordingAnalysisLike) -> AnalysisRecord:
@@ -243,6 +271,18 @@ class AnalysisRecord(OmitUnset):
             if fiqa is not None and piqa:
                 rel = fiqa / piqa
         segs = tuple(v if (v := _finite(s)) is not None else 1.0 for s in (a.segment_lip or ()))
+        raw_cl_segs = getattr(a, "lip_closure_segments", None)
+        cl_segs = (
+            tuple(v if (v := _finite(s)) is not None else 1.0 for s in raw_cl_segs)
+            if raw_cl_segs
+            else None
+        )
+        raw_pbm = getattr(a, "lip_closure_pbm_count", None)
+        pbm_count = (
+            int(raw_pbm)
+            if isinstance(raw_pbm, (int, float)) and not isinstance(raw_pbm, bool)
+            else None
+        )
         return cls(
             frames_sampled=int(a.frames_sampled or 0),
             face_rate=_finite(a.face_rate),
@@ -266,6 +306,14 @@ class AnalysisRecord(OmitUnset):
             av_lag_drift_ms=_finite(getattr(a, "av_lag_drift_ms", None)),
             av_lag_sig_share=_clamped(getattr(a, "av_lag_sig_share", None), 0.0, 1.0),
             face_quality_rel_p25=_finite(getattr(a, "face_quality_rel_p25", None)),
+            lip_closure_score=_finite(getattr(a, "lip_closure_score", None)),
+            lip_closure_lag_ms=_finite(getattr(a, "lip_closure_lag_ms", None)),
+            lip_closure_pbm_count=pbm_count,
+            lip_closure_segments=cl_segs,
+            longest_freeze_s=_finite(getattr(a, "longest_freeze_s", None)),
+            raw_dup_ratio=_clamped(getattr(a, "raw_dup_ratio", None), 0.0, 1.0),
+            raw_unique_fps=_finite(getattr(a, "raw_unique_fps", None)),
+            raw_longest_freeze_s=_finite(getattr(a, "raw_longest_freeze_s", None)),
         )
 
 

@@ -12,6 +12,7 @@ already returns finished axes and gates, which the policy takes as they are (`le
 
 from __future__ import annotations
 
+import inspect
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -76,6 +77,7 @@ class JudgeClient(Protocol):
         clip_id: str,
         artifact_id: str = "",
         king_verdict: Any = None,
+        av_lag_s: float = 0.0,
     ) -> JudgeVerdictLike: ...
 
 
@@ -89,6 +91,7 @@ def judge_with_retry(
     retries: int,
     artifact_id: str = "",
     king_verdict: Any = None,
+    av_lag_s: float = 0.0,
 ) -> tuple[JudgeRecord | None, Any]:
     """Call the judge up to 1 + retries times; API/parse errors are judge failures, never miner failures.
 
@@ -97,6 +100,16 @@ def judge_with_retry(
     if judge is None or clip is None or not clip.is_file():
         return None, None
     last = "judge not called"
+    lag_kw: dict[str, Any] = {}
+    if av_lag_s > 0.0:
+        try:
+            params = inspect.signature(judge.judge_session).parameters
+        except (TypeError, ValueError):
+            params = {}
+        if "av_lag_s" in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        ):
+            lag_kw["av_lag_s"] = av_lag_s
     for attempt in range(1, retries + 2):
         try:
             verdict = judge.judge_session(
@@ -106,6 +119,7 @@ def judge_with_retry(
                 clip_id=clip_id,
                 artifact_id=artifact_id,
                 king_verdict=king_verdict,
+                **lag_kw,
             )
         except Exception as exc:  # judge backend error: judge failure, not a miner failure
             last = f"{type(exc).__name__}: {exc}"

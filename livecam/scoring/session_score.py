@@ -25,6 +25,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from livecam.common.schemas import GateOutcome
+from livecam.metrics.sync import CLOSURE_MIN_LETTERS, closure_axis_score
 from livecam.scoring.inputs import AnalysisRecord, JudgeRecord
 from livecam.scoring.policy import (
     AXES,
@@ -106,11 +107,28 @@ def _ge(v: float | None, thr: float) -> bool:
 
 
 def lag_measurement(a: AnalysisRecord, policy: PolicyConfig) -> tuple[bool, str]:
-    """(measured, why not): the A/V lag is a measurement only when the mouth moves, at least
-    `av_lag_min_sig_share` of the speech windows have a significant correlation peak (analyses that report
-    the share) and the lag lies inside the lag search window (a peak within `av_lag_boundary_ms` of its end is
-    "lag not measured": the true lag may lie beyond the window)."""
+    """(measured, why not): under `lip_sync_mode="closure"` requires a measured bilabial closure peak with
+    enough p/b/m letters inside the search window; under legacy correlation mode requires mouth movement,
+    >= `av_lag_min_sig_share` significant speech windows, and peak inside the search window."""
     g = policy.gates
+    search_max = a.av_lag_search_max_ms or g.av_lag_search_max_ms_default
+    if g.lip_sync_mode == "closure":
+        if a.lip_closure_score is None or a.lip_closure_lag_ms is None:
+            return False, "lip closure / A/V lag not measured (fail closed)"
+        if a.lip_closure_score <= 0.0:
+            return False, "A/V lag not measured: the mouth never follows the speech (fail closed)"
+        if a.lip_closure_pbm_count is not None and a.lip_closure_pbm_count < CLOSURE_MIN_LETTERS:
+            return False, (
+                f"A/V lag not measured: only {a.lip_closure_pbm_count} bilabial letters on visible face "
+                f"(at least {CLOSURE_MIN_LETTERS} needed)"
+            )
+        if a.lip_closure_lag_ms >= search_max - g.av_lag_boundary_ms:
+            return False, (
+                f"A/V lag not measured: closure peak at {a.lip_closure_lag_ms:.0f} ms is within "
+                f"{g.av_lag_boundary_ms:.0f} ms of the lag search end ({search_max:.0f} ms)"
+            )
+        return True, ""
+
     if a.av_lag_ms is None or a.lip_sync_corr is None:
         return False, "A/V lag not measured (fail closed)"
     if (a.lip_sync_score or 0.0) <= 0.0:
@@ -120,7 +138,6 @@ def lag_measurement(a: AnalysisRecord, policy: PolicyConfig) -> tuple[bool, str]
             f"A/V lag not measured: only {a.av_lag_sig_share:.0%} of the speech windows have a significant "
             f"mouth/speech correlation peak (at least {g.av_lag_min_sig_share:.0%} needed)"
         )
-    search_max = a.av_lag_search_max_ms or g.av_lag_search_max_ms_default
     if a.av_lag_ms >= search_max - g.av_lag_boundary_ms:
         return False, (
             f"A/V lag not measured: correlation peak at {a.av_lag_ms:.0f} ms is within "
@@ -129,12 +146,80 @@ def lag_measurement(a: AnalysisRecord, policy: PolicyConfig) -> tuple[bool, str]
     return True, ""
 
 
+def _effective_unique_fps(a: AnalysisRecord) -> float | None:
+    vals = [v for v in (a.unique_fps, a.raw_unique_fps) if v is not None]
+    return min(vals) if vals else None
+
+
+def _effective_dup_ratio(a: AnalysisRecord) -> float | None:
+    vals = [v for v in (a.dup_ratio, a.raw_dup_ratio) if v is not None]
+    return max(vals) if vals else None
+
+
+def _effective_freeze_s(a: AnalysisRecord) -> float | None:
+    vals = [v for v in (a.longest_freeze_s, a.raw_longest_freeze_s) if v is not None]
+    return max(vals) if vals else None
+
+
 def cv_gates(a: AnalysisRecord | None, policy: PolicyConfig) -> list[GateOutcome]:
     """Gates measured on the decoded recording (anti-cheat, real time, technical floor, full body)."""
     g = policy.gates
     if a is None:
         return [_gate("recording_analyzed", False, None, 1.0, "no recording analysis (fail closed)")]
     lag_ok, lag_why = lag_measurement(a, policy)
+    eff_fps = _effective_unique_fps(a)
+    eff_dup = _effective_dup_ratio(a)
+    if g.lip_sync_mode == "closure":
+        cl_thr = g.lip_closure_min if g.lip_closure_min is not None else 0.78
+        lip_gate = _gate(
+            "lip_closure",
+            lag_ok
+            and _ge(a.lip_closure_score, cl_thr)
+            and (a.lip_closure_pbm_count is None or a.lip_closure_pbm_count >= CLOSURE_MIN_LETTERS),
+            a.lip_closure_score,
+            cl_thr,
+            ""
+            if a.lip_closure_score is None
+            else (
+                f"bilabial closure P(p/b/m < vowel) at measured A/V lag {a.lip_closure_lag_ms} ms"
+                if lag_ok
+                else lag_why
+            ),
+        )
+        lag_val = a.lip_closure_lag_ms
+        lag_gate = _gate(
+            "av_lag",
+            lag_ok and lag_val is not None and lag_val <= g.av_lag_max_ms,
+            lag_val,
+            g.av_lag_max_ms,
+            lag_why
+            if not lag_ok
+            else "speech-to-lips delay of a live call via bilabial closure (ms, at most)",
+        )
+    else:
+        lip_gate = _gate(
+            "lip_sync_corr",
+            _ge(a.lip_sync_corr, g.lip_sync_corr_min) and (a.lip_sync_score or 0.0) > 0.0 and lag_ok,
+            a.lip_sync_corr,
+            g.lip_sync_corr_min,
+            ""
+            if a.lip_sync_corr is None
+            else (f"at measured A/V lag {a.av_lag_ms} ms" if lag_ok else lag_why),
+        )
+        lag_gate = _gate(
+            "av_lag",
+            lag_ok and a.av_lag_ms is not None and a.av_lag_ms <= g.av_lag_max_ms,
+            a.av_lag_ms,
+            g.av_lag_max_ms,
+            lag_why
+            if not lag_ok
+            else (
+                "speech-to-lips delay of a live call (ms, at most"
+                + ("; median of the speech windows" if a.av_lag_sig_share is not None else "")
+                + (f", drift {a.av_lag_drift_ms:.0f} ms" if a.av_lag_drift_ms is not None else "")
+                + ")"
+            ),
+        )
     out = [
         _gate("face_present", _ge(a.face_rate, g.face_present_min), a.face_rate, g.face_present_min),
         _gate(
@@ -152,29 +237,8 @@ def cv_gates(a: AnalysisRecord | None, policy: PolicyConfig) -> list[GateOutcome
             a.blinks_per_min,
             g.blinks_per_min_min,
         ),
-        _gate(
-            "lip_sync_corr",
-            _ge(a.lip_sync_corr, g.lip_sync_corr_min) and (a.lip_sync_score or 0.0) > 0.0 and lag_ok,
-            a.lip_sync_corr,
-            g.lip_sync_corr_min,
-            ""
-            if a.lip_sync_corr is None
-            else (f"at measured A/V lag {a.av_lag_ms} ms" if lag_ok else lag_why),
-        ),
-        _gate(
-            "av_lag",
-            lag_ok and a.av_lag_ms is not None and a.av_lag_ms <= g.av_lag_max_ms,
-            a.av_lag_ms,
-            g.av_lag_max_ms,
-            lag_why
-            if not lag_ok
-            else (
-                "speech-to-lips delay of a live call (ms, at most"
-                + ("; median of the speech windows" if a.av_lag_sig_share is not None else "")
-                + (f", drift {a.av_lag_drift_ms:.0f} ms" if a.av_lag_drift_ms is not None else "")
-                + ")"
-            ),
-        ),
+        lip_gate,
+        lag_gate,
         _gate(
             "live_start",
             a.live_start_ms is not None and a.live_start_ms <= g.live_start_max_ms,
@@ -184,11 +248,11 @@ def cv_gates(a: AnalysisRecord | None, policy: PolicyConfig) -> list[GateOutcome
             if a.live_start_ms is None
             else "time to live frame: first moving frame − start of the companion's first word (ms, at most)",
         ),
-        _gate("unique_fps", _ge(a.unique_fps, g.unique_fps_min), a.unique_fps, g.unique_fps_min),
+        _gate("unique_fps", _ge(eff_fps, g.unique_fps_min), eff_fps, g.unique_fps_min),
         _gate(
             "encoded_dup_ratio",
-            a.dup_ratio is not None and a.dup_ratio <= g.dup_ratio_max,
-            a.dup_ratio,
+            eff_dup is not None and eff_dup <= g.dup_ratio_max,
+            eff_dup,
             g.dup_ratio_max,
         ),
         _gate(
@@ -214,6 +278,19 @@ def cv_gates(a: AnalysisRecord | None, policy: PolicyConfig) -> list[GateOutcome
             ),
         ),
     ]
+    if g.max_freeze_s is not None:
+        freeze_s = _effective_freeze_s(a)
+        out.append(
+            _gate(
+                "max_freeze_s",
+                freeze_s is not None and freeze_s <= g.max_freeze_s,
+                freeze_s,
+                g.max_freeze_s,
+                ""
+                if freeze_s is None
+                else "longest consecutive frozen/duplicate frame run (s, at most)",
+            )
+        )
     return out
 
 
@@ -261,14 +338,23 @@ def compute_axes(a: AnalysisRecord, j: JudgeRecord, policy: PolicyConfig) -> dic
     span = max(1e-9, p.face_quality_hi - p.face_quality_lo)
     tech = clamp01(((face_quality(a, policy) or 0.0) - p.face_quality_lo) / span)
     realism = p.missing_realism if j.realism is None else clamp01(j.realism)
-    lip = clamp01(a.lip_sync_score or 0.0)
+    if policy.gates.lip_sync_mode == "closure":
+        lip = (
+            clamp01(closure_axis_score(a.lip_closure_score) * face_rate)
+            if a.lip_closure_score is not None
+            else 0.0
+        )
+        lag_ms = a.lip_closure_lag_ms
+    else:
+        lip = clamp01(a.lip_sync_score or 0.0)
+        lag_ms = a.av_lag_ms
     nonrigid = clamp01(((a.nonrigid_p90 or 0.0) - p.nonrigid_lo) / max(1e-9, p.nonrigid_span))
-    fps = clamp01((a.unique_fps or 0.0) / max(1e-9, p.target_fps))
-    if a.av_lag_ms is None or face_rate < p.latency_min_face_rate or lip <= 0.0:
+    fps = clamp01((_effective_unique_fps(a) or 0.0) / max(1e-9, p.target_fps))
+    if lag_ms is None or face_rate < p.latency_min_face_rate or lip <= 0.0:
         latency = 0.0  # no face / mouth never moves: latency is undefined, not perfect
     else:
         latency = clamp01(
-            1.0 - (a.av_lag_ms - p.latency_best_ms) / max(1e-9, p.latency_zero_ms - p.latency_best_ms)
+            1.0 - (lag_ms - p.latency_best_ms) / max(1e-9, p.latency_zero_ms - p.latency_best_ms)
         )
     ident = (
         0.0
@@ -403,6 +489,11 @@ def score_session(ev: SessionEvidence, policy: PolicyConfig) -> SessionScore:
     axes = compute_axes(ev.analysis, ev.judge, policy)
     d_scores = ev.judge.directive_scores()
     credited = ev.judge.credited_directive_scores()  # rubric v4: partial attempts earn no segment action
+    seg_lip = (
+        ev.analysis.lip_closure_segments or ev.analysis.segment_lip
+        if policy.gates.lip_sync_mode == "closure"
+        else ev.analysis.segment_lip
+    )
     return SessionScore(
         status="ok",
         gates=gates,
@@ -410,7 +501,7 @@ def score_session(ev: SessionEvidence, policy: PolicyConfig) -> SessionScore:
         axes=axes,
         action=axes["D"],
         q_non_action=round(non_action_quality(axes, policy), 6),
-        segment_q_non_action=segment_non_action(axes, ev.analysis.segment_lip, policy),
+        segment_q_non_action=segment_non_action(axes, seg_lip, policy),
         segment_action=segment_actions(
             credited, ev.directive_starts_ms, ev.duration_ms, axes["D"], policy.n_segments
         ),

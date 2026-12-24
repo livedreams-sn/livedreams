@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from livecam.common.schemas import STREAM_HEIGHT, STREAM_WIDTH
+from livecam.metrics.align import load_tape_letters
 from livecam.metrics.assets import CvAssets, resolve_cv_assets
 from livecam.metrics.body import BodyTracker
 from livecam.metrics.face import FaceObs, FaceTracker, blink_count, nonrigid_series
@@ -43,6 +44,7 @@ from livecam.metrics.sync import (
     MOUTH_STATIC_STD,
     LagWindow,
     best_lag,
+    lip_closure,
     lip_sync,
     mask_envelope,
     read_wav_mono,
@@ -90,6 +92,17 @@ class RecordingAnalysis:
     # like `face_quality_rel`, but the 25th percentile of the face samples instead of their median: a clean
     # portrait shown for a part of the call does not hide the faces of the rest
     face_quality_rel_p25: float | None = None
+    # Bilabial lip-closure sync (`p/b/m` < vowels) over forced-aligned companion letters (audit/b, 2026-12-24)
+    lip_closure_score: float | None = None
+    lip_closure_lag_ms: float | None = None
+    lip_closure_pbm_count: int | None = None
+    lip_closure_segments: tuple[float, ...] = ()
+    # Longest consecutive duplicate/frozen span on the decoded recording timeline (seconds)
+    longest_freeze_s: float | None = None
+
+
+# Guard against excessive face-exempt intervals hiding a no-face stream on long recordings.
+MIN_NON_EXEMPT_FACE_S = 10.0
 
 
 @dataclass(frozen=True)
@@ -143,6 +156,8 @@ def analyze_recording(
     exclude_intervals: Sequence[tuple[float, float]] = (),
     speech_start_s: float | None = None,
     face_exempt_intervals: Sequence[tuple[float, float]] = (),
+    head_occluded_intervals: Sequence[tuple[float, float]] = (),
+    letters: Sequence[Sequence[object]] = (),
 ) -> RecordingAnalysis:
     """Analyse one session recording against its tape (companion audio, duration) and persona portrait.
 
@@ -161,7 +176,8 @@ def analyze_recording(
     return analyze_recording_report(
         mp4, companion_wav=companion_wav, duration_s=duration_s, portrait=portrait, n_segments=n_segments,
         config=config, assets=assets, exclude_intervals=exclude_intervals, speech_start_s=speech_start_s,
-        face_exempt_intervals=face_exempt_intervals,
+        face_exempt_intervals=face_exempt_intervals, head_occluded_intervals=head_occluded_intervals,
+        letters=letters,
     ).analysis
 
 
@@ -283,6 +299,8 @@ def analyze_recording_report(
     exclude_intervals: Sequence[tuple[float, float]] = (),
     speech_start_s: float | None = None,
     face_exempt_intervals: Sequence[tuple[float, float]] = (),
+    head_occluded_intervals: Sequence[tuple[float, float]] = (),
+    letters: Sequence[Sequence[object]] = (),
 ) -> RecordingReport:
     import cv2
 
@@ -373,7 +391,9 @@ def analyze_recording_report(
                         next_qi += 1
             if i in plan.pose:
                 t0 = time.perf_counter()
-                bo = body(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+                pts_i = float(ft.pts_s[i]) if i < ft.n_frames else last_pts
+                head_occ = any(a <= pts_i < b for a, b in head_occluded_intervals)
+                bo = body(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), allow_head_occluded=head_occ)
                 body_full.append(bool(bo is not None and bo.full_body))
                 if bo is not None:
                     body_h.append(bo.height_ratio)
@@ -398,13 +418,18 @@ def analyze_recording_report(
 
     t = time.perf_counter()
     found = np.isfinite(mouth)
-    # face_rate ignores the spans where the tape asks for a pose that may hide the face (pose directives)
+    # face_rate ignores the spans where the tape asks for a pose or over-head undress that may hide the face;
+    # guard against abuse if exemptions cover nearly the entire call on a >= 20 s recording
     keep = np.ones(n, dtype=bool)
     if face_exempt_intervals and n:
         ts = np.arange(n) / cfg.sample_fps
         for a, b in face_exempt_intervals:
             keep &= ~((ts >= a) & (ts < b))
-    face_rate = float(found[keep].mean()) if keep.any() else (float(found.mean()) if n else 0.0)
+    non_exempt_s = float(keep.sum()) / cfg.sample_fps if cfg.sample_fps > 0 else 0.0
+    if keep.any() and (duration_s < 20.0 or non_exempt_s >= MIN_NON_EXEMPT_FACE_S):
+        face_rate = float(found[keep].mean())
+    else:
+        face_rate = float(found.mean()) if n else 0.0
     pcm, sr = read_wav_mono(companion_wav)
     env = speech_envelope(pcm, sr, cfg.sample_fps, n)
     if exclude_intervals:
@@ -424,6 +449,19 @@ def analyze_recording_report(
         lip_mouth[plan.sample_t < live.live_at_s] = np.nan
     min_lag = max(MIN_LAG_S, live.live_start_ms / 1000.0 - LIVE_LAG_TOLERANCE_S)
     lip = lip_sync(env, lip_mouth, cfg.sample_fps, n_segments, min_lag_s=min_lag)
+    active_letters: Sequence[Sequence[object]] = letters or load_tape_letters(companion_wav.parent)
+    cl = (
+        lip_closure(
+            lip_mouth,
+            cfg.sample_fps,
+            active_letters,
+            n_segments,
+            exclude_intervals=exclude_intervals,
+            min_lag_s=min_lag,
+        )
+        if active_letters
+        else None
+    )
     fin_mouth = mouth[np.isfinite(mouth)]
     old = (best_lag(env, mouth, cfg.sample_fps)
            if len(fin_mouth) and float(np.std(fin_mouth)) >= MOUTH_STATIC_STD else None)
@@ -431,6 +469,23 @@ def analyze_recording_report(
     nr90 = float(np.nanpercentile(nr, 90)) if np.isfinite(nr).any() else 0.0
     blinks = blink_count(eye) * 60.0 / max(1.0, duration_s)
     dup_ratio, longest = dups.ratio, dups.longest_run
+    # Measure the longest consecutive duplicate run in seconds on the frame PTS timeline
+    longest_freeze_s = 0.0
+    dup_flags = dups.flags
+    if len(dup_flags) and ft.n_frames:
+        run_start: float | None = None
+        for idx_f, is_dup in enumerate(dup_flags):
+            t_prev = float(ft.pts_s[min(idx_f, ft.n_frames - 1)])
+            t_cur = float(ft.pts_s[min(idx_f + 1, ft.n_frames - 1)])
+            if is_dup:
+                if run_start is None:
+                    run_start = t_prev
+                longest_freeze_s = max(longest_freeze_s, max(0.0, t_cur - run_start))
+            else:
+                run_start = None
+    elif longest > 0:
+        eff_fps = frames_decoded / max(1e-6, duration_s)
+        longest_freeze_s = longest / max(1.0, eff_fps)
     unique_fps = frames_decoded / max(1e-6, duration_s) * (1.0 - dup_ratio)
     identity: float | None = None
     id_p10: float | None = None
@@ -466,6 +521,11 @@ def analyze_recording_report(
         av_lag_drift_ms=round(lip.drift_ms, 1),
         av_lag_sig_share=round(lip.sig_share, 4),
         face_quality_rel_p25=_r(rel_p25),
+        lip_closure_score=None if cl is None else round(cl.score, 4),
+        lip_closure_lag_ms=None if cl is None else round(cl.lag_ms, 1),
+        lip_closure_pbm_count=None if cl is None else int(cl.pbm_count),
+        lip_closure_segments=() if cl is None else tuple(round(s, 4) for s in cl.segments),
+        longest_freeze_s=round(longest_freeze_s, 3),
     )
     return RecordingReport(
         analysis=analysis,

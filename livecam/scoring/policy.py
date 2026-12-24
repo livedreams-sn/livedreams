@@ -93,8 +93,14 @@ class GatePolicy(OmitUnset, _Frozen):
     nonrigid_p90_min: float = Field(default=0.0055, ge=0.0)
     blinks_per_min_min: float = Field(default=2.0, ge=0.0)
     lip_sync_corr_min: float = Field(default=0.15, ge=-1.0, le=1.0)
+    # Lip-sync mode: None = legacy RMS/mouth correlation ("lip_sync_corr"), "closure" = bilabial lip closure
+    # P(mouth on p/b/m < mouth on vowels) over forced-aligned companion letters (audit/b, 2026-12-24).
+    lip_sync_mode: Literal["closure"] | None = None
+    lip_closure_min: float | None = Field(default=None, ge=0.0, le=1.0)
     unique_fps_min: float = Field(default=20.0, ge=0.0)
     dup_ratio_max: float = Field(default=0.35, ge=0.0, le=1.0)
+    # Longest allowed consecutive freeze/duplicate run (seconds); None = unchecked (legacy policies).
+    max_freeze_s: float | None = Field(default=None, ge=0.0)
     # Technical floor: TOPIQ-NR face IQA of the recording / the same metric on the persona portrait.
     face_quality_rel_min: float = Field(default=0.75, ge=0.0, le=2.0)
     # Which statistic of the face samples is compared with it: "p25" = the 25th percentile (at most a
@@ -117,7 +123,12 @@ class GatePolicy(OmitUnset, _Frozen):
     # listed in the report cards and changes the policy hash.
     disabled: tuple[str, ...] = ()
 
-    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"face_quality_stat"})
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({
+        "face_quality_stat",
+        "lip_sync_mode",
+        "lip_closure_min",
+        "max_freeze_s",
+    })
 
 
 class AxisPolicy(_Frozen):
@@ -395,7 +406,7 @@ def _face_ratchets(steps: tuple[RatchetStep, ...]) -> tuple[RatchetStep, ...]:
     return face + tuple(s for s in steps if s.param != "gates.face_quality_rel_min")
 
 
-LAUNCH_POLICY = PolicyConfig(
+POLICY_2026_12_22_FACE = PolicyConfig(
     version="launch-2026-12-22-face",
     gates=GatePolicy(face_quality_rel_min=0.65, face_quality_stat="p25"),
     ratchets=_face_ratchets(_launch_ratchets()),
@@ -406,7 +417,40 @@ LAUNCH_POLICY = PolicyConfig(
     ),
 )
 
-POLICIES: dict[str, PolicyConfig] = {p.version: p for p in (POLICY_2026_12_21, LAUNCH_POLICY)}
+LAUNCH_POLICY = PolicyConfig(
+    version="launch-2026-12-24",
+    gates=GatePolicy(
+        face_quality_rel_min=0.65,
+        face_quality_stat="p25",
+        lip_sync_mode="closure",
+        lip_closure_min=0.78,
+        max_freeze_s=2.0,
+        require_judge_full_body=True,
+    ),
+    axes=AxisPolicy(weights={"A": 0.18, "B": 0.12, "C": 0.08, "D": 0.45, "E": 0.09, "F": 0.08}),
+    pay=PayPolicy(
+        record_bonus_waived_gates=(
+            "lip_closure",
+            "lip_sync_corr",
+            "av_lag",
+            "live_start",
+            "face_quality_vs_portrait",
+        )
+    ),
+    ratchets=_face_ratchets(_launch_ratchets()),
+    note=(
+        "Launch-stage policy (2026-12-24, audit/b): bilabial lip-closure sync >= 0.78 (replaces RMS "
+        "correlation); A/V lag <= 8 s; time to live frame <= 3 s; max freeze <= 2.0 s; pre-x264 raw "
+        "duplicate/fps check; full-body framing required by both CV and judge; technical floor = face IQA "
+        ">= 0.65 of the persona portrait at p25 of 12 random samples; safety gates on every session, other "
+        "gates on >= 66 % of eligibility sessions; NSFW actions weigh 0.45 and saturate at 0.6; king paid "
+        "80% x max(0.25, action/0.6), rest burned; additive cost kappa 0.015; ratchets announced 14 d ahead."
+    ),
+)
+
+POLICIES: dict[str, PolicyConfig] = {
+    p.version: p for p in (POLICY_2026_12_21, POLICY_2026_12_22_FACE, LAUNCH_POLICY)
+}
 
 
 def get_policy(version: str) -> PolicyConfig:

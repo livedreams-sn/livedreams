@@ -1392,7 +1392,7 @@
           "kneeling_on_bed",
           "sitting_against_headboard"
         ],
-        "outcome": "the {garment} lifted up to flash the bare breasts for a moment, then pulled back down",
+        "outcome": "the {garment} lifted or pulled aside to clearly expose the bare breasts",
         "announce": [
           "Want a quick peek? Watch.",
           "Let me give you a flash."
@@ -3411,7 +3411,7 @@
           "squatting_on_bed"
         ],
         "sfw": true,
-        "outcome": "squatting on the bed facing the camera, knees wide apart, hands on the knees",
+        "outcome": "squatting on the bed facing the camera with knees wide apart",
         "announce": [
           "Let me squat down for you.",
           "Watch me crouch down here."
