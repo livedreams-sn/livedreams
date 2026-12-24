@@ -166,9 +166,15 @@ def align_tape_letters(
         if s1 <= s0 + 160:
             continue
         seg = torchaudio.functional.resample(audio[:, s0:s1], sr, bundle.sample_rate)
+        tokens = tokenizer(words)
         with torch.inference_mode():
             emission, _ = model(seg)
-            spans = aligner(emission[0], tokenizer(words))
+            try:
+                spans = aligner(emission[0], tokens)
+            except RuntimeError:
+                # Short / clipped utterances can have more target chars than CTC frames; skip that line
+                # rather than crashing the recording analysis.
+                continue
         ratio = seg.shape[1] / max(1, emission.shape[1]) / bundle.sample_rate
         for word, sp in zip(words, spans, strict=True):
             for ch_tok, tok_span in zip(word, sp, strict=True):
