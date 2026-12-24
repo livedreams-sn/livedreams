@@ -93,8 +93,8 @@ def align_tape_letters(
 ) -> list[LetterSpan]:
     """Run `torchaudio.pipelines.MMS_FA` forced alignment over `companion_audio.wav` + `timeline.jsonl`."""
     import numpy as np
-    import torch  # type: ignore[import-not-found]
-    import torchaudio  # type: ignore[import-not-found]
+    import torch
+    import torchaudio
 
     wav_path = tape_dir / "companion_audio.wav"
     timeline_path = tape_dir / "timeline.jsonl"

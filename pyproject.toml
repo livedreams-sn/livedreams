@@ -118,6 +118,8 @@ module = [
     "mediapipe",
     "mediapipe.*",
     "pyiqa",
+    "torchaudio",
+    "torchaudio.*",
     "opentelemetry",
     "opentelemetry.*",
 ]

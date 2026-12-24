@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import inspect
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
@@ -102,6 +102,7 @@ def judge_with_retry(
     last = "judge not called"
     lag_kw: dict[str, Any] = {}
     if av_lag_s > 0.0:
+        params: Mapping[str, inspect.Parameter]
         try:
             params = inspect.signature(judge.judge_session).parameters
         except (TypeError, ValueError):
