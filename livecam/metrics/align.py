@@ -8,7 +8,9 @@ dependency, run once per tape during tape generation or analysis).
 from __future__ import annotations
 
 import json
+import os
 import re
+import threading
 import wave
 from collections.abc import Sequence
 from pathlib import Path
@@ -16,6 +18,24 @@ from typing import Any
 
 LETTERS_FILENAME = "letters.json"
 LetterSpan = tuple[str, float, float, float]  # (char, start_s, end_s, confidence)
+
+_MMS_LOCK = threading.Lock()
+_MMS_CACHE: tuple[Any, Any] | None = None
+
+
+def _get_mms_bundle_and_model() -> tuple[Any, Any]:
+    """Load `torchaudio.pipelines.MMS_FA` once per process (thread-safe; ~1.2 GB weights)."""
+    global _MMS_CACHE
+    if _MMS_CACHE is not None:
+        return _MMS_CACHE
+    with _MMS_LOCK:
+        if _MMS_CACHE is None:
+            import torchaudio
+
+            bundle = torchaudio.pipelines.MMS_FA
+            model = bundle.get_model(with_star=False)
+            _MMS_CACHE = (bundle, model)
+        return _MMS_CACHE
 
 
 def parse_letters(raw: Sequence[Sequence[Any]]) -> list[LetterSpan]:
@@ -79,7 +99,7 @@ def save_tape_letters(tape_dir: Path, letters: Sequence[Sequence[Any]]) -> Path:
         [str(c), round(float(a), 3), round(float(b), 3), round(float(conf), 3)]
         for c, a, b, conf in letters
     ]
-    tmp = out.with_suffix(".json.tmp")
+    tmp = out.with_name(f".{out.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
     tmp.replace(out)
     return out
@@ -92,31 +112,13 @@ def align_tape_letters(
     model: Any = None,
 ) -> list[LetterSpan]:
     """Run `torchaudio.pipelines.MMS_FA` forced alignment over `companion_audio.wav` + `timeline.jsonl`."""
-    import numpy as np
-    import torch
-    import torchaudio
-
     wav_path = tape_dir / "companion_audio.wav"
     timeline_path = tape_dir / "timeline.jsonl"
     if not wav_path.is_file() or not timeline_path.is_file():
         return []
 
-    if bundle is None:
-        bundle = torchaudio.pipelines.MMS_FA
-    if model is None:
-        model = bundle.get_model(with_star=False)
-
-    with wave.open(str(wav_path)) as w:
-        sr = w.getframerate()
-        ch = w.getnchannels()
-        pcm = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768.0
-        if ch > 1:
-            pcm = pcm.reshape(-1, ch).mean(axis=1)
-    audio = torch.from_numpy(pcm)[None]
-    aligner = bundle.get_aligner()
-    tokenizer = bundle.get_tokenizer()
-
-    out: list[LetterSpan] = []
+    # Parse alignment events first so tapes without `companion_alignment` never pay the model load cost.
+    segments: list[tuple[list[str], float, float]] = []
     for line in timeline_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
@@ -133,6 +135,33 @@ def align_tape_letters(
             continue
         t0 = max(0.0, float(raw_words[0]["start_ms"]) / 1000.0 - 0.05)
         t1 = float(raw_words[-1]["end_ms"]) / 1000.0 + 0.15
+        segments.append((words, t0, t1))
+    if not segments:
+        return []
+
+    import numpy as np
+    import torch
+    import torchaudio
+
+    if bundle is None or model is None:
+        cached_bundle, cached_model = _get_mms_bundle_and_model()
+        if bundle is None:
+            bundle = cached_bundle
+        if model is None:
+            model = cached_model
+
+    with wave.open(str(wav_path)) as w:
+        sr = w.getframerate()
+        ch = w.getnchannels()
+        pcm = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768.0
+        if ch > 1:
+            pcm = pcm.reshape(-1, ch).mean(axis=1)
+    audio = torch.from_numpy(pcm)[None]
+    aligner = bundle.get_aligner()
+    tokenizer = bundle.get_tokenizer()
+
+    out: list[LetterSpan] = []
+    for words, t0, t1 in segments:
         s0, s1 = int(t0 * sr), min(audio.shape[1], int(t1 * sr))
         if s1 <= s0 + 160:
             continue
