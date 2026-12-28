@@ -30,7 +30,9 @@ Sandbox rules (sandbox-v1, [policy §6d](../scoring-policy.md)):
 - your workspace is `$SIM` (`/root/sim`): your files are in `$SIM/model`, a copy of the validator's code and a
   Python 3.12 venv are in `$SIM/code` and `$SIM/hvenv` (you may use or extend them); put weights and builds in
   `$SIM` and declare their size in `min_disk_gb`;
-- the base image is the Lium PyTorch template (Ubuntu 24.04, CUDA 13, Python 3.12, torch); need something else →
+- the base image is the Lium PyTorch template (Ubuntu 24.04, CUDA 13, Python 3.12, torch) plus the system packages
+  of the install command in §3 (ffmpeg, tesseract, libgl1, libegl1, libgles2, libglib2.0); any other package your
+  model needs → `apt-get install` it in `setup.sh` (it stays for `serve.sh`); a different base →
   declare `image` (a `docker save` tar with its assets, or a pinned pull) and run setup/serve inside it;
 - no Docker inside, no downloads at serve time (`HF_HUB_OFFLINE=1`), `$HOME=/root` writable, `/tmp` 16 GB;
 - the persona portrait arrives in `session_start` (a data URI) — there are no portraits on disk;

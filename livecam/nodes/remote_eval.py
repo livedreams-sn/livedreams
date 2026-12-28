@@ -90,6 +90,7 @@ from livecam.nodes.probe import (
 from livecam.nodes.reaper import latch_blocks_start, termination_hours_for, touch_heartbeat
 from livecam.nodes.reference_check import reference_replay
 from livecam.nodes.sandbox_node import (
+    BASE_APT_PACKAGES,
     SANDBOX_ASSET_ROOTS,
     SB_ADAPTER,
     SB_PY,
@@ -792,11 +793,20 @@ def harness_setup_script(remote: str, *, sandbox: bool = False) -> str:
     # sandbox: the venv's CPython lives on the Docker volume (SB_PY), so the miner's copy of the venv
     # (`$SIM/hvenv` in its containers) finds its interpreter at the same path, mounted read-only
     managed = f"export UV_PYTHON_INSTALL_DIR={SB_PY} UV_PYTHON_PREFERENCE=only-managed\n" if sandbox else ""
+    # before the node's file system becomes the base image of the miner's containers
+    packages = (
+        f"""NEED=""
+for p in {" ".join(BASE_APT_PACKAGES)}; do dpkg -s "$p" >/dev/null 2>&1 || NEED="$NEED $p"; done
+[ -z "$NEED" ] || (apt-get update -qq && apt-get install -y -qq $NEED >/dev/null)
+"""
+        if sandbox
+        else ""
+    )
     return f"""set -e
 export DEBIAN_FRONTEND=noninteractive
 {managed}command -v ffmpeg >/dev/null || (apt-get update -qq && apt-get install -y -qq ffmpeg >/dev/null)
 command -v curl >/dev/null || (apt-get update -qq && apt-get install -y -qq curl >/dev/null)
-if [ ! -x {remote}/hvenv/bin/python ]; then
+{packages}if [ ! -x {remote}/hvenv/bin/python ]; then
   rm -rf {remote}/hvenv  # a venv whose interpreter is gone (e.g. a moved managed Python) is rebuilt
   command -v uv >/dev/null || (curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null)
   export PATH="$HOME/.local/bin:$PATH"

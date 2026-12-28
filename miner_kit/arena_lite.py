@@ -32,6 +32,7 @@ from livecam.artifact.crypto import (
 from livecam.artifact.inspector import inspect_unsealed_tar
 from livecam.common.hashing import canonical_json, sha256_bytes
 from livecam.common.schemas import ChainCommitV2, GpuSetup, ModelPriceEntry, PixelFormat, PriceTable
+from livecam.nodes.sandbox_node import BASE_APT_PACKAGES
 from livecam.pricing.formula import quote_setup
 from livecam.publish.report_cards import (
     GateLine,
@@ -108,7 +109,7 @@ def _cv_assets_problem() -> str | None:
 
 def environment_problems() -> list[str]:
     """What `arena-lite run` needs and this machine lacks, each with the command that fixes it."""
-    apt = "sudo apt-get install -y ffmpeg tesseract-ocr libgl1 libegl1 libgles2 libglib2.0-0t64"
+    apt = f"sudo apt-get install -y {' '.join(BASE_APT_PACKAGES)}"
     sync = "uv sync --frozen --extra dev --extra metrics --extra iqa"
     out: list[str] = []
     for tool in ("ffmpeg", "ffprobe"):

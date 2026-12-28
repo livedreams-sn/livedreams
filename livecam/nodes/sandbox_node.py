@@ -85,6 +85,12 @@ POD_ENV_KEEP = (
     "SHELL",
     "PYTHONUNBUFFERED",
 )
+# System packages of the base image besides the Lium template. The miner guide has miners install exactly these on
+# the pod where they run `arena-lite sandbox`, and that pod's file system is their base image: without the same
+# packages here an adapter passes on their pod and crashes on ours (MediaPipe loads libGLESv2 at run time).
+BASE_APT_PACKAGES = (
+    "ffmpeg", "tesseract-ocr", "libgl1", "libegl1", "libgles2", "libglib2.0-0t64",
+)  # fmt: skip
 # Contents excluded from the imported root file system (the directories stay): pseudo file systems, the node's
 # Docker volume (the validator's sandbox directories), /root (the validator's harness, tapes and results),
 # runtime state and temporary files.
