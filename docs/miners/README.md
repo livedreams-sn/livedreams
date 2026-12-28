@@ -308,8 +308,8 @@ repository public until your report card is out: one that stays unreadable for 3
 ## 6. What happens next
 
 The validator publishes for every window — shown on [subnet.livedreams.ai](https://subnet.livedreams.ai) → Miners tab
-(opens with mining); the raw files are in the validator's public bucket under `windows/<id>/`:
-- `windows/queue.json` (not per window, refreshed every 10 minutes) — every commitment we have read: accepted and
+(being built); the raw files are already public at `https://arena.livedreams.ai/windows/<id>/`:
+- [`windows/queue.json`](https://arena.livedreams.ai/windows/queue.json) (not per window, refreshed every 10 minutes) — every commitment we have read: accepted and
   waiting, already evaluated, or invalid and why. **Check it about 15 minutes after you commit.** An invalid
   commitment does not use up your hotkey: fix it and commit again. An accepted one is final;
 - `seed_commitment.json` — the hash of the window's secret seed, published before the cut-off and revealed

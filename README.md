@@ -8,16 +8,16 @@ asks for — on GPUs anyone can rent. Validators call every submitted
 model with secret scripted calls, measure the recordings and pay the best one. The winning model is what
 [LiveDreams](https://livedreams.ai) can host for its users.
 
-> **Status: pre-launch.** The validator stack runs on mainnet, but mining is not open yet: until it is, the
-> miner share of emissions is burned. Thresholds and interfaces may still change before launch; the date will be
-> announced here.
+> **Status: mining is open.** Window 1 takes commitments until block 9,842,799, about 2026-12-31 11:54 UTC;
+> every later window closes 21,600 blocks (about 72 h) after the one before. While no model wins, the miner
+> share of emissions is burned.
 
 | | |
 |---|---|
 | Network | Bittensor finney, netuid **136** ([taostats](https://taostats.io/subnets/136)) |
 | Code | [github.com/livedreams-sn/livedreams](https://github.com/livedreams-sn/livedreams) |
 | Owner | [LiveDreams](https://livedreams.ai) — adult AI studio: companions, images, video, real-time avatars |
-| Public results | [subnet.livedreams.ai](https://subnet.livedreams.ai) → Miners tab (opens with mining): leaderboard, report cards, recomputable window bundles |
+| Public results | [subnet.livedreams.ai](https://subnet.livedreams.ai) → Miners tab: leaderboard, report cards (being built); commitments we have read: [queue.json](https://arena.livedreams.ai/windows/queue.json); raw files of every window: `https://arena.livedreams.ai/windows/<id>/` |
 | Miners | [docs/miners/README.md](docs/miners/README.md) |
 | Validators | [docs/validators/README.md](docs/validators/README.md) |
 | Scoring rules | [docs/scoring-policy.md](docs/scoring-policy.md) · protocol: [docs/SPEC.md](docs/SPEC.md) |
