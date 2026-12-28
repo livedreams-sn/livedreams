@@ -191,6 +191,12 @@ A session that fails one gate scores 0 on everything. The usual reasons:
 | `no_canned_clips` | the same footage as in one of your earlier calls |
 | `session_completed` | a crash, a wrong frame size, binary messages, or JSON over 64 KiB |
 
+**Generate faster than real time, or the lips fail.** The lips are checked at one delay for the whole call. A model that
+is only a little too slow falls further and further behind the voice, and then no single delay fits. We saw it on Realita
+at 768p on 8× RTX 5090: 17 frames took 0.75 s instead of 0.71 s, the delay grew from 3 to 7 s within a minute, and all 12
+calls failed `lip_closure`, although the lips did follow the words. Leave a margin of 10 % or more: rented nodes differ
+in speed. If you do fall behind, drop frames to catch up instead of letting the delay grow.
+
 ## 3. Check it locally
 
 Install (Ubuntu 24.04; on a Mac: `brew install ffmpeg tesseract uv` and skip `apt-get`):

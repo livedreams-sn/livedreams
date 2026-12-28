@@ -219,12 +219,18 @@ def run_weight_setter(
             window_id=plan.window_id,
         )
     except Exception as exc:
+        # the chain's own rate limit (weights were set minutes ago, e.g. by hand): nothing was sent,
+        # the next pass sends this vector
+        limited = "rate limit" in str(exc).lower()
         if not cfg.dry_run:
-            state["last_attempt"]["status"] = "failed"
+            state["last_attempt"]["status"] = "rate_limited" if limited else "failed"
             state["last_attempt"]["error"] = str(exc)[:300]
             save_state(cfg.state_path, state)
         return WeightSetterOutcome(
-            action="failed", reason=f"submit raised: {exc}"[:300], plan=plan, state=state
+            action="skipped_recent" if limited else "failed",
+            reason=f"{'not sent' if limited else 'submit raised'}: {exc}"[:300],
+            plan=plan,
+            state=state,
         )
 
     if cfg.dry_run:

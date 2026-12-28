@@ -24,8 +24,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from livecam.common.lip_closure_score import CLOSURE_MIN_LETTERS, closure_axis_score
 from livecam.common.schemas import GateOutcome
-from livecam.metrics.sync import CLOSURE_MIN_LETTERS, closure_axis_score
 from livecam.scoring.inputs import AnalysisRecord, JudgeRecord
 from livecam.scoring.policy import (
     AXES,

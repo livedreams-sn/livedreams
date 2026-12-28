@@ -40,6 +40,8 @@ from pathlib import Path
 
 import numpy as np
 
+from livecam.common.lip_closure_score import CLOSURE_MIN_LETTERS, closure_axis_score
+
 MIN_LAG_S = -0.12
 MAX_LAG_S = 12.0  # 2026-12-20: was 8 s, where a real 8x model's peak sat on the boundary (O1, F14)
 BOUNDARY_S = 0.25  # a peak this close to MAX_LAG_S may lie beyond the window: "lag not measured"
@@ -72,11 +74,8 @@ LAG_SNAP_S = 0.5  # the window median is snapped to the whole-call correlation p
 CLOSURE_CLOSED_CHARS = "pbm"
 CLOSURE_OPEN_CHARS = "aeiou"
 CLOSURE_REACH_S = 0.045  # tightest mouth opening within ±45 ms of the letter span
-CLOSURE_MIN_LETTERS = 5  # minimum p/b/m and vowel observations on a visible face
 CLOSURE_MIN_CONFIDENCE = 0.5  # minimum forced-aligner confidence
 CLOSURE_TIE_DELTA = 0.01  # scores within this of the best tie; earliest lag wins
-CLOSURE_BASE_SCORE = 0.50  # chance level (unaligned voice)
-CLOSURE_EXCELLENT_SCORE = 0.90  # score >= 0.90 maps to axis B = 1.0
 
 
 def read_wav_mono(path: Path) -> tuple[np.ndarray, int]:
@@ -395,12 +394,6 @@ class LipClosure:
             and self.vowel_count >= CLOSURE_MIN_LETTERS
             and not self.at_boundary
         )
-
-
-def closure_axis_score(closure: float) -> float:
-    """Map raw bilabial closure probability [0.50 .. 0.90] -> axis B [0.0 .. 1.0]."""
-    span = max(1e-6, CLOSURE_EXCELLENT_SCORE - CLOSURE_BASE_SCORE)
-    return float(min(1.0, max(0.0, (closure - CLOSURE_BASE_SCORE) / span)))
 
 
 def closure_at(

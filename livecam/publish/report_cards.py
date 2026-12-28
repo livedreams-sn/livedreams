@@ -53,7 +53,8 @@ FIX_HINTS: dict[str, str] = {
     "lip_closure": (
         "Bilabial lip closure P(mouth on p/b/m < mouth on vowels) is below {thr:.2f} (or the A/V lag could "
         "not be measured): the lips must close cleanly on p/b/m phonemes and open on vowels at a consistent "
-        "speech-to-lips delay."
+        "speech-to-lips delay. A delay that grows during the call (generation slower than real time) "
+        "fails too."
     ),
     "av_lag": (
         "Speech-to-lips delay above {thr:.0f} ms (median over the speech windows), or not measurable "
