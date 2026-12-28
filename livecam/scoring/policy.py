@@ -185,7 +185,7 @@ class EligibilityPolicy(_Frozen):
         return v
 
 
-class RankingPolicy(_Frozen):
+class RankingPolicy(OmitUnset, _Frozen):
     """One ranking value everywhere: screening order, duels, multi-winner crowning (K5).
 
     rank = (1 - w_D) * Q_non_action + w_D * min(1, action / action_target) - kappa * ln(c / c_ref)
@@ -199,6 +199,14 @@ class RankingPolicy(_Frozen):
     stale_king_windows: int = Field(default=30, ge=1)
     alpha: float = Field(default=0.05, gt=0.0, lt=1.0)
     early_stop_min_tapes: int = Field(default=3, ge=1)
+    # Who wins among several candidates for the crown (or the consolation) of one window. None = the best rank
+    # (policies before 2026-12-28). Otherwise they are compared in commit order, and a later one takes the
+    # lead only by a proven win (LCB(Δrank) > δ, as against a king) or by a rank gap of at least `tie_margin`.
+    # A slightly changed copy of somebody's model, committed after it, then does not win on noise.
+    # 0.10: two runs of one model that performs half of its ~45 directives differ by ~0.06 in rank (1 sigma).
+    tie_margin: float | None = Field(default=None, ge=0.0, le=1.0)
+
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"tie_margin"})
 
 
 class PayPolicy(_Frozen):
@@ -417,7 +425,7 @@ POLICY_2026_12_22_FACE = PolicyConfig(
     ),
 )
 
-LAUNCH_POLICY = PolicyConfig(
+POLICY_2026_12_24 = PolicyConfig(
     version="launch-2026-12-24",
     gates=GatePolicy(
         face_quality_rel_min=0.65,
@@ -448,8 +456,18 @@ LAUNCH_POLICY = PolicyConfig(
     ),
 )
 
+LAUNCH_POLICY = POLICY_2026_12_24.model_copy(
+    update={
+        "version": "launch-2026-12-28",
+        "ranking": POLICY_2026_12_24.ranking.model_copy(update={"tie_margin": 0.10}),
+        "note": POLICY_2026_12_24.note.replace("(2026-12-24, audit/b)", "(2026-12-28)")
+        + " Several winners of one window are compared in commit order: a later one must win the duel rule "
+        "or be 0.10 better in rank.",
+    }
+)
+
 POLICIES: dict[str, PolicyConfig] = {
-    p.version: p for p in (POLICY_2026_12_21, POLICY_2026_12_22_FACE, LAUNCH_POLICY)
+    p.version: p for p in (POLICY_2026_12_21, POLICY_2026_12_22_FACE, POLICY_2026_12_24, LAUNCH_POLICY)
 }
 
 

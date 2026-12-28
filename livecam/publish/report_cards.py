@@ -303,6 +303,7 @@ def fix_hints(card_failed: Sequence[str], st: CandidateStanding, policy: PolicyC
         "face_quality_vs_portrait": policy.gates.face_quality_rel_min,
         "av_lag": policy.gates.av_lag_max_ms,
         "live_start": policy.gates.live_start_max_ms,
+        "lip_closure": policy.gates.lip_closure_min or 0.0,
     }
     for name in sorted(set(card_failed)):
         tmpl = FIX_HINTS.get(name, f"Gate {name} failed.")

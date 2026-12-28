@@ -1,7 +1,7 @@
 <!-- Public copy of the scoring policy. References to sim/, docs/ops/ and docs/research/ point to the
      internal research repository (simulator, calibration notes); the rules themselves are complete here. -->
 
-# LiveCam launch-stage scoring policy (2026-12-19, updated 2026-12-20 — policy version `launch-2026-12-20`)
+# LiveCam launch-stage scoring policy (policy version `launch-2026-12-28`)
 
 Chosen for the launch phase: miners start from zero and no open real-time model performs explicit acts today.
 Goal: block cheats and garbage hard, keep a king (and paying miners) whenever something works, and route money to
@@ -28,7 +28,13 @@ back fails `session_completed`.
   ≥ 0.45 of the frame height. A face-only or bust-only stream fails hard, whatever its quality. Lying poses are
   covered (the detector is rotation-tolerant; the knee rule allows one knee hidden by a blanket or the other leg);
 - face present ≥ 80 % of the call; non-rigid upper-face motion p90 ≥ 0.0055; ≥ 2 blinks/min;
-- lip-sync correlation ≥ 0.15 at the measured A/V lag (lag searched −0.12…12 s since 2026-12-20, was 0–8 s);
+- **lip closure ≥ 0.78** (`lip_closure`, since 2026-12-24): the voice is aligned letter by letter, and the gate asks
+  how often the mouth is tighter on p, b, m than on vowels, at the lag that fits the call best (0.5 = chance). It
+  needs at least 5 p/b/m and 5 vowels on a visible face. Checked on 96 stored sessions of real models: models with
+  real lip sync pass 30 of 36, models whose lips do not follow the speech 0 of 36, loudness-driven mouths and
+  swaying photos 0 of 24, and a foreign voice 0 of 1,056 pairs (best 0.74). The correlation below is still
+  measured and shown, but it is no longer a gate;
+- *(before 2026-12-24)* lip-sync correlation ≥ 0.15 at the measured A/V lag (lag searched −0.12…12 s);
   the tape's spliced nonverbal spans (moans, sighs, breathing, whispered words) are excluded from the
   correlation. A correlation peak within 250 ms of the end of the search window means **"lag not measured"**
   (the true lag may lie beyond it): the session fails the lip-sync gate (analyses that do not record their window
@@ -54,6 +60,7 @@ back fails `session_completed`.
   static frames before it count as a dead picture: `first_frame_ms` passed in 4 ms on a model that came alive
   3.8–4.9 s later. Not measured (older analyses) fails closed. Ratchet: **1.5 s** once any king has a median
   ≤ 1 s (14-day notice, `live-start-1.5s`);
+- the picture never stands still for more than **2.0 s** in a row (since 2026-12-24);
 - real time on the decoded recording: unique fps ≥ 20, encoded duplicate ratio ≤ 35 %; `frame_rate_cap`: more than
   1.5× the declared fps is a protocol violation (frame floods);
 - developer gates kept: max gap, black frames, first frame (but first frame is not a quality signal).
@@ -122,11 +129,19 @@ No hard action floor at launch (it would leave the subnet without a king for mon
 once some king reaches action ≥ 0.5.
 
 ## 4. Ranking among eligible candidates
-`rank = (1 − w_D)·Q_non_action + w_D·min(1, action / 0.6) − κ·ln(c / c_ref)` with **w_D = 0.35**, **κ = 0.015**
+`rank = (1 − w_D)·Q_non_action + w_D·min(1, action / 0.6) − κ·ln(c / c_ref)` with **w_D = 0.45**, **κ = 0.015**
 (8× RTX 5090 must be +0.031 better than 1×, 4× +0.021). Actions saturate at the target so the judge's action noise
 does not outweigh picture quality once a model is "good enough". One ranking everywhere (screening, duels,
 multi-winner crowning — fixes K5). Cost terms only after n_streams is verified by running N concurrent streams.
 Drop the "no axis worse than the king by 0.05" rule (K4); per-axis floors replace it.
+
+**Near-ties go to the earliest commitment (2026-12-28).** When several candidates may take the crown in one window (it
+is vacant, or several beat the king), they are compared in commit order: a later one takes the lead only if it wins
+the duel rule (LCB(Δrank) > δ on the common tapes) or is at least **0.10** better in rank (`ranking.tie_margin`; two
+runs of one model that performs half of the requests differ by about 0.06). The consolation prize goes to the
+earliest candidate within 0.10 of the best one. A slightly changed copy committed after the original therefore does
+not win on noise. A candidate with the better rank that lost such a tie challenges the new king in the next window,
+on fresh tapes.
 
 **Action credit (judge rubric v4, 2026-12-20).** `action` counts a directive only when its outcome was achieved:
 `action = mean over directives of (s_i if s_i ≥ 6 else 0) / 10`. The judge scores each directive on strict anchors
@@ -150,8 +165,7 @@ plus at most a 10 % "record bonus" to the best gate-passing candidate if it beat
 the best candidate judged with `pay.record_bonus_waived_gates` switched off (lip-sync, A/V lag, time to live
 frame, face quality vs portrait); safety and anti-cheat gates (adults, canned clips, protocol, face present,
 liveness, blinks, real time, full body, judge accept) still apply. Owner: no king while the output is not usable,
-but a consolation prize keeps miners working toward it. With the robust lag measurement no current open model
-passes lip-sync on ≥ 2/3 of its sessions, so the expected launch outcome is "no king, ≤ 10 % consolation".
+but a consolation prize keeps miners working toward it.
 
 **Face present during pose directives (2026-12-21).** The face-present rate ignores the slot of every `pose`
 directive (its start → the next directive): "lie back, legs apart" can hide the face, and the positive control
@@ -239,6 +253,11 @@ What a miner has to know:
 - **Declare `min_disk_gb`** for everything `setup.sh` puts in `$SIM` (weights, venvs, builds). The workspace goes to
   whichever of the node's bind-mountable disks has more room; a node without that room is replaced (infra).
   Files written outside `$SIM` and the asset dirs end up in the committed image: keep them small.
+- **Pin what you download.** `setup.sh` (and the scripts it calls) must name a 40-hex revision for every Hugging Face
+  download; one that follows `main` is rejected before anything runs, because the weights could change after the
+  commitment. After `setup.sh` the validator hashes every file over 64 MB in the workspace and keeps the list with
+  the run: it shows whether an artifact still runs the weights it was first measured with, and whether two miners
+  run the same ones.
 - **No network at serve time.** `HF_HUB_OFFLINE=1` is set; anything downloaded at start-up fails.
 - **No Docker inside.** A model that needs its own environment declares `image` (a `docker save` tar mirrored with
   its assets, or a pinned pull reference); `setup.sh` / `serve.sh` then run inside that image (Realita 4x/8x).

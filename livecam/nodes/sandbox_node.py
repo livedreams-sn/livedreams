@@ -370,6 +370,28 @@ esac
 """
 
 
+def weights_inventory_script(plan: SandboxPlan, *, min_mb: int = 64, timeout_s: int = 600) -> str:
+    """`SB_WEIGHTS` + one line per large file setup.sh left in the workspace and the asset directories: sha256,
+    path; installed libraries are left out. Runs on the node between setup and serve (no miner process is
+    alive). The hashes tell whether an artifact still runs the weights it was first measured with, and whether
+    two miners run the same ones."""
+    dirs = " ".join(_q(d + "/") for d in (SB_WS, *plan.asset_dests))  # trailing /: through the link
+    return f"""echo SB_WEIGHTS
+timeout {timeout_s} bash -c 'find "$@" -xdev -type f -size +{min_mb}M -not -path "*/site-packages/*" \\
+  -not -path "*/hvenv/*" -not -name "*.so*" -not -name "*.whl" -print0 2>/dev/null \\
+  | xargs -0 -r -n 1 -P 8 sha256sum' _ {dirs} 2>/dev/null | head -n 2000
+echo "SB_WEIGHTS_RC ${{PIPESTATUS[0]}}"
+"""
+
+
+def parse_weights_inventory(out: str) -> list[tuple[str, str]] | None:
+    """[(sha256, path)] sorted by path, or None when the inventory did not finish."""
+    if "SB_WEIGHTS_RC 0" not in out:
+        return None
+    rows = re.findall(r"^\\?([0-9a-f]{64}) [ *](.+)$", out, flags=re.MULTILINE)
+    return sorted(((h, p) for h, p in rows), key=lambda r: r[1])
+
+
 def setup_commit_script(plan: SandboxPlan) -> str:
     """Commit the finished setup container as the model image and hand the workspace (and the adapter's
     asset directories) to the serve uid."""

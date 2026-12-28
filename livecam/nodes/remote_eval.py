@@ -9,7 +9,7 @@ Per candidate (all window tapes in one rental, so setup cost is paid once):
      copies, NCCL all-reduce vs a per-GPU-model reference; download MB/s from the private R2 bucket and from
      Hugging Face, data-disk write MB/s vs absolute floors): a node below the reference or a floor is
      `InfraFault`, the executor is excluded and the next quote is tried; after `node_probe.max_failed_nodes`
-     (3) such nodes → `NoCapacity`;
+     (6) such nodes → `NoCapacity`;
   4. push the slim node bundle (livecam + miner_kit + pyproject, no .env, no keys) and the miner adapter;
   5. the node pulls tapes and persona portraits through presigned R2 GET URLs (never sees credentials);
   6. harness venv (ours: failure = infra), then the adapter's `setup.sh` / `serve.sh` (theirs: miner);
@@ -38,6 +38,7 @@ replay / setup timeouts, optional gpu_type, min_vram_gb, min_disk_gb), `setup.sh
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import shlex
@@ -96,6 +97,7 @@ from livecam.nodes.sandbox_node import (
     image_base_script,
     miner_logs_script,
     parse_marker,
+    parse_weights_inventory,
     pod_base_script,
     prepare_script,
     replay_socket_args,
@@ -106,6 +108,7 @@ from livecam.nodes.sandbox_node import (
     setup_start_script,
     setup_state_script,
     stop_containers_script,
+    weights_inventory_script,
 )
 from livecam.nodes.verify_gpu import GpuInventory, parse_nvidia_smi_csv, verify_gpu_against_setup
 from livecam.obs.logger import ObsLogger
@@ -528,7 +531,7 @@ class NodeProbeConfig(BaseModel):
 
     enabled: bool = True
     min_ratio: float = Field(default=DEFAULT_MIN_RATIO, gt=0.0, le=1.5)
-    max_failed_nodes: int = Field(default=3, ge=1, le=10)  # then NoCapacity (infra outcome, never the miner)
+    max_failed_nodes: int = Field(default=6, ge=1, le=10)  # then NoCapacity (infra outcome, never the miner)
     timeout_s: int = Field(default=240, ge=30)  # benchmark deadline on the node
     ssh_timeout_s: int = Field(default=1500, ge=60)  # whole step incl. a torch install
     # a node that failed stays excluded for this GPU count across windows for this long (0 = this window only)
@@ -1938,6 +1941,7 @@ class LiumRemoteEvaluator:
             raise
         if streaming:
             self._finish_assets(target, run_dir, started, deadline=deadline)
+        self._weights_inventory(target, plan, run_dir, rec)
         _rc, out = self.shell.run(target, setup_commit_script(plan), timeout=3600)
         committed = parse_marker(out, "SB_COMMITTED")
         if committed is None:
@@ -1946,6 +1950,26 @@ class LiumRemoteEvaluator:
         rec.sandbox["commit_s"] = float(parts[0]) if parts else None
         rec.sandbox["model_image_bytes"] = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
         self._log("sandbox model image ready", adapter=adapter.name, **rec.sandbox)
+
+    def _weights_inventory(
+        self, target: SshTarget, plan: SandboxPlan, run_dir: Path, rec: PodRunRecord
+    ) -> None:
+        """Hash the weights the artifact really runs. Evidence only: a failure never stops the run."""
+        t0 = time.monotonic()
+        try:
+            _rc, out = self.shell.run(target, weights_inventory_script(plan), timeout=660)
+        except Exception as exc:
+            self._log("weights inventory failed", error=f"{type(exc).__name__}: {exc}"[:200])
+            return
+        rows = parse_weights_inventory(out)
+        if rows is None:
+            return
+        (run_dir / "weights.sha256").write_text("".join(f"{h}  {p}\n" for h, p in rows), encoding="utf-8")
+        # paths are left out of the digest: the same weights under other names are the same weights
+        digest = hashlib.sha256("\n".join(sorted(h for h, _ in rows)).encode()).hexdigest()
+        rec.sandbox["weights_sha256"] = digest if rows else None
+        rec.sandbox["weights_files"] = len(rows)
+        rec.sandbox["weights_s"] = round(time.monotonic() - t0, 1)
 
     def _sandbox_base(
         self, target: SshTarget, adapter: MinerAdapter, run_dir: Path, rec: PodRunRecord

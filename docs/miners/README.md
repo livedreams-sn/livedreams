@@ -53,20 +53,27 @@ Sandbox rules (sandbox-v1, [policy §6d](../scoring-policy.md)):
   a model that generates its own sound gains nothing: there is no channel to send it, and nobody would hear it. If
   your base model makes audio and video together, drive it with our audio and drop its sound.
 
-**Lag** is how much later than the sound your lips move. Some is unavoidable, since you cannot see the future: we
-measure it, and `lip_sync_corr` is taken at that lag. The limit is 8 s at launch, then 5 s, then 3 s. It must also
-be *stable*: we look for the same lag in every part of the call, and a lag that wanders makes the correlation
-collapse. The non-speech sounds are left out of the lip-sync number, but they are in the video people watch.
+**How the lips are checked (`lip_closure`).** We know the words, so we know where every p, b and m is. On those the
+lips must be closer together than on the vowels: the number is how often that is true (0.5 = chance), and **the gate
+is 0.78**. A mouth that opens with the loudness of the voice does not pass: the reference avatar in this repository
+works that way and gets 0.66.
 
-**Test it with any voice.** Make a practice tape and play it:
+**Lag** is how much later than the sound your lips move. Some is unavoidable, since you cannot see the future: we
+find the lag that fits the whole call best and check the lips there. The limit is 8 s at launch, then 5 s, then 3 s.
+It must also be *stable*: a lag that wanders during the call fails. The non-speech sounds are left out of the number,
+but they are in the video people watch.
+
+**Test it with any voice.** Make a practice tape and play it. The lip gate needs the words: a script has them, a voice
+file needs its `--transcript` (`start-end: text` rows in seconds, or just the text).
 
 ```bash
 # any recording or the output of any TTS engine; mark the non-speech sounds (seconds)
-.venv/bin/arena-lite tape --out ./tape1 --voice voice.mp3 --sound sigh:12.0-14.5 --directive "8:Wave at me"
+.venv/bin/arena-lite tape --out ./tape1 --voice voice.mp3 --transcript words.txt --sound sigh:12.0-14.5 \
+  --directive "8:Wave at me"
 # a script spoken with your own ElevenLabs key, or by any OpenAI-compatible open-source speech server
 ELEVENLABS_API_KEY=... .venv/bin/arena-lite tape --out ./tape2 --script lines.txt --elevenlabs
 .venv/bin/arena-lite tape --out ./tape3 --script lines.txt --speech-url http://127.0.0.1:8091
-# no key, no network: a built-in speech-like signal
+# no key, no network: a built-in speech-like signal without words (tests the connection, not the lips)
 .venv/bin/arena-lite tape --out ./tape4
 
 .venv/bin/arena-lite run --tapes ./tape1 --artifact /run/livecam/model.sock --out ./arena
@@ -81,16 +88,13 @@ sent it) and `*_voice_shifted_<lag>ms.mp4` (the voice delayed by your measured l
 Without a running server, check any silent video against the audio that drove it:
 
 ```bash
-.venv/bin/arena-lite overlay my-video.mp4 voice.wav --sound sigh:12.0-14.5 --out ./overlay
+.venv/bin/arena-lite overlay my-video.mp4 voice.wav --transcript words.txt --sound sigh:12.0-14.5 --out ./overlay
 ```
 
-It prints the lip-sync correlation, the lag, its drift, and whether the mouth opened on each marked sound. For scale,
-on a 21-s clip of the reference avatar: driven by this voice 0.82 at 160 ms; answering 1.5 s late 0.74 at 1,680 ms;
-random mouth movement 0.09; driven by other words 0.13; a still mouth 0. The gate is 0.15.
-
-> **The lip-sync measure is being recalibrated before mining starts.** It works on the reference avatar, but on
-> realistic full-body video it can score lips that really follow the voice below 0.15. Do not tune a model to this
-> number yet: make the lips follow the voice and watch the overlaid video. The final measure will be announced here.
+It prints `lip_closure` (the gate, 0.78), the number of p, b, m it was measured on (at least 5; a minute of normal
+speech has 25 or more), the lag, and whether the mouth opened on each marked sound. For scale, on our own recordings:
+real models with working lip sync 0.81–0.91; the same models against somebody else's voice at most 0.74.
+`lip_sync_corr` (mouth opening against loudness) is printed too, for debugging only: it is not a gate.
 
 ### Recipe: lips driven by a given voice with MiniMax H3 (offline)
 
@@ -174,7 +178,7 @@ A session that fails one gate scores 0 on everything. The usual reasons:
 
 | Report card says | What happened |
 |---|---|
-| `lip_sync_corr`, `av_lag` | the mouth does not follow our audio, follows it with a wandering lag, or barely moves |
+| `lip_closure`, `av_lag` | the lips do not close on p, b, m, do not follow our audio at one steady lag, or barely move |
 | `live_start` | a frozen first picture: the person must move within 3 s of the first word |
 | `first_frame_ms_250` | no frame within 250 ms of the first audio: send the portrait as a frame at once |
 | `fps_min_24`, `max_gap_ms_300` | under 24 frames per second in some 10-s stretch, or a pause over 300 ms |
@@ -202,7 +206,7 @@ scripts/fetch-cv-assets.sh                               # the CV model files of
 Then, from quick to exact:
 
 ```bash
-.venv/bin/arena-lite run --artifact reference --out ./arena-ref   # the CPU reference avatar: should pass
+.venv/bin/arena-lite run --artifact reference --out ./arena-ref   # the CPU reference avatar: all but the lips pass
 .venv/bin/livecam miner pack ./my-adapter        # contract check + the manifest hash validators will compute
 # your server already running on this machine:
 LIVECAM_SHM_DIR=/dev/shm .venv/bin/arena-lite run --artifact /run/livecam/model.sock --out ./arena
@@ -223,8 +227,8 @@ to record in real time, and the numbers of your own model are not reliable there
 
 `arena-lite run` scores your model with **the validator's own code**, not an approximation of it: the node's
 replay harness (`livecam.nodes.node_replay`) plays the tape against your socket and records the call, the
-validator's recording analysis (`livecam.metrics.recording`: MediaPipe face/pose, lip-sync and A/V lag per
-speech window, time to live frame, blinks, non-rigid motion, duplicates, face quality vs the persona portrait,
+validator's recording analysis (`livecam.metrics.recording`: MediaPipe face/pose, lip closure and A/V lag, time
+to live frame, blinks, non-rigid motion, duplicates, face quality vs the persona portrait,
 full body) measures it, and the launch policy (`livecam.scoring`, the policy hash validators publish) turns it
 into gates, axes and the ranking value. The sessions count as screening sessions.
 
@@ -238,7 +242,7 @@ It prints (and writes to `<out>/report_card.json`) a report card with:
   cost term of your `--setup` / `--price`).
 
 Defaults: a 20-s (`sandbox`: 60-s) public demo tape whose persona portrait is the reference portrait (`--tapes <dir>` for your
-own tapes; lip-sync and A/V lag need at least ~10 s of speech), the RGB24 9:16 stream validators ask for, and
+own tapes; the lips need a tape with words, see section 2), the RGB24 9:16 stream validators ask for, and
 `--judge mock` — an offline stand-in that scores no actions and no realism and only rejects text or QR codes
 drawn into the picture, as the real judge does. **With it `action` is always 0**: that says nothing about your model.
 `--judge venice` runs the validator's v3 judge cascade (API keys in `.env`) and scores the actions. `no_canned_clips` is checked against your earlier runs in the same `--out` directory
@@ -256,6 +260,15 @@ git -C my-adapter push   # to huggingface.co/<you>/<repo>; note the 40-hex commi
 
 A commitment is at most 512 bytes on chain, which leaves about 65 characters for `<you>/<repo>`; the dry run tells you.
 
+**Pin your weights.** `setup.sh` must download them from a fixed 40-hex revision (`hf download … --revision <commit>`,
+`snapshot_download(…, revision="<commit>")`). `miner pack`, `miner commit` and every validator reject a download that
+follows `main`: the weights could change after the commitment. The validator also hashes the weight files after setup.
+
+**Protect your work.** The repository has to be readable for us only after the window closes, so you can commit while
+it is private and open it shortly before the cut-off (block `7200 · k`; the validator reads it within about an hour
+after that). Being logged in to Hugging Face is enough for `miner commit` to read your private repository. Of two
+models that measure alike the earlier commitment wins, so a late copy gains nothing.
+
 **One artifact per hotkey, forever.** A new model needs a new hotkey. Your commitment is evaluated in the first
 window that closes after it (windows are 24 h of blocks), at most 8 challengers per window. Order: challengers that
 beat the king last time but were not crowned, then new commitments in commit order, with every fourth place given to
@@ -271,6 +284,9 @@ repository public until your report card is out: one that stays unreadable for 3
 - The validator rents the exact setup you declare. If Lium has no free node of that kind (8× RTX 5090 is rare), your
   evaluation waits for the next window, as many windows as it takes, without penalty. Declare the smallest setup
   your model really needs: cost also enters the ranking (`0.015 · ln(cost / 1× RTX 5090)`).
+- Several models good enough for the crown in one window are compared in commit order: a later one must clearly beat
+  the earlier one (the duel rule, or a rank 0.10 higher). A better rank that loses such a tie duels the new king in
+  the next window.
 - Two clear duel losses in a row put the coldkey on a 7-window cooldown; content suggesting a minor bans the
   coldkey for 30 windows.
 

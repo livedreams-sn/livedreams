@@ -532,6 +532,7 @@ def apply_result(state: LoopState, plan: WindowPlan, result: Any, tracker: Coldk
         )
     void = str(getattr(decision, "outcome", "")) == "void"
     cards = {c.hotkey: c for c in getattr(result, "report_cards", ())}
+    crowned = getattr(cards.get(str(getattr(decision, "king", None) or "")), "rank_value", None)
     for rec in plan.challengers:
         card = cards.get(rec.hotkey)
         outcome = str(getattr(card, "outcome", "")) if card is not None else ""
@@ -550,7 +551,10 @@ def apply_result(state: LoopState, plan: WindowPlan, result: Any, tracker: Coldk
         vacant = getattr(confirm, "mode", "") == "vacant_crown"
         # Beat the old king while a better one was crowned: meets the new king next window. With a vacant
         # crown nobody was beaten: everyone who passed was ranked on the same tapes, and the best one won.
-        if outcome == "won_not_crowned" and not vacant:
+        # The exception: a better rank that lost a near-tie to an earlier commitment gets to prove it.
+        rank = getattr(card, "rank_value", None)
+        lost_tie = crowned is not None and rank is not None and rank > crowned
+        if outcome == "won_not_crowned" and (not vacant or lost_tie):
             rec.priority, rec.reason = True, why
             continue
         rec.priority = False

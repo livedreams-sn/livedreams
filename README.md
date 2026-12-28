@@ -90,7 +90,8 @@ And the call itself has to work:
 - **Vertical video, like a phone call:** 9:16, 720×1280. Users call from their phones; any other frame size
   is a protocol violation.
 - **Real time:** a live picture within 3 s of the first word, 24 frames per second of which at least 20 are unique,
-  and the lips following the voice (A/V lag at most 8 s at launch, then 5 s, then 3 s as models improve).
+  and the lips following the voice: they close on p, b, m and open on vowels (A/V lag at most 8 s at launch, then 5 s,
+  then 3 s as models improve). The picture never freezes for more than 2 s.
 - **Full body, always:** head, shoulders, hips and a knee in view most of the time. A face-only stream fails, however
   good it looks.
 - **Picture quality:** the face must hold at least 0.65 of the quality of the persona's own portrait, also in the worst
@@ -127,6 +128,9 @@ the crown by beating the king on the same calls (a paired statistical duel, then
 - **One artifact per hotkey, forever.** A new model needs a new hotkey. At most 8 challengers are evaluated per
   window, in commit order; every fourth place goes to an artifact that already waited, and a second artifact of the
   same coldkey comes after everybody's first. The rest wait for the next window.
+- **Copies do not pay.** Of two models that measure alike, the one committed first wins; a later one must clearly beat
+  it. You can keep your repository private until shortly before the window closes. Weights must be downloaded from a
+  pinned revision, and the validator hashes them.
 - **Our failures are never yours.** Before your code runs, every rented node is checked (GPU model and memory, speed,
   network, disk, CPU) and runs the validator's own reference model. A failure counts against a miner only when it
   repeats on two checked nodes; anything that looks like an infrastructure problem is retried on another node or
@@ -143,8 +147,8 @@ the crown by beating the king on the same calls (a paired statistical duel, then
 
 ## Mining
 
-Your submission is a public Hugging Face repository at one commit: `model.json` (GPUs, disk, timeouts), `setup.sh`
-(installs your model, network allowed) and `serve.sh` (serves it with no network, as an unprivileged user), plus
+Your submission is a Hugging Face repository at one commit, public when the window closes: `model.json` (GPUs, disk,
+timeouts), `setup.sh` (installs your model from pinned revisions, network allowed) and `serve.sh` (serves it with no network, as an unprivileged user), plus
 your weights. The model talks to the validator's harness over a local socket ([docs/SPEC.md](docs/SPEC.md)).
 
 ```bash

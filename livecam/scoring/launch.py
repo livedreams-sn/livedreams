@@ -783,6 +783,40 @@ class DecisionContext:
 # ---------------------------------------------------------------------------
 
 
+def _pick_winner(
+    ctx: DecisionContext,
+    recs: dict[str, CandidateRecord],
+    standings: dict[str, CandidateStanding],
+    by_rank: list[str],
+) -> tuple[str, list[str]]:
+    """The candidate that takes the crown among several entitled to it, and what decided ties.
+
+    `tie_margin` unset: the best rank. Otherwise in commit order: a later candidate takes the lead only when
+    it beats the current one by the duel rule (LCB(Δrank) > δ on the tapes both played) or by `tie_margin` in
+    rank, so of two models that measure alike the one committed first wins, whatever the noise says."""
+    margin = ctx.policy.ranking.tie_margin
+    if margin is None or len(by_rank) < 2:
+        return by_rank[0], []
+    order = sorted(by_rank, key=lambda hk: (recs[hk].commit_block, hk))
+    lead, notes = order[0], []
+    for hk in order[1:]:
+        both_confirmed = all(any(s.phase == "confirm" for s in recs[x].sessions) for x in (lead, hk))
+        d = ctx.duel(
+            recs[lead],
+            standings[lead].setup,
+            True,
+            recs[hk],
+            standings[hk].setup,
+            kind="confirm" if both_confirmed else "duel",
+            num_duelists=1,
+        )
+        if d.outcome == "won" or (d.mean is not None and d.mean >= margin):
+            lead = hk
+        else:
+            notes.append(f"{hk} (later commitment) did not beat {lead}: {d.reason}")
+    return lead, notes
+
+
 def _round_payout(
     pay: dict[str, float], burn_hotkey: str
 ) -> tuple[dict[str, float], float, dict[str, float]]:
@@ -981,9 +1015,11 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
     )
     new_king: str | None
     if confirmed or former:
-        new_king = sorted(dict.fromkeys(confirmed + former), key=_rank_key)[0]
+        contenders = list(dict.fromkeys(confirmed + former))
+        new_king, ties = _pick_winner(ctx, recs, standings, sorted(contenders, key=_rank_key))
         crowned_main = standings[new_king].main
         reason = f"crowned {new_king}: rank {crowned_main.rank if crowned_main is not None else 0.0:.4f}"
+        reason += "".join(f"; {t}" for t in ties)
         if new_king in former:
             reason += " (former king, best eligible while the crown is vacant)"
     elif king_eligible or king_unverified:
@@ -1094,7 +1130,7 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
             banned_hotkeys=audit.banned_hotkeys,
             confirm_tapes=audit.confirm_tapes,
         )
-        best: tuple[float, int, str] | None = None
+        eligible_bonus: list[tuple[float, int, str]] = []
         for hk, st in standings.items():
             agg = cons_ctx.aggregate(recs[hk], {"screen", "duel", "confirm"}, st.setup.cost_penalty)
             if (
@@ -1105,9 +1141,12 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
                 or not _payable(hk)
             ):
                 continue
-            key = (-agg.rank, recs[hk].commit_block, hk)
-            if best is None or key < best:
-                best = key
+            eligible_bonus.append((-agg.rank, recs[hk].commit_block, hk))
+        best = min(eligible_bonus, default=None)
+        if best is not None and policy.ranking.tie_margin is not None:
+            # ranks within the tie margin of the best one are a tie: the earliest commitment gets the bonus
+            top = best[0] + policy.ranking.tie_margin - 1e-12
+            best = min((k for k in eligible_bonus if k[0] <= top), key=lambda k: (k[1], k[2]))
         if best is not None:
             best_rank, best_hk = -best[0], best[2]
             prev_record = audit.record_before if audit.record_before is not None else 0.0

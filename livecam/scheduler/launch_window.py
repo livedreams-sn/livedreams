@@ -29,7 +29,7 @@ from livecam.scheduler.evaluation import (
     judge_with_retry,
     run_with_deadline,
 )
-from livecam.scheduler.faults import MAX_INFRA_ATTEMPTS, FaultKind, classify_exception
+from livecam.scheduler.faults import MAX_INFRA_ATTEMPTS, FaultKind, InfraFault, classify_exception
 from livecam.scheduler.window import ColdkeyCooldownTracker, WindowEntrant, schedule_duel_queue
 from livecam.scoring.canned import (
     HistoryEntry,
@@ -61,6 +61,9 @@ if TYPE_CHECKING:  # avoid the import cycle with orchestrator.py at runtime
 HISTORY_KEY = "miner_history/{hotkey}.json"
 # full judge verdicts (every call, raw answers), next to the window's recordings in the private bucket
 VERDICT_KEY = "windows-private/{window_id}/judge/{hotkey}/{phase}-{tape_id}.json"
+
+
+PREFETCH_ATTEMPTS = 6  # nodes tried for one candidate while the others start in parallel
 
 
 def history_key(hotkey: str, namespace: str | None = None) -> str:
@@ -259,6 +262,22 @@ class LaunchWindowRunner:
             )
         except Exception as exc:  # a lost copy never costs a miner the session
             self._log("scheduler.verdict.unwritable", str(exc), hotkey=hotkey, tape_id=tape_id)
+
+    def _prefetch_one(
+        self, prefetch: Callable[[list[CandidateSubmission]], Any], c: CandidateSubmission
+    ) -> None:
+        """Start one candidate's node run. A bad node is replaced here, while the other candidates run in
+        parallel: the measure() calls that follow are serial, and most rented nodes can fail the checks on
+        a bad day (2026-12-28: the first five of five). Those calls record the last failure."""
+        for attempt in range(1, PREFETCH_ATTEMPTS + 1):
+            try:
+                prefetch([c])
+                return
+            except Exception as exc:
+                why = f"{type(exc).__name__}: {exc}"[:300]
+                self._log("scheduler.prefetch.error", why, hotkey=c.hotkey, attempt=attempt)
+                if not isinstance(exc, InfraFault):
+                    return
 
     def _deadline(self, inp: LaunchRunInputs, n_tapes: int) -> float:
         hint = getattr(self._ev, "deadline_s", None)
@@ -533,12 +552,7 @@ class LaunchWindowRunner:
             self._on_phase("PREFETCH")
 
             def _pf(c: CandidateSubmission) -> None:
-                try:
-                    prefetch([c])
-                except Exception as exc:  # recorded by the measure() calls that follow
-                    self._log(
-                        "scheduler.prefetch.error", f"{type(exc).__name__}: {exc}"[:300], hotkey=c.hotkey
-                    )
+                self._prefetch_one(prefetch, c)
 
             with ThreadPoolExecutor(max_workers=max(1, inp.max_parallel_prefetch)) as pool:
                 list(pool.map(_pf, to_eval))

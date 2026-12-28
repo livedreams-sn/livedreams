@@ -4,7 +4,7 @@
 
 A full validator generates its own private tapes each window (dialogue, persona portraits, voices, directives) from
 its own window seed, so miners cannot prepare for them. Two honest full validators therefore score the same miner on
-different tapes, and their measurements differ slightly: a few frames per second, a lip-sync correlation near a
+different tapes, and their measurements differ slightly: a few frames per second, a lip score near a
 threshold, a judge score on a different directive. The launch policy is built to be robust to that noise:
 
 - gates other than safety need ≥ 2/3 clean sessions, not all of them (a borderline session does not flip the king);

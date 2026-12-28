@@ -110,6 +110,43 @@ def _check_limits(files: Mapping[str, bytes]) -> None:
         raise AdapterError(f"adapter files total {total} bytes (max {ADAPTER_MAX_TOTAL_BYTES})")
 
 
+_HF_CLI = re.compile(r"\b(?:hf|huggingface-cli)\s+download\b[^\n;&|]*")
+_HF_PY = re.compile(r"\b(?:snapshot_download|hf_hub_download)\s*\(")
+_MOVING_REV = re.compile(r"""revision(?:\s*=\s*|\s+)["']?(main|master|HEAD)\b""")
+
+
+def _call_text(text: str, start: int) -> str:
+    """The argument list of a call whose opening bracket is the last character before `start`."""
+    depth = 1
+    for i in range(start, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[i], 0)
+        if depth == 0:
+            return text[start:i]
+    return text[start:]
+
+
+def unpinned_downloads(name: str, text: str) -> list[str]:
+    """Downloads from Hugging Face that follow a branch instead of a commit. The commitment on chain fixes the
+    adapter; weights read from `main` could be replaced after it. Obvious forms only: a revision held in a
+    variable passes (the weights that were really used are hashed on the node after setup.sh)."""
+    lines = [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
+    code = re.sub(r"\\\n", " ", "\n".join(lines))
+    why: list[str] = []
+    if re.search(r"/resolve/(?:main|master)/", code):
+        why.append("a URL with /resolve/main/")
+    for m in _HF_CLI.finditer(code):
+        if "--revision" not in m.group(0):
+            why.append(f"`{' '.join(m.group(0).split())[:80]}` without --revision")
+    if name.endswith(".py"):
+        for m in _HF_PY.finditer(code):
+            args = _call_text(code, m.end())
+            if "revision" not in args and "**" not in args and "local_files_only=True" not in args:
+                why.append(f"{m.group(0).strip()[:-1]}() without revision")
+    if _MOVING_REV.search(code):
+        why.append("a revision that is a branch (main)")
+    return [f"{name} downloads weights that can change later: {w}; pin a 40-hex commit" for w in why]
+
+
 def lint_adapter(files: Mapping[str, bytes], *, declared_gpu_count: int | None = None) -> list[str]:
     """Contract problems that make the artifact unusable (empty = fine). Same checks for miners and
     validators."""
@@ -147,6 +184,10 @@ def lint_adapter(files: Mapping[str, bytes], *, declared_gpu_count: int | None =
             problems.append(
                 f"{name} calls docker: there is no Docker inside the sandbox (declare `image` instead)"
             )
+    setup = files.get("setup.sh", b"").decode("utf-8", errors="replace")
+    for name in sorted(files):  # setup.sh and the scripts it calls, not library code shipped with them
+        if name == "setup.sh" or (name.endswith((".sh", ".py")) and Path(name).name in setup):
+            problems += unpinned_downloads(name, files[name].decode("utf-8", errors="replace"))
     return problems
 
 
@@ -161,19 +202,33 @@ class RepoFiles(Protocol):
     def read_file(self, repo: str, revision: str, path: str) -> bytes: ...
 
 
+class OwnTokenRejected(RuntimeError):
+    """Hugging Face answered 401 to a request sent with our token: the token is at fault, not the repo."""
+
+
 class HuggingFaceRepoFiles:
     def __init__(self, token: str | None = None) -> None:
-        from huggingface_hub import HfApi
+        from huggingface_hub import HfApi, get_token
 
         self._api = HfApi(token=token)
         self._token = token
+        # without a token the hub answers 401 to everything that is not public
+        self._authenticated = bool(token or get_token())
 
     def list_files(self, repo: str, revision: str) -> list[tuple[str, int | None]]:
         out: list[tuple[str, int | None]] = []
-        for item in self._api.list_repo_tree(repo, revision=revision, recursive=True):
-            if getattr(item, "type", "file") == "directory" or hasattr(item, "tree_id"):
-                continue
-            out.append((str(item.path), getattr(item, "size", None)))
+        try:
+            for item in self._api.list_repo_tree(repo, revision=revision, recursive=True):
+                if getattr(item, "type", "file") == "directory" or hasattr(item, "tree_id"):
+                    continue
+                out.append((str(item.path), getattr(item, "size", None)))
+        except Exception as exc:
+            # With a valid token a missing or private repository is a 404 (gated: 403). A 401 means that our
+            # own token expired or was revoked: every miner's repository would look unreadable, and after
+            # three windows their only submission would be rejected.
+            if self._authenticated and getattr(getattr(exc, "response", None), "status_code", None) == 401:
+                raise OwnTokenRejected(f"Hugging Face rejected the validator's token: {exc}"[:300]) from exc
+            raise
         return out
 
     def read_file(self, repo: str, revision: str, path: str) -> bytes:

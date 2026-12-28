@@ -1,6 +1,6 @@
 {
   "format": "livecam-validator-manifest/1",
-  "updated": "2026-12-24",
+  "updated": "2026-12-28",
   "subnet": {
     "name": "LiveCam",
     "netuid": 136,
@@ -8,9 +8,10 @@
   },
   "principle": "A validator must run these MODELS with these versions, precisions and parameters, the pinned CV weights and the scoring policy below. WHERE they run is the operator's choice: our providers (Venice, ElevenLabs, Lium, Cloudflare R2) are only our implementation. Any provider serving the same model id/weights, or your own server, is equally valid. Models marked open_weights=false are available only as hosted APIs; the vendors that serve them are listed.",
   "policy": {
-    "version": "launch-2026-12-24",
-    "sha256": "efe763618ebaba4512b821c55a82b0e0240274417337e263128c566673de91c0",
+    "version": "launch-2026-12-28",
+    "sha256": "90e4e3158a1247743d056245b5609fe75d676ff0b4cfa97da1ab17deb77ac50f",
     "accepted_sha256": [
+      "90e4e3158a1247743d056245b5609fe75d676ff0b4cfa97da1ab17deb77ac50f",
       "efe763618ebaba4512b821c55a82b0e0240274417337e263128c566673de91c0",
       "fbdec9492e9fdc1794c7dc08bb60a6b92a110ee846d347b1a99ae7f74c5e8653",
       "894f433a1dc05b6a1c7bb2969bc653d749a80b9b102f47245743fac739703f45"
@@ -338,7 +339,7 @@
         "file": "pyiqa/cfanet_nr_koniq_res50-9a73138b.pth",
         "sha256": "9a73138beb3748dd6a83365610ac88fa1cd53225342c77fc9ed44a3be461354c",
         "url": "https://huggingface.co/chaofengc/IQA-PyTorch-Weights/resolve/main/cfanet_nr_koniq_res50-9a73138b.pth",
-        "used_for": "face IQA relative to the portrait (technical floor 0.75)"
+        "used_for": "face IQA relative to the portrait (technical floor 0.65, 25th percentile)"
       },
       {
         "name": "musiq",
@@ -347,6 +348,14 @@
         "sha256": "e95806b9eae5f3814c410f574ba8e552362bd5bc63d758ed5b97860f5d6185aa",
         "url": "https://huggingface.co/chaofengc/IQA-PyTorch-Weights/resolve/main/musiq_koniq_ckpt-e95806b9.pth",
         "used_for": "frame IQA (reported)"
+      },
+      {
+        "name": "mms_fa",
+        "model": "MMS forced aligner (torchaudio.pipelines.MMS_FA)",
+        "file": "aligner/model.pt",
+        "sha256": "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680",
+        "url": "https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt",
+        "used_for": "letter times of the companion's voice for the lip gate (lip_closure, A/V lag)"
       }
     ],
     "runtime_note": "Exact versions of the scoring stack (uv.lock; torch/torchvision are the CPU wheels on Linux). Exactly one OpenCV distribution: opencv-contrib-python-headless (FaceDetectorYN / FaceRecognizerSF). `livecam validator manifest --check --stack` verifies them, the Python version and the CV asset hashes on disk."

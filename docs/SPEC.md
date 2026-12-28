@@ -130,8 +130,6 @@ dropped unread; a session with more than 20 % of its frames dropped fails (`fram
 
 ## 7. What is measured
 
-The lip-sync measure is being recalibrated before mining starts (see the miner guide).
-
 Per session: anti-cheat and live-call gates (real-time frame rate, time to the first live frame, lip sync and A/V lag,
 face present, blinks and natural face motion, full body in view, no pre-rendered clips, adults only), picture
 quality against the persona portrait, and an AI judge cascade (open-weight Qwen4 → closed Gemini Flash-Lite, open

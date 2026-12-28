@@ -304,6 +304,12 @@ class ArenaLiteReport(BaseModel):
     thresholds: dict[str, Any]
 
 
+NO_WORDS_WARNING = (
+    "Warning: {tape} has no words, so the lip gate (lip_closure) and the A/V lag cannot be measured on it "
+    "and will show as failed. Use a --script, or --voice with its --transcript."
+)
+
+
 def _tape_dirs(tapes: str, out_dir: Path, duration: float) -> list[Path]:
     if tapes == "demo":
         from miner_kit.reference_talking_face.animator import DEFAULT_PORTRAIT_PATH, reference_persona
@@ -386,6 +392,9 @@ def run_eval(
         typer.echo(f"Error: no tape.json under {tapes}", err=True)
         raise typer.Exit(code=1)
     loaded = [load_tape_bundle(d) for d in tape_dirs]
+    for d in tape_dirs:
+        if '"companion_alignment"' not in (d / "timeline.jsonl").read_text(encoding="utf-8"):
+            typer.echo(NO_WORDS_WARNING.format(tape=d), err=True)
 
     if artifact in {"reference", "dummy"}:
         from miner_kit.reference_talking_face.server import serve as serve_reference
@@ -651,6 +660,10 @@ def tape(
         list[str] | None,
         typer.Option("--sound", help="Non-speech sound in --voice, kind:start-end in seconds (repeatable)."),
     ] = None,
+    transcript: Annotated[
+        Path | None,
+        typer.Option("--transcript", help="Words of --voice ('start-end: text' rows or plain text)."),
+    ] = None,
     directive: Annotated[
         list[str] | None,
         typer.Option("--directive", help="Request to the model, seconds:text (repeatable)."),
@@ -663,7 +676,8 @@ def tape(
 ) -> None:
     """Make a practice tape with any voice: play it with `run` or `sandbox` (`--tapes <dir>`).
 
-    Without --voice and --script the tape carries a built-in speech-like signal (no key, no network)."""
+    Without --voice and --script the tape carries a built-in speech-like signal (no key, no network): enough
+    to test the connection, not the lips. The lip gate needs words: --script, or --voice with --transcript."""
     from miner_kit.reference_talking_face.animator import DEFAULT_PORTRAIT_PATH, reference_persona
     from miner_kit.voice_overlay import (
         COMPANION_SAMPLE_RATE,
@@ -672,9 +686,11 @@ def tape(
         HttpSpeechBackend,
         SoundSpan,
         SpeechBackend,
+        SpokenLine,
         build_voice_tape,
         parse_directive,
         parse_sound,
+        parse_transcript,
         read_voice,
         voice_from_script,
     )
@@ -682,7 +698,10 @@ def tape(
     try:
         if voice is not None and script is not None:
             raise ValueError("use either --voice or --script")
+        if transcript is not None and voice is None:
+            raise ValueError("--transcript belongs to --voice (a script already has its words)")
         sounds: list[SoundSpan] = [parse_sound(x) for x in sound or []]
+        lines: list[SpokenLine] = []
         if script is not None:
             backend: SpeechBackend
             if speech_url:
@@ -693,10 +712,12 @@ def tape(
                 raise ValueError("--script needs --elevenlabs or --speech-url")
             if sounds:
                 raise ValueError("--sound marks spans of --voice; in a script use '@kind clip.wav' lines")
-            pcm, sounds = voice_from_script(script, backend)
+            pcm, sounds, lines = voice_from_script(script, backend)
             source = "elevenlabs" if elevenlabs and not speech_url else "speech-server"
         elif voice is not None:
             pcm, source = read_voice(voice), "file"
+            if transcript is not None:
+                lines = parse_transcript(transcript, len(pcm) / 2 / COMPANION_SAMPLE_RATE)
         else:
             from livecam.tapes.demo_builder import _synthesize_speech_pcm
 
@@ -719,6 +740,7 @@ def tape(
             directives=requests,
             portrait=portrait or DEFAULT_PORTRAIT_PATH,
             persona=persona.model_copy(update=update),
+            lines=lines,
             source=source,
         )
     except (ValueError, FileNotFoundError, RuntimeError) as exc:
@@ -730,6 +752,8 @@ def tape(
             f"(at least {MIN_TAPE_S:g} s; validators play 60 s).",
             err=True,
         )
+    if not lines:
+        typer.echo(NO_WORDS_WARNING.format(tape=out_dir), err=True)
     typer.echo(
         json.dumps(
             {
@@ -756,6 +780,10 @@ def overlay(
         list[str] | None,
         typer.Option("--sound", help="Non-speech sound in the voice, kind:start-end in s (repeatable)."),
     ] = None,
+    transcript: Annotated[
+        Path | None,
+        typer.Option("--transcript", help="Words of the voice ('start-end: text' rows or plain text)."),
+    ] = None,
     out_dir: Annotated[Path, typer.Option("--out", "-o")] = Path("/tmp/livecam_overlay"),
 ) -> None:
     """Lay a voice over a silent video and measure the lip sync with the validator's analysis.
@@ -765,6 +793,7 @@ def overlay(
         COMPANION_SAMPLE_RATE,
         overlay_report,
         parse_sound,
+        parse_transcript,
         read_voice,
         watch_videos,
         write_wav,
@@ -779,19 +808,22 @@ def overlay(
     try:
         sounds = [parse_sound(x) for x in sound or []]
         wav = out_dir / "voice.wav"
-        write_wav(wav, read_voice(voice), COMPANION_SAMPLE_RATE)
+        pcm = read_voice(voice)
+        write_wav(wav, pcm, COMPANION_SAMPLE_RATE)
+        voice_s = len(pcm) / 2 / COMPANION_SAMPLE_RATE
+        lines = parse_transcript(transcript, voice_s) if transcript is not None else []
         with contextlib.redirect_stdout(sys.stderr):
-            rep = overlay_report(video, wav, sounds=sounds)
+            rep = overlay_report(video, wav, sounds=sounds, lines=lines)
         videos = watch_videos(video, wav, out_dir, video.stem, rep.av_lag_ms)
     except (ValueError, FileNotFoundError, RuntimeError) as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     gates = LAUNCH_POLICY.gates
-    measured = (rep.lag_measured_share or 0.0) >= gates.av_lag_min_sig_share
     out = {
         **rep.to_dict(),
-        "lag_measured": measured,
-        "lip_sync_ok": measured and rep.lip_sync_corr >= gates.lip_sync_corr_min,
+        "lip_sync_ok": None  # not measured: no transcript, or fewer than 5 p, b, m on a visible face
+        if rep.lip_closure is None
+        else rep.lip_closure >= (gates.lip_closure_min or 0.0) and rep.av_lag_ms <= gates.av_lag_max_ms,
         "watch": [str(p) for p in videos],
     }
     (out_dir / "overlay.json").write_text(json.dumps(out, indent=2), encoding="utf-8")

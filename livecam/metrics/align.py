@@ -32,8 +32,14 @@ def _get_mms_bundle_and_model() -> tuple[Any, Any]:
         if _MMS_CACHE is None:
             import torchaudio
 
+            from livecam.metrics.assets import resolve_cv_assets
+
             bundle = torchaudio.pipelines.MMS_FA
-            model = bundle.get_model(with_star=False)
+            # the pinned file of scripts/fetch-cv-assets.sh; downloaded there when it is not (dev machines)
+            pinned = resolve_cv_assets().path("mms_fa")
+            model = bundle.get_model(
+                with_star=False, dl_kwargs={"model_dir": str(pinned.parent), "file_name": pinned.name}
+            )
             _MMS_CACHE = (bundle, model)
         return _MMS_CACHE
 

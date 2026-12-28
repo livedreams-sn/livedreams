@@ -16,6 +16,7 @@ ASSET_FILES: dict[str, str] = {
     "sface": "face_recognition_sface_2021dec.onnx",
     "topiq_nr": "pyiqa/cfanet_nr_koniq_res50-9a73138b.pth",
     "musiq": "pyiqa/musiq_koniq_ckpt-e95806b9.pth",
+    "mms_fa": "aligner/model.pt",
 }
 REQUIRED_ASSETS = ("face_landmarker", "pose_landmarker", "yunet", "sface")
 

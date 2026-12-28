@@ -17,7 +17,7 @@ if [[ -z "$DIR" ]]; then
   DIR="${DIR:-${LIVECAM_CV_ASSETS_DIR:-$HOME/.cache/livecam/cv-assets}}"
 fi
 DIR="${DIR/#\~/$HOME}"
-mkdir -p "$DIR/pyiqa"
+mkdir -p "$DIR/pyiqa" "$DIR/aligner"
 
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
@@ -57,5 +57,8 @@ fetch pyiqa/cfanet_nr_koniq_res50-9a73138b.pth 9a73138beb3748dd6a83365610ac88fa1
   "$IQA/cfanet_nr_koniq_res50-9a73138b.pth"
 fetch pyiqa/musiq_koniq_ckpt-e95806b9.pth e95806b9eae5f3814c410f574ba8e552362bd5bc63d758ed5b97860f5d6185aa \
   "$IQA/musiq_koniq_ckpt-e95806b9.pth"
+# letter alignment of the voice for the lip gate (torchaudio MMS_FA, 1.2 GB)
+fetch aligner/model.pt 20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680 \
+  https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt
 
 echo "CV assets ready in $DIR"

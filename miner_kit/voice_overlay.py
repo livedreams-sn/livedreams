@@ -13,6 +13,7 @@ afterwards. This module lets a miner do both halves with any voice:
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import tempfile
 import wave
@@ -102,11 +103,62 @@ def _silence(ms: int) -> bytes:
     return b"\0\0" * (COMPANION_SAMPLE_RATE * ms // 1000)
 
 
-def voice_from_script(script: Path, backend: SpeechBackend) -> tuple[bytes, list[SoundSpan]]:
+@dataclass(frozen=True)
+class SpokenLine:
+    """Words of the voice track and where they are: the lip gate compares the mouth on p, b, m
+    with the mouth on vowels, so it needs the text. Forced alignment finds the letters in [start_s, end_s]."""
+
+    text: str
+    start_s: float
+    end_s: float
+
+
+def parse_transcript(path: Path, voice_s: float) -> list[SpokenLine]:
+    """`start-end: text` rows (seconds; best on long tracks), or plain text = the words of the whole track."""
+    rows = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()]
+    rows = [r for r in rows if r and not r.startswith("#")]
+    timed = [re.fullmatch(r"(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*:\s*(.+)", r) for r in rows]
+    if rows and all(timed):
+        lines = [SpokenLine(m[3], float(m[1]), min(float(m[2]), voice_s)) for m in timed if m]
+        for ln in lines:
+            if ln.end_s <= ln.start_s:
+                raise ValueError(f"{path}: {ln.text!r} does not lie inside the {voice_s:.1f} s of voice")
+        return sorted(lines, key=lambda ln: ln.start_s)
+    if any(timed):
+        raise ValueError(f"{path}: either every row is 'start-end: text' or none is")
+    if not rows:
+        raise ValueError(f"{path}: no text")
+    return [SpokenLine(" ".join(rows), 0.0, voice_s)]
+
+
+def alignment_events(lines: Sequence[SpokenLine]) -> list[dict[str, Any]]:
+    """`companion_alignment` timeline events, as in the validators' tapes (never sent to the model)."""
+    out: list[dict[str, Any]] = []
+    for ln in lines:
+        words = ln.text.split()
+        a, b = int(ln.start_s * 1000), int(ln.end_s * 1000)
+        step = (b - a) / max(1, len(words))
+        out.append(
+            {
+                "type": "companion_alignment",
+                "t_ms": a,
+                "words": [
+                    {"word": w, "start_ms": int(a + i * step), "end_ms": int(a + (i + 1) * step)}
+                    for i, w in enumerate(words)
+                ],
+            }
+        )
+    return [e for e in out if e["words"]]
+
+
+def voice_from_script(
+    script: Path, backend: SpeechBackend
+) -> tuple[bytes, list[SoundSpan], list[SpokenLine]]:
     """Speak a script: every line is synthesised by `backend`; `@kind path/to/clip.wav` inserts a clip (a
     non-speech sound from any engine or recording, relative to the script) and marks its span."""
     track = bytearray(_silence(LEAD_IN_MS))
     sounds: list[SoundSpan] = []
+    lines: list[SpokenLine] = []
     for raw in script.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -120,10 +172,11 @@ def voice_from_script(script: Path, backend: SpeechBackend) -> tuple[bytes, list
             sounds.append(SoundSpan(kind, start_s, len(track) / 2 / COMPANION_SAMPLE_RATE))
         else:
             track += backend.say(line)
+            lines.append(SpokenLine(line, start_s, len(track) / 2 / COMPANION_SAMPLE_RATE))
         track += _silence(LINE_GAP_MS)
     if len(track) <= len(_silence(LEAD_IN_MS)):
         raise ValueError(f"{script}: no lines to speak")
-    return bytes(track), sounds
+    return bytes(track), sounds, lines
 
 
 class HttpSpeechBackend:
@@ -176,6 +229,7 @@ def build_voice_tape(
     directives: Sequence[tuple[float, str]],
     portrait: Path,
     persona: PersonaPack,
+    lines: Sequence[SpokenLine] = (),
     source: str = "file",
     tape_id: str = "practice-01",
 ) -> TapeMeta:
@@ -201,6 +255,7 @@ def build_voice_tape(
         }
         for t, text in sorted(directives)
     ]
+    timeline = sorted([*timeline, *alignment_events(lines)], key=lambda e: int(str(e["t_ms"])))
     labels = [
         DirectiveLabel(
             id=f"dir_{i:02d}",
@@ -275,6 +330,8 @@ class SoundMouth:
 
 @dataclass(frozen=True)
 class OverlayReport:
+    lip_closure: float | None  # the gate: P(mouth on p, b, m is tighter than on vowels); needs a transcript
+    lip_closure_letters: int | None  # p, b, m it was measured on (the gate needs 5)
     lip_sync_corr: float
     av_lag_ms: float
     av_lag_drift_ms: float | None
@@ -370,9 +427,15 @@ def video_duration_s(video: Path) -> float:
 
 
 def overlay_report(
-    video: Path, voice: Path, *, sounds: Sequence[SoundSpan] = (), speech_start_s: float | None = None
+    video: Path,
+    voice: Path,
+    *,
+    sounds: Sequence[SoundSpan] = (),
+    lines: Sequence[SpokenLine] = (),
+    speech_start_s: float | None = None,
 ) -> OverlayReport:
     """Lip-sync numbers of `video` against `voice` (24 kHz WAV), from the validator's recording analysis."""
+    from livecam.metrics.align import align_tape_letters
     from livecam.metrics.recording import AnalysisConfig, analyze_recording
     from livecam.metrics.video_io import TIMING_TAG_PREFIX
 
@@ -382,6 +445,12 @@ def overlay_report(
         tagged = Path(tmp) / "video.mp4"
         _ffmpeg("-y", "-i", str(video), "-map", "0:v:0", "-c", "copy",
                 "-metadata", f"comment={TIMING_TAG_PREFIX}container", str(tagged))  # fmt: skip
+        letters = []
+        if lines:
+            (Path(tmp) / "companion_audio.wav").write_bytes(voice.read_bytes())
+            rows = "".join(json.dumps(e) + "\n" for e in alignment_events(lines))
+            (Path(tmp) / "timeline.jsonl").write_text(rows, encoding="utf-8")
+            letters = align_tape_letters(Path(tmp))
         a = analyze_recording(
             tagged,
             companion_wav=voice,
@@ -390,11 +459,14 @@ def overlay_report(
             config=AnalysisConfig(iqa=False),
             exclude_intervals=[(s.start_s, s.end_s) for s in sounds],
             speech_start_s=speech_start_s,
+            letters=letters,
         )
         mouths = _sound_mouths(tagged, voice, duration_s, sounds, a.av_lag_ms / 1000.0)
     return OverlayReport(
+        lip_closure=a.lip_closure_score,
+        lip_closure_letters=a.lip_closure_pbm_count,
         lip_sync_corr=a.lip_sync_corr,
-        av_lag_ms=a.av_lag_ms,
+        av_lag_ms=a.av_lag_ms if a.lip_closure_lag_ms is None else a.lip_closure_lag_ms,
         av_lag_drift_ms=a.av_lag_drift_ms,
         lag_measured_share=a.av_lag_sig_share,
         live_start_ms=a.live_start_ms,
