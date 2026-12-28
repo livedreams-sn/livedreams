@@ -1,0 +1,38 @@
+[Unit]
+Description=LiveCam validator: read the miners' commitments and publish the queue (holds no key, rents nothing)
+Documentation=file:///opt/livecam-validator/docs/validators/chain-loop.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=livecam
+Group=livecam
+WorkingDirectory=/opt/livecam-validator
+# LIVECAM_NETWORK, LIVECAM_NETUID, LIVECAM_PRIMARY_HOTKEY, LIVECAM_OWNER_HOTKEYS, prod buckets, model API keys, Lium key
+EnvironmentFile=/opt/livecam-validator/.env
+Environment=PYTHONUNBUFFERED=1 HOME=/var/lib/livecam-validator LIVECAM_STATE_DIR=/var/lib/livecam-validator/state OMP_NUM_THREADS=1
+ExecStart=/opt/livecam-validator/.venv/bin/livecam window queue
+StandardOutput=append:/var/log/livecam-validator/queue.log
+StandardError=append:/var/log/livecam-validator/queue.log
+TimeoutStartSec=8min
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+ReadWritePaths=/var/lib/livecam-validator /var/log/livecam-validator -/opt/livecam-validator/.livecam -/opt/livecam-validator/data

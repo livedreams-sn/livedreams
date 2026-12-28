@@ -661,6 +661,52 @@ def publish_seed_commitment(cfg: LoopConfig, store: ObjectStore, *, window_id: i
     store.put_bytes(key, json.dumps(body, indent=1).encode(), content_type="application/json")
 
 
+def queue_key(namespace: str | None = None) -> str:
+    return f"{namespace}/windows/queue.json" if namespace else "windows/queue.json"
+
+
+def publish_queue(cfg: LoopConfig, *, chain: ChainView, store: ObjectStore | None) -> dict[str, Any]:
+    """Index the commitments now and publish who is in line and whose commitment is invalid, and why.
+
+    The pass that closes a window reads the chain once per window; the chain keeps only the latest commitment
+    of a hotkey. This frequent pass makes the first valid one count ("one artifact per hotkey"), whatever is
+    committed over it later, and tells a miner about a broken commitment in minutes, not after 72 h. It takes
+    no lock and never writes the loop's state, so it also runs while a window is being evaluated."""
+    block = chain.current_block()
+    first, n = cfg.first_window_block, cfg.window_blocks
+    state = LoopState.load(cfg.state_path, netuid=cfg.netuid, window_blocks=n, first_block=first)
+    commits = chain.accepted_commitments(cfg.netuid)
+    open_window = max(cfg.first_window, window_id_for_block(block, first_block=first, window_blocks=n))
+    rows = []
+    for c in sorted(commits, key=lambda c: (c.block, c.hotkey)):
+        if c.hotkey in cfg.owner_hotkeys:
+            continue
+        own = max(cfg.first_window, window_id_for_block(c.block, first_block=first, window_blocks=n))
+        rec = state.candidates.get(c.hotkey)
+        rows.append({
+            "hotkey": c.hotkey,
+            "commit_block": c.block,
+            "first_window": own,
+            "status": rec.status if rec is not None else "pending",
+            "last_window": rec.last_window if rec is not None else None,
+            "outcome": rec.outcome if rec is not None else "",
+        })  # fmt: skip
+    body = {
+        "block": block,
+        "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "open_window": open_window,
+        "cutoff_block": cutoff_block(open_window, cfg),
+        "last_window_done": state.last_window_done,
+        "commitments": rows,
+        "invalid_commitments": chain.invalid_commitments(),
+    }
+    if store is not None:
+        store.put_bytes(
+            queue_key(cfg.namespace), json.dumps(body, indent=1).encode(), content_type="application/json"
+        )
+    return body
+
+
 def publish_pointers(cfg: LoopConfig, state: LoopState, store: ObjectStore) -> None:
     """Publish the intake of finished windows and move `latest.json` to the newest bundle. The state remembers
     what is still missing, so an upload that failed is repeated by the next pass."""
@@ -923,8 +969,8 @@ def _finish(
 class BittensorChainView:
     """`ChainView` over the live chain: indexes commitments with `CommitWatcher` into the indexer database."""
 
-    def __init__(self, network: str, db_path: Path, *, logger: Any = None) -> None:
-        self.network, self.db_path, self.logger = network, db_path, logger
+    def __init__(self, network: str, db_path: Path, *, logger: Any = None, snapshots: bool = True) -> None:
+        self.network, self.db_path, self.logger, self.snapshots = network, db_path, logger, snapshots
         self._sub: Any = None
         self._src: Any = None
         self._invalid: dict[str, str] = {}
@@ -946,7 +992,9 @@ class BittensorChainView:
             self._sub.__exit__(*args)
 
     def current_block(self) -> int:
-        return int(self._src.current_block())
+        # finalized, not best: the cut-off block's hash seeds the tapes, and a block that is not final can
+        # still be replaced by another one
+        return int(self._sub.finalized_block)
 
     def block_hash(self, block: int) -> str:
         # not `System.BlockHash`: that storage keeps the last 2400 blocks (8 h) only, and the cut-off block of
@@ -965,7 +1013,9 @@ class BittensorChainView:
         from livecam.obs.indexer import ChainIndexerStore
 
         with ChainIndexerStore(self.db_path) as store:
-            polled = CommitWatcher(self._src, store, logger=self.logger).poll_once(netuid)
+            polled = CommitWatcher(self._src, store, logger=self.logger).poll_once(
+                netuid, snapshot=self.snapshots
+            )
             self._invalid = polled.rejected
             return list(store.list_accepted_commitments())
 

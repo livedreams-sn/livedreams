@@ -140,7 +140,7 @@ class ChainIndexerStore:
     def record_accepted_commitment(self, rec: IndexedCommitment) -> None:
         self._conn.execute(
             """
-            INSERT INTO commitments
+            INSERT OR IGNORE INTO commitments
                 (hotkey, netuid, block, window_id, artifact_hash, hf_repo, hf_revision,
                  status, reason, raw_json, recorded_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

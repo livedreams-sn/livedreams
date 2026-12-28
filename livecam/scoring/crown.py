@@ -19,6 +19,7 @@ class LadderState:
     prev_prev_king: str | None = None
     king_crowned_window: int = 0
     unverified: dict[str, int] = field(default_factory=dict)  # launch policy: LadderRecord.unverified
+    paid_windows: int | None = None  # launch policy: LadderRecord.paid_windows
 
     def advance(self, new_king: str, *, window_id: int) -> LadderState:
         """Crown a new king, shifting previous kings down the 80/15/5 ladder."""
@@ -29,6 +30,7 @@ class LadderState:
             prev_king=self.king,
             prev_prev_king=self.prev_king,
             king_crowned_window=window_id,
+            paid_windows=self.paid_windows,
         )
 
     def reign_windows(self, current_window_id: int) -> int:

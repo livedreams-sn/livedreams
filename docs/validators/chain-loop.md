@@ -17,10 +17,16 @@ blocked by the signer. It shows only when another full validator measures the sa
 
 ## Cadence
 
-Window `W` covers blocks `[F + (W−1)·21600, F + W·21600 − 1]` (72 h), F = 9,821,200, the block at which mining opens. After its cut-off the evaluation server, run hourly
-by `livecam-chainloop.timer`:
+Window `W` covers blocks `[F + (W−1)·21600, F + W·21600 − 1]` (72 h), F = 9,821,200, the block at which mining opens.
 
-1. indexes the commitments (one artifact per hotkey, ever);
+**Every 10 minutes** `livecam-queue.timer` (`livecam window queue`) indexes the commitments and publishes
+`windows/queue.json`: who is in line, whose commitment is invalid and why. The chain keeps only the latest commitment of
+a hotkey, so this pass is what makes the first valid one count. It also runs while a window is being evaluated.
+A commitment's window follows from the block it was written in, never from the time we read it.
+
+After a window's cut-off block is final, the evaluation server, run hourly by `livecam-chainloop.timer`:
+
+1. indexes the commitments once more (one artifact per hotkey, ever);
 2. plans: the king re-runs on the new tapes, former kings (seats) run the duel tapes for their ladder pay, the
    commitments made up to the cut-off that were never evaluated challenge, earliest first, at most 24 per window
    (the rest carry over); coldkeys on duel cooldown wait; owner hotkeys never run;
@@ -41,7 +47,10 @@ most 2 windows in a row; after that the crown is open again.
 (stricter gates) whose condition the network has reached, with the window in which that happened. Nothing changes by
 itself: the subnet team announces the new policy.
 
-**Local disk.** Working files of the last 14 finished windows are kept, older ones are deleted. The bucket keeps
+**Launch ramp.** The first windows with a paid king pay a part of every payout (`pay.ramp` in the policy); the position is
+`ladder.paid_windows`. A validator that starts later has an empty ladder: its first own king is paid at the first step.
+
+**Local disk.** Working files of the last 5 finished windows are kept, older ones are deleted. The bucket keeps
 everything.
 
 The signer, every 30 minutes, reads `windows/latest.json`, re-verifies and anchors that window

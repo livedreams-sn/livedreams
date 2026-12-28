@@ -1,7 +1,7 @@
 <!-- Public copy of the scoring policy. References to sim/, docs/ops/ and docs/research/ point to the
      internal research repository (simulator, calibration notes); the rules themselves are complete here. -->
 
-# LiveCam launch-stage scoring policy (policy version `launch-2026-12-28-72h`)
+# LiveCam launch-stage scoring policy (policy version `launch-2026-12-28-ramp`)
 
 Chosen for the launch phase: miners start from zero and no open real-time model performs explicit acts today.
 Goal: block cheats and garbage hard, keep a king (and paying miners) whenever something works, and route money to
@@ -161,6 +161,14 @@ on bare skin), and the 12 realita-fp8-8x sessions of w9301 average 0.02 instead 
 King: **80 % × min(1, action / 0.6)** (no requested act performed → no pay; until 2026-12-28 a quarter was guaranteed); the rest of the 80 % is burned (UID 24). Places 15 % / 5 % only to
 candidates that passed every gate in the current window. No eligible candidate → the whole miner share is burned,
 plus at most a 10 % "record bonus" to the best gate-passing candidate if it beats the best quality ever seen.
+
+**Launch ramp (2026-12-28, owner).** Every payout (king, places, consolation) is multiplied by a scale; the rest is
+burned. `pay.ramp`: 15 % at 0–2 windows with a paid king so far, 30 % at 3–5, 50 % at 6–8, 100 % from 9 on
+(`ladder.paid_windows` in `audit_inputs.json`). The first windows are drafts: thresholds get recalibrated and exploits
+found while a mistake costs little. It counts windows that paid a measured king, not calendar time: if nobody wins for
+weeks, a calendar would pay the first king, the least tested payout of all, in full. A void window, a window without a
+king, a king that earned nothing and a king kept only because we could not measure it do not count. The count never
+goes back; holding or lowering the scale needs a new policy version.
 
 **Consolation prize without the quality gates (2026-12-21).** With no eligible king, the ≤ 10 % record bonus goes to
 the best candidate judged with `pay.record_bonus_waived_gates` switched off (lip-sync, A/V lag, time to live

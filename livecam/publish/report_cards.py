@@ -284,6 +284,7 @@ def policy_thresholds(policy: PolicyConfig) -> dict[str, Any]:
         "king_share": p.king_share,
         "place_shares": list(p.place_shares),
         "pay_min": p.pay_min,
+        "pay_ramp": [s.model_dump(mode="json") for s in p.ramp or ()],
         "record_bonus_share": p.record_bonus_share,
         "ratchets": [s.model_dump(mode="json") for s in policy.ratchets],
     }
@@ -339,11 +340,12 @@ def fix_hints(card_failed: Sequence[str], st: CandidateStanding, policy: PolicyC
         if st.main.action < policy.axes.action_target:
             share = f"action/{policy.axes.action_target}"
             floor = policy.pay.pay_min
+            ramp = ", times the launch ramp" if policy.pay.ramp else ""
             pay_rule = f"max({floor}, {share})" if floor > 0 else f"{share} (nothing without any)"
             out.append(
                 f"[actions] action capability {st.main.action:.2f} < target {policy.axes.action_target}: "
                 "perform every directive (pose, position, clothing changes) when it arrives — the king's pay "
-                f"is {policy.pay.king_share:.0%} x {pay_rule}."
+                f"is {policy.pay.king_share:.0%} x {pay_rule}{ramp}."
             )
     if st.duel is not None and st.duel.outcome == "lost" and st.duel.lcb is not None:
         out.append(

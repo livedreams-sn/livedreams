@@ -546,6 +546,7 @@ class WindowOrchestrator:
             prev_prev_king=lad.prev_prev_king,
             king_crowned_window=lad.king_crowned_window,
             unverified=dict(lad.unverified),
+            paid_windows=lad.paid_windows,
         )
         state_names = {
             "KING_RUN": "KING_RUN",

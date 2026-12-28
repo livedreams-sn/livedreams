@@ -723,6 +723,43 @@ def window_auto(
         raise typer.Exit(code=1)
 
 
+@window_app.command("queue")
+def window_queue(
+    validator_hotkey: Annotated[str, typer.Option("--validator-hotkey", envvar="LIVECAM_PRIMARY_HOTKEY")],
+    owner_hotkey: Annotated[
+        list[str] | None, typer.Option("--owner-hotkey", envvar="LIVECAM_OWNER_HOTKEYS")
+    ] = None,
+    network: Annotated[str | None, typer.Option("--network")] = None,
+    netuid: Annotated[int | None, typer.Option("--netuid")] = None,
+    namespace: Annotated[str | None, typer.Option("--namespace", help="Non-production namespace.")] = None,
+    publish: Annotated[bool, typer.Option("--publish/--no-publish")] = True,
+) -> None:
+    """Index the miners' commitments and publish `windows/queue.json`: who is in line, what is invalid.
+
+    Rents nothing, evaluates nothing, holds no key. Run every 10 minutes (livecam-queue.timer)."""
+    from livecam.scheduler.chain_loop import BittensorChainView, LoopConfig, publish_queue
+    from livecam.storage.store import make_object_store
+
+    settings = load_settings()
+    state = settings.state_dir
+    cfg = LoopConfig(
+        state_dir=state / "chain_loop",
+        runs_root=state / "windows",
+        models_root=state / "models",
+        netuid=netuid if netuid is not None else settings.netuid,
+        validator_hotkey=validator_hotkey,
+        owner_hotkeys=tuple(hk for item in owner_hotkey or () for hk in item.replace(",", " ").split()),
+        namespace=namespace,
+    )
+    store = make_object_store(settings, bucket_kind="public", backend_override="r2") if publish else None
+    with BittensorChainView(
+        network or settings.chain_endpoint or settings.network, settings.indexer_db, snapshots=False
+    ) as chain:
+        body = publish_queue(cfg, chain=chain, store=store)
+    counts = {k: len(body[k]) for k in ("commitments", "invalid_commitments")}
+    typer.echo(json.dumps({k: body[k] for k in ("updated_at", "block", "open_window")} | counts))
+
+
 @window_app.command("run")
 def window_run(
     config: Annotated[

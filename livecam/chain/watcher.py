@@ -41,7 +41,8 @@ class CommitWatcher:
         self._seen_rejected: set[tuple[str, int, str]] = set()
         self._rejected_now: dict[str, str] = {}
 
-    def poll_once(self, netuid: int) -> PollSummary:
+    def poll_once(self, netuid: int, *, snapshot: bool = True) -> PollSummary:
+        """`snapshot=False` skips the metagraph row per neuron (the frequent queue pass)."""
         block = self._source.current_block()
         neurons = self._source.list_neurons(netuid)
         raw_commits = self._source.list_commitments(netuid)
@@ -50,7 +51,7 @@ class CommitWatcher:
         self._store.record_block(
             block=block,
             netuid=netuid,
-            neurons=neurons,
+            neurons=neurons if snapshot else [],
             commitments_count=len(raw_commits),
         )
         if self._logger is not None:

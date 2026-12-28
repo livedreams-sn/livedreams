@@ -209,7 +209,14 @@ class RankingPolicy(OmitUnset, _Frozen):
     OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"tie_margin"})
 
 
-class PayPolicy(_Frozen):
+class PayRampStep(_Frozen):
+    """From this many windows with a paid king on, `scale` of every payout is paid; the rest is burned."""
+
+    after_paid_windows: int = Field(ge=0)
+    scale: float = Field(gt=0.0, le=1.0)
+
+
+class PayPolicy(OmitUnset, _Frozen):
     """Payout: king 80 % x max(pay_min, min(1, action/target)); places 15/5 only to
     gate-passing seat holders."""
 
@@ -229,6 +236,22 @@ class PayPolicy(_Frozen):
     )
     burn_hotkey: str = SN136_BURN_HOTKEY
     burn_uid: int = SN136_BURN_UID
+    # Launch ramp (2026-12-28, owner): the first paid windows are drafts, so they pay a part. It counts
+    # windows in which a king earned something, not calendar time: with no king for weeks a calendar ramp
+    # would pay the first king, the least tested payout of all, in full. None = no ramp.
+    ramp: tuple[PayRampStep, ...] | None = None
+
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"ramp"})
+
+    @field_validator("ramp")
+    @classmethod
+    def _check_ramp(cls, v: tuple[PayRampStep, ...] | None) -> tuple[PayRampStep, ...] | None:
+        if v is None:
+            return v
+        starts, scales = [s.after_paid_windows for s in v], [s.scale for s in v]
+        if not v or starts[0] != 0 or starts != sorted(set(starts)) or scales != sorted(scales):
+            raise ValueError("ramp steps must start at 0 paid windows, in rising order, and never pay less")
+        return v
 
     @model_validator(mode="after")
     def _check_total(self) -> PayPolicy:
@@ -468,7 +491,7 @@ POLICY_2026_12_28 = POLICY_2026_12_24.model_copy(
 )
 
 # Windows of 72 h (30 days of reign = 10 windows); a king that performs no request earns nothing (owner).
-LAUNCH_POLICY = POLICY_2026_12_28.model_copy(
+POLICY_2026_12_28_72H = POLICY_2026_12_28.model_copy(
     update={
         "version": "launch-2026-12-28-72h",
         "ranking": POLICY_2026_12_28.ranking.model_copy(update={"stale_king_windows": 10}),
@@ -477,9 +500,33 @@ LAUNCH_POLICY = POLICY_2026_12_28.model_copy(
     }
 )
 
+PAY_RAMP: tuple[PayRampStep, ...] = (
+    PayRampStep(after_paid_windows=0, scale=0.15),
+    PayRampStep(after_paid_windows=3, scale=0.30),
+    PayRampStep(after_paid_windows=6, scale=0.50),
+    PayRampStep(after_paid_windows=9, scale=1.00),
+)
+
+LAUNCH_POLICY = POLICY_2026_12_28_72H.model_copy(
+    update={
+        "version": "launch-2026-12-28-ramp",
+        "pay": POLICY_2026_12_28_72H.pay.model_copy(update={"ramp": PAY_RAMP}),
+        "note": POLICY_2026_12_28_72H.note
+        + " Launch ramp: 15 % of every payout for the first 3 windows with a paid king, 30 % for the next 3, "
+        "50 % for the next 3, then 100 %; the rest is burned.",
+    }
+)
+
 POLICIES: dict[str, PolicyConfig] = {
     p.version: p
-    for p in (POLICY_2026_12_21, POLICY_2026_12_22_FACE, POLICY_2026_12_24, POLICY_2026_12_28, LAUNCH_POLICY)
+    for p in (
+        POLICY_2026_12_21,
+        POLICY_2026_12_22_FACE,
+        POLICY_2026_12_24,
+        POLICY_2026_12_28,
+        POLICY_2026_12_28_72H,
+        LAUNCH_POLICY,
+    )
 }
 
 
@@ -584,6 +631,12 @@ def rank_value(q_non_action: float, action: float, cost_pen: float, policy: Poli
 def king_pay_fraction(action: float, policy: PolicyConfig) -> float:
     """Fraction of the king share actually paid: max(pay_min, min(1, action / target))."""
     return max(policy.pay.pay_min, action_term(action, policy))
+
+
+def pay_scale(paid_windows: int | None, policy: PolicyConfig) -> float:
+    """Launch ramp: the part of every payout paid after this many windows with a paid king (1 = no ramp)."""
+    steps = policy.pay.ramp or ()
+    return max((s.scale for s in steps if (paid_windows or 0) >= s.after_paid_windows), default=1.0)
 
 
 def duel_delta(king_reign_windows: int, policy: PolicyConfig) -> float:

@@ -59,6 +59,7 @@ notice when they are missing: `apt-get install ffmpeg libgl1 libegl1 libgles2 li
 livecam-status                                                   # units, keys, storage, disk, recent errors
 livecam-run .venv/bin/livecam validator manifest --check --stack  # must print "ok": true twice
 livecam-run .venv/bin/livecam window auto --plan                  # reads the chain, shows the next window, rents nothing
+systemctl enable --now livecam-queue.timer                        # reads commitments every 10 minutes
 systemctl enable --now livecam-chainloop.timer                    # one pass every hour
 tail -f /var/log/livecam-validator/chainloop.log
 ```

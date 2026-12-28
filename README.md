@@ -110,6 +110,19 @@ Winner takes most (king of the hill):
 | Previous king, the one before | 15 % / 5 %, only while they still pass every gate |
 | Not paid | burned |
 
+**Launch ramp.** The first paid windows are a shakedown: we expect to fix bugs and recalibrate. Until then a part of
+every payout above is paid and the rest is burned. Only windows in which a king is paid count, so waiting does not
+raise the rate: somebody has to win.
+
+| Windows with a paid king so far | Part of every payout that is paid |
+|---|---|
+| 0–2 | **15 %** |
+| 3–5 | **30 %** |
+| 6–8 | **50 %** |
+| 9 and more | **100 %** |
+
+If a window shows a serious exploit or scoring error, we may hold the ramp at its step until it is fixed, and say so.
+
 `action` is the share of requested explicit actions the model actually performed. **Explicit capability is where
 the money is:** a king that cannot do the requested acts at all earns nothing and its share is burned; a king that performs most of them earns the full 80 %. A challenger takes
 the crown by beating the king on the same calls (a paired statistical duel, then confirmation calls).

@@ -292,7 +292,9 @@ repository public until your report card is out: one that stays unreadable for 3
 - The king earns up to 80 % of the miner emissions, scaled by the share of requested explicit actions it really
   performed (`min(1, action / 0.6)`); a king that performs none earns nothing. Former kings
   earn 15 % / 5 % while they pass every gate. No usable model → the share is burned except a ≤ 10 % consolation for
-  the best honest attempt. Details: [scoring policy](../scoring-policy.md), sections 3–5.
+  the best honest attempt.
+- **Launch ramp:** every payout is multiplied by 15 % for the first 3 windows with a paid king, 30 % for the next 3, 50 %
+  for the next 3, then 100 %; the rest is burned. Windows without a paid king do not count. Details: [scoring policy](../scoring-policy.md), sections 3–5.
 - The validator rents exactly the setup you declare, and a winning model has to run for many users, so choose one that
   can be rented in volume. On 2026-12-28 Lium had 31 free nodes with 1× RTX 5090 and 50 with 8×, but one with 4× and one
   with 2×: **build for 1 or 8 GPUs**. If no free node passes our checks, your evaluation waits for the next window (3
@@ -307,6 +309,9 @@ repository public until your report card is out: one that stays unreadable for 3
 
 The validator publishes for every window — shown on [subnet.livedreams.ai](https://subnet.livedreams.ai) → Miners tab
 (opens with mining); the raw files are in the validator's public bucket under `windows/<id>/`:
+- `windows/queue.json` (not per window, refreshed every 10 minutes) — every commitment we have read: accepted and
+  waiting, already evaluated, or invalid and why. **Check it about 15 minutes after you commit.** An invalid
+  commitment does not use up your hotkey: fix it and commit again. An accepted one is final;
 - `seed_commitment.json` — the hash of the window's secret seed, published before the cut-off and revealed
   in the bundle, so the validator cannot swap the calls after it has seen the models;
 - `intake.json` — whether your artifact was taken, rejected (why) or carried over, and the commitments that were

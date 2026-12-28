@@ -1,0 +1,10 @@
+[Unit]
+Description=LiveCam validator: read the miners' commitments every 10 minutes, also while a window is evaluated
+
+[Timer]
+OnCalendar=*:0/10
+RandomizedDelaySec=30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

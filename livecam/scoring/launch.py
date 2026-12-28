@@ -30,10 +30,11 @@ import math
 import random
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from livecam.common.optional_fields import OmitUnset
 from livecam.common.schemas import PriceTable
 from livecam.pricing.formula import quote_setup
 from livecam.scoring.policy import (
@@ -44,6 +45,7 @@ from livecam.scoring.policy import (
     cost_penalty,
     duel_delta,
     king_pay_fraction,
+    pay_scale,
     rank_value,
 )
 from livecam.scoring.session_score import Phase, SessionEvidence, SessionScore, score_session
@@ -120,7 +122,7 @@ class CandidateRecord(BaseModel):
     sessions: list[SessionEvidence] = Field(default_factory=list)
 
 
-class LadderRecord(BaseModel):
+class LadderRecord(OmitUnset):
     model_config = ConfigDict(extra="forbid")
 
     king: str | None = None
@@ -129,6 +131,11 @@ class LadderRecord(BaseModel):
     king_crowned_window: int = 0
     # Consecutive windows a king / seat holder could not be measured because of the validator's side.
     unverified: dict[str, int] = Field(default_factory=dict)
+    # Windows so far in which a king was measured and paid: the position on the pay ramp. None = never counted
+    # (policies without a ramp).
+    paid_windows: int | None = Field(default=None, ge=0)
+
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"paid_windows"})
 
     def holders(self) -> list[str]:
         """King, previous king, the one before (present ones, in ladder order)."""
@@ -289,6 +296,7 @@ class WindowDecision(BaseModel):
     ladder_after: LadderRecord
     pay: dict[str, float]
     burned: float
+    pay_scale: float = 1.0  # launch ramp: the part of every payout paid in this window
     burn_hotkey: str
     weights: dict[str, float]
     record_after: float | None
@@ -899,6 +907,7 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
             ladder_after=ladder,
             pay=pay_r,
             burned=burned,
+            pay_scale=pay_scale(ladder.paid_windows, policy),
             burn_hotkey=burn_hk,
             weights=weights,
             record_after=audit.record_before,
@@ -1075,6 +1084,7 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
 
     # -- payout ------------------------------------------------------------------------
     pp = policy.pay
+    scale = pay_scale(ladder.paid_windows, policy)
     pay: dict[str, float] = {}
     before = audit.previous_payout.pay if audit.previous_payout is not None else {}
     record_after = audit.record_before
@@ -1092,9 +1102,10 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
     if new_king is not None:
         kst = standings.get(new_king)
         act = kst.main.action if (kst is not None and kst.main is not None and kst.main.n_counted) else 0.0
-        amount = pp.king_share * king_pay_fraction(act, policy)
+        amount = scale * pp.king_share * king_pay_fraction(act, policy)
         if new_king == king_hk and king_unverified:  # our failure never changes what a king was earning
-            amount = min(pp.king_share, max(pp.king_share * pp.pay_min, before.get(new_king, 0.0)))
+            floor = scale * pp.king_share * pp.pay_min
+            amount = min(pp.king_share, max(floor, before.get(new_king, 0.0)))
         if _payable(new_king):
             pay[new_king] = amount
         for seat_hk, share in zip(
@@ -1107,7 +1118,7 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
             passed = agg is not None and agg.n_counted > 0 and agg.gates_ok and not agg.undecided
             held = holder.get(seat_hk) == "unverified" and before.get(seat_hk, 0.0) > 0.0
             if sst is not None and sst.setup.eligible and (passed or held):
-                pay[seat_hk] = pay.get(seat_hk, 0.0) + share
+                pay[seat_hk] = pay.get(seat_hk, 0.0) + scale * share
                 if sst.outcome in ("ineligible", "king_deposed") and "seat" in sst.roles:
                     sst.outcome_reason = (
                         sst.outcome_reason + "; " if sst.outcome_reason else ""
@@ -1151,12 +1162,19 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
             best_rank, best_hk = -best[0], best[2]
             prev_record = audit.record_before if audit.record_before is not None else 0.0
             if best_rank > prev_record + pp.record_margin and pp.record_bonus_share > 0:
-                pay[best_hk] = pp.record_bonus_share
+                pay[best_hk] = scale * pp.record_bonus_share
                 bonus_to = best_hk
                 record_after = round(best_rank, 6)
-                reason += f"; record bonus {pp.record_bonus_share:.0%} to {best_hk} (rank {best_rank:.4f})"
+                bonus = scale * pp.record_bonus_share
+                reason += f"; record bonus {bonus:.1%} to {best_hk} (rank {best_rank:.4f})"
 
     pay_r, burned, weights = _round_payout(pay, burn_hk)
+    if pp.ramp is not None:
+        # a king we could not measure proves nothing about the scoring: that window does not move the ramp
+        counted = new_king is not None and pay_r.get(new_king, 0.0) > 0.0
+        counted = counted and not (new_king == king_hk and king_unverified)
+        ladder_after.paid_windows = (ladder.paid_windows or 0) + int(counted)
+        reason += f"; launch ramp: {scale:.0%} of every payout"
     for hk, st in standings.items():
         st.pay = pay_r.get(hk, 0.0)
     return WindowDecision(
@@ -1166,6 +1184,7 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
         ladder_after=ladder_after,
         pay=pay_r,
         burned=burned,
+        pay_scale=scale,
         burn_hotkey=burn_hk,
         weights=weights,
         record_after=record_after,
