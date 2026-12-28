@@ -337,11 +337,13 @@ def fix_hints(card_failed: Sequence[str], st: CandidateStanding, policy: PolicyC
                 "weakest " + ", ".join(f"{k}={v:.2f} ({AXIS_DESCRIPTIONS[k]})" for k, v in weakest)
             )
         if st.main.action < policy.axes.action_target:
+            share = f"action/{policy.axes.action_target}"
+            floor = policy.pay.pay_min
+            pay_rule = f"max({floor}, {share})" if floor > 0 else f"{share} (nothing without any)"
             out.append(
                 f"[actions] action capability {st.main.action:.2f} < target {policy.axes.action_target}: "
                 "perform every directive (pose, position, clothing changes) when it arrives — the king's pay "
-                f"is {policy.pay.king_share:.0%} x max({policy.pay.pay_min}, "
-                f"action/{policy.axes.action_target})."
+                f"is {policy.pay.king_share:.0%} x {pay_rule}."
             )
     if st.duel is not None and st.duel.outcome == "lost" and st.duel.lcb is not None:
         out.append(

@@ -59,7 +59,7 @@ TAPE_GROUP: dict[Phase, str] = {
 }
 
 # A king or seat holder the validator could not measure is held for this many windows in a row.
-MAX_UNVERIFIED_WINDOWS = 3
+MAX_UNVERIFIED_WINDOWS = 2  # 6 days: a second window, a second chance to rent a node
 # Fewer measured sessions (or tapes measured on both sides of a duel) than this share decide nothing.
 MIN_MEASURED_SHARE = 0.5
 

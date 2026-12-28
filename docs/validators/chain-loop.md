@@ -17,7 +17,7 @@ blocked by the signer. It shows only when another full validator measures the sa
 
 ## Cadence
 
-Window `W` covers blocks `[W·7200, (W+1)·7200 − 1]` (24 h). After its cut-off the evaluation server, run hourly
+Window `W` covers blocks `[W·21600, (W+1)·21600 − 1]` (72 h). After its cut-off the evaluation server, run hourly
 by `livecam-chainloop.timer`:
 
 1. indexes the commitments (one artifact per hotkey, ever);
@@ -35,7 +35,7 @@ by `livecam-chainloop.timer`:
 
 **When the validator could not measure somebody.** A failure on our side (no node, judge down) never costs a miner:
 a challenger stays in the queue, and the king or a former king keeps its place and its last pay. This holds for at
-most 3 windows in a row; after that the crown is open again.
+most 2 windows in a row; after that the crown is open again.
 
 **What the pass prints.** `action`, the window id and details. `ratchets_due_since_window` names policy steps
 (stricter gates) whose condition the network has reached, with the window in which that happened. Nothing changes by

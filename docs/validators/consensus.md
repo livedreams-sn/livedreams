@@ -10,7 +10,7 @@ threshold, a judge score on a different directive. The launch policy is built to
 - gates other than safety need ≥ 2/3 clean sessions, not all of them (a borderline session does not flip the king);
 - the ranking uses one value with a fixed duel margin; the crown changes only when a challenger beats the king by
   that margin on the duel and confirmation tapes;
-- the payout is a fixed ladder (king 80 % × max(0.25, action / 0.6), former kings up to 15 % and 5 %, the rest
+- the payout is a fixed ladder (king 80 % × min(1, action / 0.6), former kings up to 15 % and 5 %, the rest
   burned), so small score differences change little unless they change the king.
 
 Validators may still disagree on close calls (for example one crowns a challenger that another keeps below the
@@ -55,8 +55,8 @@ They do not get in each other's way:
   values. This only matters for a value right at a threshold.
 
 A **new** full validator needs time to agree with the others. It starts with an empty ladder, so it knows no king, and
-it works through all past commitments, oldest first, 8 per day. Until it has measured the current king, its own first
-king can be a different one. Its weights would then disagree with the consensus for days.
+it works through all past commitments, oldest first, 8 per window (72 h). Until it has measured the current king, its own first
+king can be a different one. Its weights would then disagree with the consensus for days or weeks.
 
 ## How to start
 

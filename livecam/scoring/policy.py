@@ -210,7 +210,8 @@ class RankingPolicy(OmitUnset, _Frozen):
 
 
 class PayPolicy(_Frozen):
-    """Payout: king 80 % x max(0.25, min(1, action/target)); places 15/5 only to gate-passing seat holders."""
+    """Payout: king 80 % x max(pay_min, min(1, action/target)); places 15/5 only to
+    gate-passing seat holders."""
 
     king_share: float = Field(default=0.80, ge=0.0, le=1.0)
     place_shares: tuple[float, float] = (0.15, 0.05)
@@ -456,7 +457,7 @@ POLICY_2026_12_24 = PolicyConfig(
     ),
 )
 
-LAUNCH_POLICY = POLICY_2026_12_24.model_copy(
+POLICY_2026_12_28 = POLICY_2026_12_24.model_copy(
     update={
         "version": "launch-2026-12-28",
         "ranking": POLICY_2026_12_24.ranking.model_copy(update={"tie_margin": 0.10}),
@@ -466,8 +467,19 @@ LAUNCH_POLICY = POLICY_2026_12_24.model_copy(
     }
 )
 
+# Windows of 72 h (30 days of reign = 10 windows); a king that performs no request earns nothing (owner).
+LAUNCH_POLICY = POLICY_2026_12_28.model_copy(
+    update={
+        "version": "launch-2026-12-28-72h",
+        "ranking": POLICY_2026_12_28.ranking.model_copy(update={"stale_king_windows": 10}),
+        "pay": POLICY_2026_12_28.pay.model_copy(update={"pay_min": 0.0}),
+        "note": POLICY_2026_12_28.note.replace("80% x max(0.25, action/0.6)", "80% x min(1, action/0.6)"),
+    }
+)
+
 POLICIES: dict[str, PolicyConfig] = {
-    p.version: p for p in (POLICY_2026_12_21, POLICY_2026_12_22_FACE, POLICY_2026_12_24, LAUNCH_POLICY)
+    p.version: p
+    for p in (POLICY_2026_12_21, POLICY_2026_12_22_FACE, POLICY_2026_12_24, POLICY_2026_12_28, LAUNCH_POLICY)
 }
 
 

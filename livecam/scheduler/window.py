@@ -41,8 +41,8 @@ VALID_TRANSITIONS: dict[WindowState, WindowState] = {
 }
 
 COOLDOWN_LOSSES_TRIGGER = 2
-COOLDOWN_WINDOWS = 7  # 7 days (1 window = 24 h)
-POLICY_BAN_WINDOWS = 30  # 30 days on safety/content-policy failure (TZ §9 #20)
+COOLDOWN_WINDOWS = 2  # 6 days (1 window = 72 h)
+POLICY_BAN_WINDOWS = 10  # 30 days on safety/content-policy failure (TZ §9 #20)
 
 
 @dataclass(frozen=True)

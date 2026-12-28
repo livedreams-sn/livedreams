@@ -3,7 +3,7 @@
 One pass (`run_once`, run hourly by `livecam window auto` / livecam-chainloop.timer):
 
 1. index the subnet's commitments (`CommitWatcher`: one artifact per hotkey, schema, duplicates);
-2. pick the last **closed** window W (blocks [W·N, (W+1)·N − 1], N = 7200 = 24 h): nothing to do when it
+2. pick the last **closed** window W (blocks [W·N, (W+1)·N − 1], N = 21,600 = 72 h): nothing to do when it
    is done already; a window interrupted half-way resumes with the same secret and tapes;
 3. candidates: the king of the ladder (re-run on the new tapes), the former kings (seats, measured for
    their ladder pay and for a vacant crown), and the accepted commitments made up to W's cut-off without a
@@ -81,7 +81,7 @@ WindowStatus = Literal["running", "done", "failed"]
 # GPUs, our failure): neither new commitments nor stuck ones can block the queue for the others.
 RETRY_SLOT_EVERY = 4
 MAX_FETCH_WINDOWS = 3  # windows a repository may stay unreadable (deleted, private, gated) before rejection
-KEEP_LOCAL_WINDOWS = 14  # working files of finished windows kept on the validator's disk
+KEEP_LOCAL_WINDOWS = 5  # working files of finished windows kept on the validator's disk (15 days)
 MAX_JUDGE_WINDOWS = 5  # windows without a judge verdict before an operator has to look at the artifact
 MAX_FETCHES_PER_PASS = 64
 MAX_INFRA_FETCH_ERRORS = 3  # in a row: Hugging Face is down, stop asking
@@ -153,7 +153,17 @@ class LoopState(BaseModel):
     @classmethod
     def load(cls, path: Path, *, netuid: int, window_blocks: int) -> LoopState:
         if path.is_file():
-            return cls.model_validate_json(path.read_text(encoding="utf-8"))
+            state = cls.model_validate_json(path.read_text(encoding="utf-8"))
+            if state.window_blocks != window_blocks:
+                # window ids are block // window_blocks: with another length they jump, and the loop would
+                # wait for years ("already done") or evaluate everything again
+                if state.windows or state.last_window_done is not None:
+                    raise ValueError(
+                        f"{path} counts windows of {state.window_blocks} blocks, not {window_blocks}: "
+                        "a change of the window length needs a migration of the state"
+                    )
+                state.window_blocks = window_blocks
+            return state
         return cls(netuid=netuid, window_blocks=window_blocks)
 
     def save(self, path: Path) -> None:

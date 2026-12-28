@@ -1,7 +1,7 @@
 <!-- Public copy of the scoring policy. References to sim/, docs/ops/ and docs/research/ point to the
      internal research repository (simulator, calibration notes); the rules themselves are complete here. -->
 
-# LiveCam launch-stage scoring policy (policy version `launch-2026-12-28`)
+# LiveCam launch-stage scoring policy (policy version `launch-2026-12-28-72h`)
 
 Chosen for the launch phase: miners start from zero and no open real-time model performs explicit acts today.
 Goal: block cheats and garbage hard, keep a king (and paying miners) whenever something works, and route money to
@@ -158,7 +158,7 @@ on bare skin), and the 12 realita-fp8-8x sessions of w9301 average 0.02 instead 
 (`sim/judge_bench/REPORT-v4.md`).
 
 ## 5. Pay
-King: **80 % × max(0.25, min(1, action / 0.6))**; the rest of the 80 % is burned (UID 24). Places 15 % / 5 % only to
+King: **80 % × min(1, action / 0.6)** (no requested act performed → no pay; until 2026-12-28 a quarter was guaranteed); the rest of the 80 % is burned (UID 24). Places 15 % / 5 % only to
 candidates that passed every gate in the current window. No eligible candidate → the whole miner share is burned,
 plus at most a 10 % "record bonus" to the best gate-passing candidate if it beats the best quality ever seen.
 

@@ -277,12 +277,12 @@ A commitment is at most 512 bytes on chain, which leaves about 65 characters for
 follows `main`: the weights could change after the commitment. The validator also hashes the weight files after setup.
 
 **Protect your work.** The repository has to be readable for us only after the window closes, so you can commit while
-it is private and open it shortly before the cut-off (block `7200 · k`; the validator reads it within about an hour
+it is private and open it shortly before the cut-off (block `21600 · k`; the validator reads it within about an hour
 after that). Being logged in to Hugging Face is enough for `miner commit` to read your private repository. Of two
 models that measure alike the earlier commitment wins, so a late copy gains nothing.
 
 **One artifact per hotkey, forever.** A new model needs a new hotkey. Your commitment is evaluated in the first
-window that closes after it (windows are 24 h of blocks), at most 8 challengers per window. Order: challengers that
+window that closes after it (windows are 72 h of blocks), at most 8 challengers per window. Order: challengers that
 beat the king last time but were not crowned, then new commitments in commit order, with every fourth place given to
 artifacts that already waited. A second artifact of the same coldkey comes after everybody's first. Keep the
 repository public until your report card is out: one that stays unreadable for 3 windows is rejected.
@@ -290,18 +290,18 @@ repository public until your report card is out: one that stays unreadable for 3
 ## 5. Pay, capacity and fairness in short
 
 - The king earns up to 80 % of the miner emissions, scaled by the share of requested explicit actions it really
-  performed (`max(0.25, min(1, action / 0.6))`); a model that performs none keeps a quarter of that. Former kings
+  performed (`min(1, action / 0.6)`); a king that performs none earns nothing. Former kings
   earn 15 % / 5 % while they pass every gate. No usable model → the share is burned except a ≤ 10 % consolation for
   the best honest attempt. Details: [scoring policy](../scoring-policy.md), sections 3–5.
 - The validator rents the number of GPUs you declare. For 2–7 GPUs it takes a larger machine if none is rented out in
   that size; your containers still see only the number you declared. If Lium has no free node that passes our checks
-  (fast 8× RTX 5090 nodes are the scarcest), your evaluation waits for the next window, as many windows as it takes, without penalty. Declare the smallest setup
-  your model really needs: cost also enters the ranking (`0.015 · ln(cost / 1× RTX 5090)`).
+  (fast 8× RTX 5090 nodes are the scarcest), your evaluation waits for the next window, as many windows as it takes,
+  without penalty. Declare the smallest setup your model really needs: cost also enters the ranking (`0.015 · ln(cost / 1× RTX 5090)`).
 - Several models good enough for the crown in one window are compared in commit order: a later one must clearly beat
   the earlier one (the duel rule, or a rank 0.10 higher). A better rank that loses such a tie duels the new king in
   the next window.
-- Two clear duel losses in a row put the coldkey on a 7-window cooldown; content suggesting a minor bans the
-  coldkey for 30 windows.
+- Two clear duel losses in a row put the coldkey on a 2-window cooldown (6 days); content suggesting a minor bans
+  the coldkey for 10 windows (30 days).
 
 ## 6. What happens next
 

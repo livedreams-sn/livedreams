@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal
 import typer
 
 from livecam.common.config import load_settings
+from livecam.common.ids import WINDOW_BLOCKS
 from livecam.common.schemas import PixelFormat
 from livecam.obs.catalog import write_events_catalog
 from livecam.obs.logger import ObsLogger
@@ -646,8 +647,8 @@ def window_auto(
     netuid: Annotated[int | None, typer.Option("--netuid")] = None,
     max_challengers: Annotated[int, typer.Option("--max-challengers")] = 8,
     window_blocks: Annotated[
-        int, typer.Option("--window-blocks", help="Blocks per window (7200 = 24 h).")
-    ] = 7200,
+        int, typer.Option("--window-blocks", help="Blocks per window (21600 = 72 h).")
+    ] = WINDOW_BLOCKS,
     pod_prefix: Annotated[str, typer.Option("--pod-prefix")] = "livecam-eval",
     daily_cap_usd: Annotated[
         float, typer.Option("--daily-cap-usd", help="Lium spend cap (one ledger).")

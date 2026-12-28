@@ -37,7 +37,7 @@ video generation and model training later.
 ## How it works
 
 ```text
-MINER                                   VALIDATOR (every window = 7,200 blocks ≈ 24 h)
+MINER                                   VALIDATOR (every window = 21,600 blocks ≈ 72 h)
  build a model + small adapter repo      1. read new commitments from the chain
  (Hugging Face, one pinned commit)       2. fetch each adapter, check the committed hash and the contract
  commit it on chain with a hotkey  ───►  3. rent the declared GPU node on Lium, check the node first
@@ -72,7 +72,7 @@ once explicit models exist.
   request's time slot: the garment is actually off and the nudity visible, the hand is on the genitals with explicit
   motion, the pose is held. Attempts without the result count as zero.
 - **It decides the pay.** The king's share scales with the share of requests performed: all of it from 60 % of the
-  requests, a quarter of it for a model that performs none. Once any king performs half of the requests, models
+  requests, nothing for a model that performs none. Once any king performs half of the requests, models
   without explicit capability cannot hold the crown at all.
 - **Women and men.** 80 % of the calls are with a female companion and 20 % with a male one; the persona (body,
   face, hair, outfit, bedroom) changes every call.
@@ -106,13 +106,12 @@ Winner takes most (king of the hill):
 
 | Who | Share of the miner emissions |
 |---|---|
-| **King** — the best model that passes every gate | up to **80 %**: `80 % × max(0.25, min(1, action / 0.6))` |
+| **King** — the best model that passes every gate | up to **80 %**: `80 % × min(1, action / 0.6)` |
 | Previous king, the one before | 15 % / 5 %, only while they still pass every gate |
 | Not paid | burned |
 
 `action` is the share of requested explicit actions the model actually performed. **Explicit capability is where
-the money is:** a king that cannot do the requested acts at all keeps only a quarter of the king share (20 % of the
-miner emissions) and the rest is burned; a king that performs most of them earns the full 80 %. A challenger takes
+the money is:** a king that cannot do the requested acts at all earns nothing and its share is burned; a king that performs most of them earns the full 80 %. A challenger takes
 the crown by beating the king on the same calls (a paired statistical duel, then confirmation calls).
 
 - **No usable model yet → no king.** The miner share is burned, except at most 10 % for the best honest attempt
@@ -135,13 +134,13 @@ the crown by beating the king on the same calls (a paired statistical duel, then
   network, disk, CPU) and runs the validator's own reference model. A failure counts against a miner only when it
   repeats on two checked nodes; anything that looks like an infrastructure problem is retried on another node or
   carried over, without a score or a cooldown. If the validator could not measure the king, the king keeps the crown
-  and the pay for up to 3 windows.
+  and the pay for up to 2 windows.
 - **No GPUs, no evaluation — and no penalty.** The validator rents the setup you declare (for 2–7 GPUs a larger
   machine if needed; your model sees only the GPUs you declared). If Lium has no free node that passes our checks (fast
   8× RTX 5090 nodes are the scarcest), your evaluation is postponed to the next window, and the next, until one is
   available. A rare setup can wait several windows: declare the smallest setup your model really needs.
-- **Penalties.** Two clear duel losses in a row → the coldkey waits 7 windows. Content that suggests a minor → the
-  coldkey is banned for 30 windows.
+- **Penalties.** Two clear duel losses in a row → the coldkey waits 2 windows (6 days). Content that suggests a minor →
+  the coldkey is banned for 10 windows (30 days).
 - **Everything is public.** Each window publishes which commitments were taken, rejected (and why) or carried over,
   a report card per model with every measurement, every request with the judge's verdict and what to fix, and a
   bundle from which anyone can recompute the decision and the weights (`livecam verify-bundle`).

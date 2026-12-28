@@ -6,7 +6,7 @@ Scoring thresholds and pay live in [scoring-policy.md](scoring-policy.md); this 
 ## 1. Evaluation model
 
 Miners do not serve endpoints. A miner publishes a model as a Hugging Face repository at one commit and commits a
-pointer to it on chain. For every window (7,200 blocks, about 24 h) the validator, after the window's cut-off block:
+pointer to it on chain. For every window (21,600 blocks, about 72 h) the validator, after the window's cut-off block:
 
 1. reads the commitments made up to the cut-off and plans the window: the king re-runs on the new tapes, former kings
    (seats) run the duel tapes, and up to 8 never-evaluated commitments challenge, earliest first;
