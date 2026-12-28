@@ -1,7 +1,7 @@
 <!-- Public copy of the scoring policy. References to sim/, docs/ops/ and docs/research/ point to the
      internal research repository (simulator, calibration notes); the rules themselves are complete here. -->
 
-# LiveCam launch-stage scoring policy (policy version `launch-2026-12-28-ramp`)
+# LiveCam launch-stage scoring policy (policy version `launch-2026-12-28-ramp-action`)
 
 Chosen for the launch phase: miners start from zero and no open real-time model performs explicit acts today.
 Goal: block cheats and garbage hard, keep a king (and paying miners) whenever something works, and route money to
@@ -163,11 +163,13 @@ candidates that passed every gate in the current window. No eligible candidate �
 plus at most a 10 % "record bonus" to the best gate-passing candidate if it beats the best quality ever seen.
 
 **Launch ramp (2026-12-28, owner).** Every payout (king, places, consolation) is multiplied by a scale; the rest is
-burned. `pay.ramp`: 15 % at 0–2 windows with a paid king so far, 30 % at 3–5, 50 % at 6–8, 100 % from 9 on
+burned. `pay.ramp`: 15 % at 0–2 counted windows so far, 30 % at 3–5, 50 % at 6–8, 100 % from 9 on
 (`ladder.paid_windows` in `audit_inputs.json`). The first windows are drafts: thresholds get recalibrated and exploits
-found while a mistake costs little. It counts windows that paid a measured king, not calendar time: if nobody wins for
-weeks, a calendar would pay the first king, the least tested payout of all, in full. A void window, a window without a
-king, a king that earned nothing and a king kept only because we could not measure it do not count. The count never
+found while a mistake costs little. It counts windows whose measured king was paid and performed at least 30 % of the
+requests (`pay.ramp_min_action`), not calendar time: if nobody wins for weeks, a calendar would pay the first king, the
+least tested payout of all, in full. A king that performs less is paid for what it did, but the window does not count: a
+model that only talks and waves could otherwise hold a vacant crown for nine windows and open full pay. A void window, a
+window without a king and a king kept only because we could not measure it do not count either. The count never
 goes back; holding or lowering the scale needs a new policy version.
 
 **Consolation prize without the quality gates (2026-12-21).** With no eligible king, the ≤ 10 % record bonus goes to

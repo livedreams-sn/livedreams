@@ -47,8 +47,9 @@ most 2 windows in a row; after that the crown is open again.
 (stricter gates) whose condition the network has reached, with the window in which that happened. Nothing changes by
 itself: the subnet team announces the new policy.
 
-**Launch ramp.** The first windows with a paid king pay a part of every payout (`pay.ramp` in the policy); the position is
-`ladder.paid_windows`. A validator that starts later has an empty ladder: its first own king is paid at the first step.
+**Launch ramp.** The first counted windows pay a part of every payout (`pay.ramp` in the policy); the position is
+`ladder.paid_windows`. A window counts when its king was paid and performed at least `pay.ramp_min_action` (0.30) of the
+requests. A validator that starts later has an empty ladder: its first own king is paid at the first step.
 
 **Local disk.** Working files of the last 5 finished windows are kept, older ones are deleted. The bucket keeps
 everything.

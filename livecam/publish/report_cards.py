@@ -285,6 +285,7 @@ def policy_thresholds(policy: PolicyConfig) -> dict[str, Any]:
         "place_shares": list(p.place_shares),
         "pay_min": p.pay_min,
         "pay_ramp": [s.model_dump(mode="json") for s in p.ramp or ()],
+        "pay_ramp_min_action": p.ramp_min_action,
         "record_bonus_share": p.record_bonus_share,
         "ratchets": [s.model_dump(mode="json") for s in policy.ratchets],
     }

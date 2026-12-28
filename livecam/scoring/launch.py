@@ -45,6 +45,7 @@ from livecam.scoring.policy import (
     cost_penalty,
     duel_delta,
     king_pay_fraction,
+    moves_ramp,
     pay_scale,
     rank_value,
 )
@@ -1089,6 +1090,7 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
     before = audit.previous_payout.pay if audit.previous_payout is not None else {}
     record_after = audit.record_before
     bonus_to: str | None = None
+    act = 0.0  # the king's measured action capability: sets its pay and moves the launch ramp
 
     def _payable(hk: str | None) -> bool:
         return (
@@ -1170,8 +1172,9 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
 
     pay_r, burned, weights = _round_payout(pay, burn_hk)
     if pp.ramp is not None:
-        # a king we could not measure proves nothing about the scoring: that window does not move the ramp
-        counted = new_king is not None and pay_r.get(new_king, 0.0) > 0.0
+        # a king we could not measure proves nothing about the scoring, one that performs little says nothing
+        # about the scoring of what we pay for: such windows do not move the ramp
+        counted = new_king is not None and moves_ramp(act, pay_r.get(new_king, 0.0), policy)
         counted = counted and not (new_king == king_hk and king_unverified)
         ladder_after.paid_windows = (ladder.paid_windows or 0) + int(counted)
         reason += f"; launch ramp: {scale:.0%} of every payout"

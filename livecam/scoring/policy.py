@@ -240,8 +240,12 @@ class PayPolicy(OmitUnset, _Frozen):
     # windows in which a king earned something, not calendar time: with no king for weeks a calendar ramp
     # would pay the first king, the least tested payout of all, in full. None = no ramp.
     ramp: tuple[PayRampStep, ...] | None = None
+    # A window moves the ramp only when its king performed at least this share of the requests (owner,
+    # 2026-12-28). Otherwise nine windows of a king that hardly performs any would open full pay before a
+    # model that does the job exists. None = any king that earned something.
+    ramp_min_action: float | None = Field(default=None, gt=0.0, le=1.0)
 
-    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"ramp"})
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"ramp", "ramp_min_action"})
 
     @field_validator("ramp")
     @classmethod
@@ -507,13 +511,22 @@ PAY_RAMP: tuple[PayRampStep, ...] = (
     PayRampStep(after_paid_windows=9, scale=1.00),
 )
 
-LAUNCH_POLICY = POLICY_2026_12_28_72H.model_copy(
+POLICY_2026_12_28_RAMP = POLICY_2026_12_28_72H.model_copy(
     update={
         "version": "launch-2026-12-28-ramp",
         "pay": POLICY_2026_12_28_72H.pay.model_copy(update={"ramp": PAY_RAMP}),
         "note": POLICY_2026_12_28_72H.note
         + " Launch ramp: 15 % of every payout for the first 3 windows with a paid king, 30 % for the next 3, "
         "50 % for the next 3, then 100 %; the rest is burned.",
+    }
+)
+
+LAUNCH_POLICY = POLICY_2026_12_28_RAMP.model_copy(
+    update={
+        "version": "launch-2026-12-28-ramp-action",
+        "pay": POLICY_2026_12_28_RAMP.pay.model_copy(update={"ramp_min_action": 0.30}),
+        "note": POLICY_2026_12_28_RAMP.note
+        + " A window moves the ramp only when its king performed at least 30 % of the requests.",
     }
 )
 
@@ -525,6 +538,7 @@ POLICIES: dict[str, PolicyConfig] = {
         POLICY_2026_12_24,
         POLICY_2026_12_28,
         POLICY_2026_12_28_72H,
+        POLICY_2026_12_28_RAMP,
         LAUNCH_POLICY,
     )
 }
@@ -637,6 +651,12 @@ def pay_scale(paid_windows: int | None, policy: PolicyConfig) -> float:
     """Launch ramp: the part of every payout paid after this many windows with a paid king (1 = no ramp)."""
     steps = policy.pay.ramp or ()
     return max((s.scale for s in steps if (paid_windows or 0) >= s.after_paid_windows), default=1.0)
+
+
+def moves_ramp(king_action: float, king_pay: float, policy: PolicyConfig) -> bool:
+    """Whether a window with this measured king counts toward the next step of the launch ramp."""
+    need = policy.pay.ramp_min_action
+    return king_pay > 0.0 and (need is None or clamp01(king_action) >= need - 1e-9)
 
 
 def duel_delta(king_reign_windows: int, policy: PolicyConfig) -> float:

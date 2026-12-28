@@ -295,8 +295,10 @@ repository public until your report card is out: one that stays unreadable for 3
   performed (`min(1, action / 0.6)`); a king that performs none earns nothing. Former kings
   earn 15 % / 5 % while they pass every gate. No usable model → the share is burned except a ≤ 10 % consolation for
   the best honest attempt.
-- **Launch ramp:** every payout is multiplied by 15 % for the first 3 windows with a paid king, 30 % for the next 3, 50 %
-  for the next 3, then 100 %; the rest is burned. Windows without a paid king do not count. Details: [scoring policy](../scoring-policy.md), sections 3–5.
+- **Launch ramp:** every payout is multiplied by 15 % for the first 3 counted windows, 30 % for the next 3, 50 % for the
+  next 3, then 100 %; the rest is burned. A window counts when its king performed at least 30 % of the requests. A king
+  below that is still paid for what it did, but the ramp does not move. Details: [scoring policy](../scoring-policy.md),
+  sections 3–5.
 - The validator rents exactly the setup you declare, and a winning model has to run for many users, so choose one that
   can be rented in volume. On 2026-12-28 Lium had 31 free nodes with 1× RTX 5090 and 50 with 8×, but one with 4× and one
   with 2×: **build for 1 or 8 GPUs**. If no free node passes our checks, your evaluation waits for the next window (3

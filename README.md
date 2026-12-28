@@ -111,10 +111,10 @@ Winner takes most (king of the hill):
 | Not paid | burned |
 
 **Launch ramp.** The first paid windows are a shakedown: we expect to fix bugs and recalibrate. Until then a part of
-every payout above is paid and the rest is burned. Only windows in which a king is paid count, so waiting does not
-raise the rate: somebody has to win.
+every payout above is paid and the rest is burned. A window counts only when its king performed **at least 30 % of the
+requests**, so neither waiting nor a king that barely does the job raises the rate.
 
-| Windows with a paid king so far | Part of every payout that is paid |
+| Counted windows so far | Part of every payout that is paid |
 |---|---|
 | 0–2 | **15 %** |
 | 3–5 | **30 %** |

@@ -8,9 +8,10 @@
   },
   "principle": "A validator must run these MODELS with these versions, precisions and parameters, the pinned CV weights and the scoring policy below. WHERE they run is the operator's choice: our providers (Venice, ElevenLabs, Lium, Cloudflare R2) are only our implementation. Any provider serving the same model id/weights, or your own server, is equally valid. Models marked open_weights=false are available only as hosted APIs; the vendors that serve them are listed.",
   "policy": {
-    "version": "launch-2026-12-28-ramp",
-    "sha256": "faaba965a9f2ae8cdb3b0df4d967b671ce75b7c93384a4875d624f947fed199c",
+    "version": "launch-2026-12-28-ramp-action",
+    "sha256": "dc48b509f04bcf6014e4b940851fe8abc55ceb5bcead780b1ecbcd4dcb0eda99",
     "accepted_sha256": [
+      "dc48b509f04bcf6014e4b940851fe8abc55ceb5bcead780b1ecbcd4dcb0eda99",
       "faaba965a9f2ae8cdb3b0df4d967b671ce75b7c93384a4875d624f947fed199c",
       "ac019b2964778e65c1a6c218dc06259dd5484d483a83ecc0da667d2cf0f49be9",
       "90e4e3158a1247743d056245b5609fe75d676ff0b4cfa97da1ab17deb77ac50f",
