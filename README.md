@@ -136,9 +136,10 @@ the crown by beating the king on the same calls (a paired statistical duel, then
   repeats on two checked nodes; anything that looks like an infrastructure problem is retried on another node or
   carried over, without a score or a cooldown. If the validator could not measure the king, the king keeps the crown
   and the pay for up to 3 windows.
-- **No GPUs, no evaluation — and no penalty.** The validator rents exactly the setup you declare. If Lium has no
-  free node of that kind (8× RTX 5090 nodes are rare), your evaluation is postponed to the next window, and the next,
-  until one is available. A rare setup can wait several windows: declare the smallest setup your model really needs.
+- **No GPUs, no evaluation — and no penalty.** The validator rents the setup you declare (for 2–7 GPUs a larger
+  machine if needed; your model sees only the GPUs you declared). If Lium has no free node that passes our checks (fast
+  8× RTX 5090 nodes are the scarcest), your evaluation is postponed to the next window, and the next, until one is
+  available. A rare setup can wait several windows: declare the smallest setup your model really needs.
 - **Penalties.** Two clear duel losses in a row → the coldkey waits 7 windows. Content that suggests a minor → the
   coldkey is banned for 30 windows.
 - **Everything is public.** Each window publishes which commitments were taken, rejected (and why) or carried over,

@@ -288,8 +288,9 @@ repository public until your report card is out: one that stays unreadable for 3
   performed (`max(0.25, min(1, action / 0.6))`); a model that performs none keeps a quarter of that. Former kings
   earn 15 % / 5 % while they pass every gate. No usable model → the share is burned except a ≤ 10 % consolation for
   the best honest attempt. Details: [scoring policy](../scoring-policy.md), sections 3–5.
-- The validator rents the exact setup you declare. If Lium has no free node of that kind (8× RTX 5090 is rare), your
-  evaluation waits for the next window, as many windows as it takes, without penalty. Declare the smallest setup
+- The validator rents the number of GPUs you declare. For 2–7 GPUs it takes a larger machine if none is rented out in
+  that size; your containers still see only the number you declared. If Lium has no free node that passes our checks
+  (fast 8× RTX 5090 nodes are the scarcest), your evaluation waits for the next window, as many windows as it takes, without penalty. Declare the smallest setup
   your model really needs: cost also enters the ranking (`0.015 · ln(cost / 1× RTX 5090)`).
 - Several models good enough for the crown in one window are compared in commit order: a later one must clearly beat
   the earlier one (the duel rule, or a rank 0.10 higher). A better rank that loses such a tie duels the new king in
