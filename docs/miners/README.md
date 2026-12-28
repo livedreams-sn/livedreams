@@ -180,6 +180,7 @@ A session that fails one gate scores 0 on everything. The usual reasons:
 |---|---|
 | `lip_closure`, `av_lag` | the lips do not close on p, b, m, do not follow our audio at one steady lag, or barely move |
 | `live_start` | a frozen first picture: the person must move within 3 s of the first word |
+| `max_freeze_s` | the picture stood still for more than 2 s after it had come alive |
 | `first_frame_ms_250` | no frame within 250 ms of the first audio: send the portrait as a frame at once |
 | `fps_min_24`, `max_gap_ms_300` | under 24 frames per second in some 10-s stretch, or a pause over 300 ms |
 | `unique_fps`, `encoded_dup_ratio` | repeated frames: at least 20 different ones per second |

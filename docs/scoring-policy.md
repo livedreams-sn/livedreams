@@ -60,7 +60,8 @@ back fails `session_completed`.
   static frames before it count as a dead picture: `first_frame_ms` passed in 4 ms on a model that came alive
   3.8–4.9 s later. Not measured (older analyses) fails closed. Ratchet: **1.5 s** once any king has a median
   ≤ 1 s (14-day notice, `live-start-1.5s`);
-- the picture never stands still for more than **2.0 s** in a row (since 2026-12-24);
+- once live, the picture never stands still for more than **2.0 s** in a row (since 2026-12-24; since 2026-12-28 the
+  still picture before the first live frame is not counted: `live_start` limits it at 3 s);
 - real time on the decoded recording: unique fps ≥ 20, encoded duplicate ratio ≤ 35 %; `frame_rate_cap`: more than
   1.5× the declared fps is a protocol violation (frame floods);
 - developer gates kept: max gap, black frames, first frame (but first frame is not a quality signal).

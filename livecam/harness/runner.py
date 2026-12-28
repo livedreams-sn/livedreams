@@ -231,6 +231,8 @@ async def run_replay_session(
         "dup_count": 0,
         "freeze_start_ms": None,
         "max_freeze_ms": 0.0,
+        "opening": True,  # still the first picture: start-up time, limited by the live_start gate
+        "opening_ms": 0.0,
     }
     t0 = 0.0
     cap_rate = max(1.0, fps_cap_ratio * target_fps)
@@ -499,10 +501,11 @@ async def run_replay_session(
                                 if raw_dup_state["freeze_start_ms"] is None:
                                     raw_dup_state["freeze_start_ms"] = raw_dup_state["prev_ms"]
                                 freeze_ms = max(0.0, t_recv_ms - float(raw_dup_state["freeze_start_ms"]))
-                                if freeze_ms > raw_dup_state["max_freeze_ms"]:
-                                    raw_dup_state["max_freeze_ms"] = freeze_ms
+                                key = "opening_ms" if raw_dup_state["opening"] else "max_freeze_ms"
+                                raw_dup_state[key] = max(raw_dup_state[key], freeze_ms)
                             else:
                                 raw_dup_state["freeze_start_ms"] = None
+                                raw_dup_state["opening"] = False
                         raw_dup_state["prev_fh"] = fh
                         raw_dup_state["prev_ms"] = t_recv_ms
                         recv_times_ms.append(t_recv_ms)
@@ -587,7 +590,13 @@ async def run_replay_session(
         round(raw_dup_state["dup_count"] / (frames_count - 1), 4) if frames_count >= 2 else 0.0
     )
     raw_unique_fps = round((frames_count / max(1e-6, elapsed_s)) * (1.0 - raw_dup_ratio), 3)
-    raw_longest_freeze_s = round(float(raw_dup_state["max_freeze_ms"]) / 1000.0, 3)
+    raw_opening_s = round(float(raw_dup_state["opening_ms"]) / 1000.0, 3)
+    # a first picture that never changed is a freeze of the whole call, not a slow start
+    raw_longest_freeze_s = (
+        raw_opening_s
+        if raw_dup_state["opening"]
+        else round(float(raw_dup_state["max_freeze_ms"]) / 1000.0, 3)
+    )
 
     result = SessionResult(
         session_id=session_id,
@@ -614,6 +623,7 @@ async def run_replay_session(
             "raw_dup_ratio": raw_dup_ratio,
             "raw_unique_fps": raw_unique_fps,
             "raw_longest_freeze_s": raw_longest_freeze_s,
+            "raw_opening_still_s": raw_opening_s,
         },
     )
 

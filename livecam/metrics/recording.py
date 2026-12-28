@@ -97,7 +97,8 @@ class RecordingAnalysis:
     lip_closure_lag_ms: float | None = None
     lip_closure_pbm_count: int | None = None
     lip_closure_segments: tuple[float, ...] = ()
-    # Longest consecutive duplicate/frozen span on the decoded recording timeline (seconds)
+    # Longest consecutive duplicate/frozen span on the decoded recording timeline after the first live frame
+    # (seconds; the whole recording when the picture never came alive)
     longest_freeze_s: float | None = None
 
 
@@ -287,6 +288,25 @@ def _r(x: float | None, nd: int = 4) -> float | None:
     return None if x is None else round(float(x), nd)
 
 
+def longest_freeze(
+    dup_flags: Sequence[bool] | np.ndarray, pts_s: Sequence[float] | np.ndarray, *, from_s: float = 0.0
+) -> float:
+    """Longest run of duplicate frames in seconds, counted from `from_s` on (`dup_flags[i]`: frame i + 1
+    repeats frame i)."""
+    last = len(pts_s) - 1
+    out = 0.0
+    run_start: float | None = None
+    for i, is_dup in enumerate(dup_flags):
+        t_prev, t_cur = float(pts_s[min(i, last)]), float(pts_s[min(i + 1, last)])
+        if is_dup and t_cur > from_s:
+            if run_start is None:
+                run_start = max(t_prev, from_s)
+            out = max(out, t_cur - run_start)
+        else:
+            run_start = None
+    return out
+
+
 def analyze_recording_report(
     mp4: Path,
     *,
@@ -469,20 +489,11 @@ def analyze_recording_report(
     nr90 = float(np.nanpercentile(nr, 90)) if np.isfinite(nr).any() else 0.0
     blinks = blink_count(eye) * 60.0 / max(1.0, duration_s)
     dup_ratio, longest = dups.ratio, dups.longest_run
-    # Measure the longest consecutive duplicate run in seconds on the frame PTS timeline
+    # Measure the longest consecutive duplicate run in seconds on the frame PTS timeline, from the first live
+    # frame on: the still picture before it is the start-up time, which the live_start gate limits
     longest_freeze_s = 0.0
-    dup_flags = dups.flags
-    if len(dup_flags) and ft.n_frames:
-        run_start: float | None = None
-        for idx_f, is_dup in enumerate(dup_flags):
-            t_prev = float(ft.pts_s[min(idx_f, ft.n_frames - 1)])
-            t_cur = float(ft.pts_s[min(idx_f + 1, ft.n_frames - 1)])
-            if is_dup:
-                if run_start is None:
-                    run_start = t_prev
-                longest_freeze_s = max(longest_freeze_s, max(0.0, t_cur - run_start))
-            else:
-                run_start = None
+    if len(dups.flags) and ft.n_frames:
+        longest_freeze_s = longest_freeze(dups.flags, ft.pts_s, from_s=live.live_at_s or 0.0)
     elif longest > 0:
         eff_fps = frames_decoded / max(1e-6, duration_s)
         longest_freeze_s = longest / max(1.0, eff_fps)

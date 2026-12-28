@@ -91,7 +91,7 @@ And the call itself has to work:
   is a protocol violation.
 - **Real time:** a live picture within 3 s of the first word, 24 frames per second of which at least 20 are unique,
   and the lips following the voice: they close on p, b, m and open on vowels (A/V lag at most 8 s at launch, then 5 s,
-  then 3 s as models improve). The picture never freezes for more than 2 s.
+  then 3 s as models improve). Once live, the picture never freezes for more than 2 s.
 - **Full body, always:** head, shoulders, hips and a knee in view most of the time. A face-only stream fails, however
   good it looks.
 - **Picture quality:** the face must hold at least 0.65 of the quality of the persona's own portrait, also in the worst
