@@ -33,7 +33,7 @@ SN136_BURN_UID = 24
 
 AXIS_DESCRIPTIONS: dict[str, str] = {
     "A": "visual realism: 1/2 judge realism + 1/2 face quality relative to the persona portrait",
-    "B": "lip-sync: speech-envelope / mouth-opening correlation at the measured A/V lag",
+    "B": "lip-sync: how reliably the mouth closes on p, b and m at the measured A/V lag",
     "C": "liveness: non-rigid upper-face motion x real-time unique frame rate",
     "D": "actions: judge score of every directive (0-10 -> 0-1)",
     "E": "latency: measured speech-to-lips delay (0.2 s -> 1, 3 s -> 0)",

@@ -85,6 +85,7 @@ from livecam.nodes.probe import (
     parse_probe_output,
     probe_shell_script,
     qualify_node,
+    source_unavailable,
 )
 from livecam.nodes.reaper import latch_blocks_start, termination_hours_for, touch_heartbeat
 from livecam.nodes.reference_check import reference_replay
@@ -396,6 +397,14 @@ class NodeHarnessFault(NodeBelowReference):
     remember = False
 
 
+class NodeSourceDown(NodeBelowReference):
+    """The node is fine, but Hugging Face answered it with server errors, so the weights cannot be downloaded
+    there now: infra, another node. Not held against the node."""
+
+    exclude_for_window = False
+    remember = False
+
+
 class NodeTooSmall(NodeBelowReference):
     """The rented node's data disk cannot hold this adapter (`min_disk_gb`): infra, retry elsewhere. Unlike a
     slow node it is not excluded for the whole GPU class: a smaller model still fits there."""
@@ -607,7 +616,7 @@ class NodeProbeConfig(BaseModel):
 
     enabled: bool = True
     min_ratio: float = Field(default=DEFAULT_MIN_RATIO, gt=0.0, le=1.5)
-    max_failed_nodes: int = Field(default=6, ge=1, le=10)  # then NoCapacity (infra outcome, never the miner)
+    max_failed_nodes: int = Field(default=10, ge=1, le=20)  # then NoCapacity (infra outcome, never the miner)
     timeout_s: int = Field(default=240, ge=30)  # benchmark deadline on the node
     ssh_timeout_s: int = Field(default=1500, ge=60)  # whole step incl. a torch install
     # a node that failed stays excluded for this GPU count across windows for this long (0 = this window only)
@@ -1565,7 +1574,8 @@ class LiumRemoteEvaluator:
             facts=verdict.facts,
         )
         if not verdict.ok:
-            raise NodeBelowReference(verdict.reason)
+            down = source_unavailable(report, verdict.failures)
+            raise NodeSourceDown(verdict.reason) if down else NodeBelowReference(verdict.reason)
         raw_disk = report.get("disk")
         disk: Mapping[str, Any] = raw_disk if isinstance(raw_disk, Mapping) else {}
         free = disk.get("free_gb")

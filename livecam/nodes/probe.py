@@ -552,6 +552,9 @@ def _content_range_total(value: str | None) -> int | None:
     return int(m.group(1)) if m else None
 
 
+RESOLVE_RETRY_WAITS_S: tuple[float | None, ...] = (2.0, 5.0, 10.0, None)  # None: the last attempt
+
+
 def resolve_range_url(url: str, *, timeout: float = 20.0, max_hops: int = 6) -> dict[str, Any]:
     """Follow redirects with a 1-byte range request (HF `resolve/` → its CDN, like `hf download`) →
     {url, host, size, ttfb_ms, hops}: the time to the first body byte includes DNS, TCP, TLS and the redirect
@@ -686,11 +689,16 @@ def net_download_test(
     download (tens of GB) sustains; MB = 1e6 bytes. The full URL (a presigned one carries a signature) is
     never put into the report, only its host."""
     out: dict[str, Any] = {"streams": streams, "chunk_mb": chunk_mb, "seconds": seconds, "warmup_s": warmup_s}
-    try:
-        info = resolve_range_url(url, timeout=timeout)
-    except Exception as exc:
-        out.update(error=f"{type(exc).__name__}: {exc}"[:300], mbps=0.0, mbps_steady=0.0, bytes=0)
-        return out
+    for wait_s in RESOLVE_RETRY_WAITS_S:  # one 502 of the source says nothing about the node
+        try:
+            info = resolve_range_url(url, timeout=timeout)
+            break
+        except Exception as exc:
+            if wait_s is None:
+                out.update(error=f"{type(exc).__name__}: {exc}"[:300], mbps=0.0, mbps_steady=0.0, bytes=0)
+                return out
+            out["resolve_retries"] = out.get("resolve_retries", 0) + 1
+            time.sleep(wait_s)
     out.update(
         host=_public_host(info["host"]), size=info["size"], ttfb_ms=info["ttfb_ms"], redirects=info["hops"]
     )
@@ -1566,6 +1574,19 @@ def check_net_floors(
         elif v < float(floor):
             failures.append(f"{k}={v:g} < {float(floor):g}{err}")
     return failures
+
+
+def source_unavailable(report: Mapping[str, Any], failures: Sequence[str]) -> str:
+    """The server error of the download source when it alone explains why the node failed ("" otherwise): on
+    2026-12-28 Hugging Face answered 502 to every node in Asia while they downloaded 100-226 MB/s from R2."""
+    out = ""
+    for f in failures:
+        sec = _net_section(report, f.split("=", 1)[0]) if f.startswith("net_") else None
+        err = str((sec or {}).get("error") or (sec or {}).get("last_error") or "")
+        if not re.search(r"HTTP (5\d\d|429)\b", err):
+            return ""
+        out = err
+    return out
 
 
 def qualify_node(

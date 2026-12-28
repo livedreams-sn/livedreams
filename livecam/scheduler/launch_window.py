@@ -63,7 +63,7 @@ HISTORY_KEY = "miner_history/{hotkey}.json"
 VERDICT_KEY = "windows-private/{window_id}/judge/{hotkey}/{phase}-{tape_id}.json"
 
 
-PREFETCH_ATTEMPTS = 6  # nodes tried for one candidate while the others start in parallel
+PREFETCH_ATTEMPTS = 10  # nodes tried for one candidate while the others start in parallel
 
 
 def history_key(hotkey: str, namespace: str | None = None) -> str:
