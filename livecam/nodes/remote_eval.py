@@ -51,6 +51,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
+import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from livecam.common.schemas import GpuSetup
@@ -415,6 +416,81 @@ def executor_id_of(raw: Mapping[str, Any]) -> str:
     if isinstance(ex, Mapping) and ex.get("id"):
         return str(ex["id"])
     return str(raw.get("executor_id") or "")
+
+
+def _num(value: Any) -> float | None:
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+def _gpu_name(name: str) -> str:
+    return re.sub(r"\b(nvidia|geforce)\b", " ", name.lower()).replace(" ", "")
+
+
+def listed_misfits(
+    ex: Mapping[str, Any], *, gpu_count: int, min_mbytes_s: float, min_vcpus: float, min_cuda: float | None
+) -> list[str]:
+    """Reasons to expect that a listed node fails our probe, from Lium's own figures. A figure that Lium does
+    not report is no reason. Never a ban: such a node is only tried after the others (the figures can be
+    wrong)."""
+    raw_specs = ex.get("specs")
+    specs: Mapping[str, Any] = raw_specs if isinstance(raw_specs, Mapping) else {}
+    cpu, gpu = (v if isinstance(v, Mapping) else {} for v in (specs.get("cpu"), specs.get("gpu")))
+    out = []
+    down = _num(ex.get("effective_download_speed_mbps"))  # Mbit/s
+    if down is not None and down < min_mbytes_s * 8:
+        out.append(f"download {down:.0f} Mbit/s < {min_mbytes_s * 8:.0f}")
+    if (_num(ex.get("gpu_count")) or gpu_count) > gpu_count:  # vCPUs and disk are split with other tenants
+        out.append("shared machine")
+    vcpus = _num(cpu.get("count"))
+    if vcpus is not None and vcpus < min_vcpus:
+        out.append(f"{vcpus:.0f} vCPUs < {min_vcpus:.0f}")
+    cuda = _num(gpu.get("cuda_driver"))
+    if min_cuda is not None and cuda is not None and cuda < min_cuda:  # the quoted template may need newer
+        out.append(f"CUDA driver {cuda:.0f} < {min_cuda:.0f}")
+    return out
+
+
+def rank_listed_nodes(
+    executors: Sequence[Mapping[str, Any]],
+    spec: RentSpec,
+    *,
+    exclude: frozenset[str],
+    avoid_drivers: frozenset[str],
+    min_mbytes_s: float,
+    min_vcpus: float,
+    min_cuda: float | None,
+) -> list[tuple[Mapping[str, Any], list[str]]]:
+    """Listed nodes that match `spec`, best first, with the reasons that put a node back: nodes that should
+    pass our probe, then cheaper, then not spot (the provider can take those back), then faster. Lium's
+    own pick is the cheapest node, and the cheapest 8x nodes are on a slow uplink (2026-12-28)."""
+    rows = []
+    for ex in executors:
+        price = _num(ex.get("price_per_gpu"))
+        raw_specs, raw_loc = ex.get("specs"), ex.get("location")
+        specs: Mapping[str, Any] = raw_specs if isinstance(raw_specs, Mapping) else {}
+        loc: Mapping[str, Any] = raw_loc if isinstance(raw_loc, Mapping) else {}
+        disk = specs.get("hard_disk")
+        free_kb = _num(disk.get("free")) if isinstance(disk, Mapping) else None
+        if (
+            not ex.get("id")
+            or str(ex["id"]) in exclude
+            or price is None
+            or price > spec.max_price_per_gpu_hour
+            or _gpu_name(str(ex.get("machine_name") or "")) != _gpu_name(spec.gpu_type)
+            or (_num(ex.get("available_gpu_count")) or 0) < spec.gpu_count
+            or specs.get("sysbox_runtime") is False  # no Docker inside the pod
+            or (spec.country and str(loc.get("country_code") or "").upper() != spec.country.upper())
+            or (spec.min_disk_gb and free_kb is not None and free_kb < spec.min_disk_gb * 1e6)
+        ):
+            continue
+        why = listed_misfits(
+            ex, gpu_count=spec.gpu_count, min_mbytes_s=min_mbytes_s, min_vcpus=min_vcpus, min_cuda=min_cuda
+        )
+        if executor_driver_of({"executor": ex}) in avoid_drivers:
+            why.append("driver of a failed node")
+        down = _num(ex.get("effective_download_speed_mbps")) or 0.0
+        rows.append(((len(why), price, str(ex.get("tier")) == "spot", -down, str(ex["id"])), ex, why))
+    return [(ex, why) for _, ex, why in sorted(rows, key=lambda r: r[0])]
 
 
 def executor_driver_of(raw: Mapping[str, Any]) -> str:
@@ -1215,6 +1291,10 @@ class LiumRemoteEvaluator:
             )
             try:
                 quote = client.rent_by_spec(spec, dry_run=True)
+                if not (replica and country is None):  # a replica needs a country other than the main run's
+                    best = self._rent_listed(client, spec, quote, exclude_hosts, avoid_drivers, cand.hotkey)
+                    if best is not None:
+                        return best[0], best[1] or country or ""
                 if replica and main_country and quote.country == main_country:
                     continue
                 if exclude_hosts:
@@ -1538,6 +1618,67 @@ class LiumRemoteEvaluator:
             if not self._net_object_ready:
                 return None
         return url
+
+    def _rent_listed(
+        self,
+        client: LiumClient,
+        spec: RentSpec,
+        quote: LiumPod,
+        exclude: frozenset[str],
+        avoid_drivers: frozenset[str],
+        hotkey: str,
+    ) -> tuple[LiumPod, str] | None:
+        """Rent the best node of Lium's full list (`rank_listed_nodes`) → (pod, its country code); None when
+        the list is not available or nothing on it can be rented (then Lium's own pick is used)."""
+        template = str(quote.raw.get("template_id") or "")
+        if not template or spec.min_vram_gb:  # the list is not filtered by VRAM: leave that to Lium
+            return None
+        try:
+            listed = client.list_executors()
+        except (LiumApiError, httpx.HTTPError) as exc:
+            self._log("node list not available: Lium picks the node", hotkey=hotkey, error=str(exc)[:200])
+            return None
+        quoted = quote.raw.get("selected_executor") or quote.raw.get("executor")
+        quoted_gpu = quoted.get("specs", {}).get("gpu", {}) if isinstance(quoted, Mapping) else {}
+        probe = self.cfg.node_probe
+        net_floors = net_floors_for(probe.net.floors, spec.gpu_count)
+        ranked = rank_listed_nodes(
+            listed,
+            spec,
+            exclude=exclude,
+            avoid_drivers=avoid_drivers,
+            min_mbytes_s=max((v for k, v in net_floors.items() if k.startswith("net_")), default=0.0),
+            min_vcpus=net_floors_for(probe.cpu_floors, spec.gpu_count).get("cpu_vcpus", 0.0),
+            min_cuda=_num(quoted_gpu.get("cuda_driver")) if isinstance(quoted_gpu, Mapping) else None,
+        )
+        for ex, why in ranked[:8]:
+            ex_id, loc = str(ex["id"]), ex.get("location")
+            try:
+                pod = client.rent_executor(
+                    ex_id,
+                    pod_name=spec.pod_name,
+                    user_public_key=spec.user_public_key,
+                    template_id=template,
+                    termination_hours=spec.termination_hours,
+                    gpu_count=spec.gpu_count,
+                    expected_price_per_gpu_hour=float(ex["price_per_gpu"]),
+                )
+            except LiumApiError as exc:
+                if exc.status_code in (400, 404, 409, 422):
+                    continue  # taken, repriced or not rentable this way
+                raise InfraFault(str(exc)) from exc
+            self._rented(hotkey, pod, ex_id)
+            self._log(
+                "rented the best listed node",
+                hotkey=hotkey,
+                executor=ex_id,
+                price_per_gpu=ex["price_per_gpu"],
+                download_mbit_s=ex.get("effective_download_speed_mbps"),
+                expected_problems=why,
+                matching=len(ranked),
+            )
+            return pod, str(loc.get("country_code") or "") if isinstance(loc, Mapping) else ""
+        return None
 
     def _rent_alternative(
         self,
