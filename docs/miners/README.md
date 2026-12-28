@@ -282,7 +282,7 @@ after that). Being logged in to Hugging Face is enough for `miner commit` to rea
 models that measure alike the earlier commitment wins, so a late copy gains nothing.
 
 **One artifact per hotkey, forever.** A new model needs a new hotkey. Your commitment is evaluated in the first
-window that closes after it (windows are 72 h of blocks), at most 8 challengers per window. Order: challengers that
+window that closes after it (windows are 72 h of blocks), at most 24 challengers per window. Order: challengers that
 beat the king last time but were not crowned, then new commitments in commit order, with every fourth place given to
 artifacts that already waited. A second artifact of the same coldkey comes after everybody's first. Keep the
 repository public until your report card is out: one that stays unreadable for 3 windows is rejected.

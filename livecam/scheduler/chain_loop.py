@@ -8,7 +8,7 @@ One pass (`run_once`, run hourly by `livecam window auto` / livecam-chainloop.ti
 3. candidates: the king of the ladder (re-run on the new tapes), the former kings (seats, measured for
    their ladder pay and for a vacant crown), and the accepted commitments made up to W's cut-off without a
    verdict, at most `max_challengers` (`queue_order`: earliest first, one per coldkey before a second one,
-   two slots of eight for artifacts that already waited a window; the rest carry over); a coldkey on duel
+   every fourth slot for artifacts that already waited a window; the rest carry over); a coldkey on duel
    cooldown waits; owner hotkeys never run;
 4. adapters: every candidate's pinned Hugging Face revision is fetched (adapter files only), its manifest
    hash checked against the commitment and the adapter contract linted; a copy goes to the private bucket
@@ -209,7 +209,7 @@ class LoopConfig:
     validator_hotkey: str
     owner_hotkeys: tuple[str, ...] = ()
     window_blocks: int = WINDOW_BLOCKS
-    max_challengers: int = 8
+    max_challengers: int = 24  # 8 a day; 9 candidates took 2 to 4 h, four at a time
     store: Literal["local", "r2"] = "r2"
     judge: Literal["v3", "cached", "none"] = "v3"
     evaluator: Literal["cached", "lium"] = "lium"

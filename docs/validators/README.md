@@ -62,15 +62,15 @@ To check a published window without validating, see [chain-loop.md](chain-loop.m
 Measured on our own windows and priced with the public price lists of 2026-12-22 (RTX 5090 median $0.60/h on Lium,
 Venice, ElevenLabs API). One window every 3 days, 10 per month; your VPS comes on top.
 
-| Per window | Quiet: only the king, 1 GPU | Usual: king + 8 challengers, 1–2 GPUs each | Heavy: king + 8 challengers, 8 GPUs each |
+| Per window | Quiet: only the king, 1 GPU | Usual: king + 8 challengers, 1–2 GPUs each | Full: king + 24 challengers, 8 GPUs each |
 |---|---|---|---|
-| GPU nodes (12–40 min per candidate; $0.25 each on 1–2 GPUs, $3.60 on 8) | $0.25 | $2.25 | $32 |
+| GPU nodes (12–40 min per candidate; $0.25 each on 1–2 GPUs, $3.60 on 8) | $0.25 | $2.25 | $90 |
 | Tapes: 12 portraits, ~7,000 characters of speech, 12 dialogue calls | $0.80 | $0.80 | $0.80 |
-| Judges ($0.015 per session, 10 to 108 sessions) | $0.15 | $0.40 | $1.60 |
-| **Per month** | **≈ $12** | **≈ $35** | **≈ $345** |
+| Judges ($0.015 per session, 10 to 300 sessions) | $0.15 | $0.40 | $4.50 |
+| **Per month** | **≈ $12** | **≈ $35** | **≈ $950** |
 
-`livecam window auto --daily-cap-usd` (default 60) stops renting nodes above the cap. So the worst case is about
-$630 per month if every window stays within one day. A signer costs only its VPS. Self-hosting judge tier 1 does not save money at this
+`livecam window auto --daily-cap-usd` (default 60) stops renting nodes above the cap; the models left wait for
+the next window. With the cap a full window costs about $65, or $650 per month. A signer costs only its VPS. Self-hosting judge tier 1 does not save money at this
 volume: the hosted model costs a few cents per window.
 
 The stake is not a running cost, but for most newcomers it is the largest sum: 1000 alpha cost about 9 TAO (≈ $1,500 on

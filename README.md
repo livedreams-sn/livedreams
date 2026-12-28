@@ -124,7 +124,7 @@ the crown by beating the king on the same calls (a paired statistical duel, then
 
 ## Fair to miners
 
-- **One artifact per hotkey, forever.** A new model needs a new hotkey. At most 8 challengers are evaluated per
+- **One artifact per hotkey, forever.** A new model needs a new hotkey. At most 24 challengers are evaluated per
   window, in commit order; every fourth place goes to an artifact that already waited, and a second artifact of the
   same coldkey comes after everybody's first. The rest wait for the next window.
 - **Copies do not pay.** Of two models that measure alike, the one committed first wins; a later one must clearly beat

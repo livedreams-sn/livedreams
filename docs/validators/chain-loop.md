@@ -22,7 +22,7 @@ by `livecam-chainloop.timer`:
 
 1. indexes the commitments (one artifact per hotkey, ever);
 2. plans: the king re-runs on the new tapes, former kings (seats) run the duel tapes for their ladder pay, the
-   commitments made up to the cut-off that were never evaluated challenge, earliest first, at most 8 per window
+   commitments made up to the cut-off that were never evaluated challenge, earliest first, at most 24 per window
    (the rest carry over); coldkeys on duel cooldown wait; owner hotkeys never run;
 3. fetches each artifact's adapter from its pinned Hugging Face revision, checks the committed manifest hash and
    the adapter contract (a broken artifact is rejected before any rental) and copies it to the private bucket;

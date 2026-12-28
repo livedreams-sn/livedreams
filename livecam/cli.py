@@ -645,7 +645,7 @@ def window_auto(
     ] = None,
     network: Annotated[str | None, typer.Option("--network")] = None,
     netuid: Annotated[int | None, typer.Option("--netuid")] = None,
-    max_challengers: Annotated[int, typer.Option("--max-challengers")] = 8,
+    max_challengers: Annotated[int, typer.Option("--max-challengers")] = 24,
     window_blocks: Annotated[
         int, typer.Option("--window-blocks", help="Blocks per window (21600 = 72 h).")
     ] = WINDOW_BLOCKS,

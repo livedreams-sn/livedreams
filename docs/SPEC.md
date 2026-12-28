@@ -9,7 +9,7 @@ Miners do not serve endpoints. A miner publishes a model as a Hugging Face repos
 pointer to it on chain. For every window (21,600 blocks, about 72 h) the validator, after the window's cut-off block:
 
 1. reads the commitments made up to the cut-off and plans the window: the king re-runs on the new tapes, former kings
-   (seats) run the duel tapes, and up to 8 never-evaluated commitments challenge, earliest first;
+   (seats) run the duel tapes, and up to 24 never-evaluated commitments challenge, earliest first;
 2. fetches each artifact's **adapter files** at the pinned revision, checks them against the committed manifest hash
    and the adapter contract (§3), and copies them to its own storage;
 3. derives the window seed from the cut-off block hash and a fresh secret (revealed in the published bundle) and
