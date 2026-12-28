@@ -195,7 +195,12 @@ A session that fails one gate scores 0 on everything. The usual reasons:
 is only a little too slow falls further and further behind the voice, and then no single delay fits. We saw it on Realita
 at 768p on 8× RTX 5090: 17 frames took 0.75 s instead of 0.71 s, the delay grew from 3 to 7 s within a minute, and all 12
 calls failed `lip_closure`, although the lips did follow the words. Leave a margin of 10 % or more: rented nodes differ
-in speed. If you do fall behind, drop frames to catch up instead of letting the delay grow.
+in speed.
+
+**Keep the delay constant, not only small.** On 4× RTX 5090 (544p) Realita was only just fast enough (0.70 s
+per 17 frames, 0.71 s needed), and its delay moved during the call. We measured 8 calls: where it moved by about 0.3 s
+the lips passed (4 of 4), where it moved by 0.6 s or more they failed (4 of 4). Start the picture at a delay you can hold for the whole call. If you still fall behind, drop
+frames at once and return to the same delay instead of catching up slowly.
 
 ## 3. Check it locally
 
