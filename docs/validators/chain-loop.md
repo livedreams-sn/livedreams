@@ -17,7 +17,7 @@ blocked by the signer. It shows only when another full validator measures the sa
 
 ## Cadence
 
-Window `W` covers blocks `[W·21600, (W+1)·21600 − 1]` (72 h). After its cut-off the evaluation server, run hourly
+Window `W` covers blocks `[F + (W−1)·21600, F + W·21600 − 1]` (72 h), F = 9,821,200, the block at which mining opens. After its cut-off the evaluation server, run hourly
 by `livecam-chainloop.timer`:
 
 1. indexes the commitments (one artifact per hotkey, ever);

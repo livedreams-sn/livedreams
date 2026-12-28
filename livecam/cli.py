@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 import typer
 
 from livecam.common.config import load_settings
-from livecam.common.ids import WINDOW_BLOCKS
+from livecam.common.ids import FIRST_WINDOW_BLOCK, WINDOW_BLOCKS
 from livecam.common.schemas import PixelFormat
 from livecam.obs.catalog import write_events_catalog
 from livecam.obs.logger import ObsLogger
@@ -649,6 +649,9 @@ def window_auto(
     window_blocks: Annotated[
         int, typer.Option("--window-blocks", help="Blocks per window (21600 = 72 h).")
     ] = WINDOW_BLOCKS,
+    first_window_block: Annotated[
+        int, typer.Option("--first-window-block", help="Block at which window 1 opens.")
+    ] = FIRST_WINDOW_BLOCK,
     pod_prefix: Annotated[str, typer.Option("--pod-prefix")] = "livecam-eval",
     daily_cap_usd: Annotated[
         float, typer.Option("--daily-cap-usd", help="Lium spend cap (one ledger).")
@@ -686,6 +689,7 @@ def window_auto(
         # the environment variable may hold several, separated by commas or spaces
         owner_hotkeys=tuple(hk for item in owner_hotkey or () for hk in item.replace(",", " ").split()),
         window_blocks=window_blocks,
+        first_window_block=first_window_block,
         max_challengers=max_challengers,
         lium={
             "pod_prefix": pod_prefix,

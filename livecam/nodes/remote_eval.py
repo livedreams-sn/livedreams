@@ -380,10 +380,6 @@ class NodeGpuBusy(NodeBelowReference):
     remember = False
 
 
-class _NothingToRent(Exception):
-    """No node of the asked size can be rented now; the caller tries the next larger size."""
-
-
 class NodeGpuFault(NodeBelowReference):
     """A GPU of the node stopped working after the miner's code failed (validator-side check: nvidia-smi and a
     GEMM on every GPU). The node's fault: excluded for this window, the miner runs again elsewhere. Not
@@ -666,10 +662,6 @@ class RemoteEvalConfig(BaseModel):
     presign_expires_s: int = 6 * 3600
     country: str | None = None
     replica_countries: list[str] = Field(default_factory=lambda: ["US", "JP", "HK", "UA", "DE", "CA"])
-    # A setup of 2+ GPUs for which no node is rented out in exactly that size runs on a larger one: most
-    # RTX 5090 machines are 8x and are rented whole (2026-12-28: 54 of them, one rents out 4). Our probe and
-    # the miner's containers then see the declared number of GPUs only. [] = wait for the exact size.
-    larger_node_sizes: list[int] = Field(default_factory=lambda: [4, 8])
     min_disk_gb: int | None = 200
     termination_hours: int | None = None
     ssh_pubkey_path: str = "~/.ssh/id_ed25519.pub"
@@ -836,7 +828,6 @@ class PodRunRecord:
     fault: str = ""
     steps: dict[str, float] = field(default_factory=dict)
     executor_id: str = ""
-    rented_gpus: int = 0  # GPUs of the pod; more than the setup declares when a larger node was rented
     driver_version: str = ""
     probe: dict[str, Any] = field(default_factory=dict)  # node performance probe summary (ProbeVerdict)
     crash_recovery: list[dict[str, Any]] = field(default_factory=list)  # sessions replayed after a crash (C1)
@@ -1273,12 +1264,9 @@ class LiumRemoteEvaluator:
         name: str,
         *,
         replica: bool,
-        rent_gpus: int,
     ) -> tuple[LiumPod, str]:
         with self._rent_lock:
-            return self._rent_free_machine(
-                client, adapter, cand, name, replica=replica, rent_gpus=rent_gpus
-            )
+            return self._rent_free_machine(client, adapter, cand, name, replica=replica)
 
     def _rent_free_machine(
         self,
@@ -1288,7 +1276,6 @@ class LiumRemoteEvaluator:
         name: str,
         *,
         replica: bool,
-        rent_gpus: int,
     ) -> tuple[LiumPod, str]:
         pub = Path(self.cfg.ssh_pubkey_path).expanduser().read_text(encoding="utf-8").strip()
         hours = self.cfg.termination_hours or termination_hours_for(adapter.run_budget_s())
@@ -1309,7 +1296,7 @@ class LiumRemoteEvaluator:
         for country in countries:
             spec = RentSpec(
                 gpu_type=setup.gpu_model,
-                gpu_count=rent_gpus,
+                gpu_count=setup.gpu_count,
                 max_price_per_gpu_hour=adapter.max_price_per_gpu_hour,
                 pod_name=name,
                 user_public_key=pub,
@@ -1354,11 +1341,11 @@ class LiumRemoteEvaluator:
                 return pod, quote.country or (fallback or "")
         if exclude_hosts:
             raise NoCapacity(
-                f"no other {rent_gpus}x {setup.gpu_model} node: {len(ours)} already run one of our "
+                f"no other {setup.gpu_count}x {setup.gpu_model} node: {len(ours)} already run one of our "
                 f"pods, {len(exclude_hosts - ours)} failed before; excluded {sorted(exclude_hosts)}: {last}"
             )
         raise NoCapacity(
-            f"no {rent_gpus}x {setup.gpu_model} <= ${adapter.max_price_per_gpu_hour}/GPU-h: {last}"
+            f"no {setup.gpu_count}x {setup.gpu_model} <= ${adapter.max_price_per_gpu_hour}/GPU-h: {last}"
         )
 
     def _run_pod(
@@ -1388,35 +1375,7 @@ class LiumRemoteEvaluator:
         touch_heartbeat(Path(self.cfg.heartbeat_path).expanduser())
         name = self._pod_name(cand, replica)
         hours_budget = max(1.0, adapter.run_budget_s() / 3600.0)
-        declared = cand.setup.gpu_count
-        sizes = [declared]
-        if declared > 1:
-            sizes += sorted(n for n in set(self.cfg.larger_node_sizes) if n > declared)
-        no_node: NoCapacity | None = None
-        for rent_gpus in sizes:
-            try:
-                self._run_on_pod(cand, adapter, run_dir, rec, name, hours_budget, rent_gpus,
-                                 replica=replica, only=only)  # fmt: skip
-                return
-            except _NothingToRent as exc:
-                no_node = NoCapacity(f"{no_node}; {exc}" if no_node else str(exc))
-        raise no_node or NoCapacity("nothing to rent")
-
-    def _run_on_pod(
-        self,
-        cand: CandidateSubmission,
-        adapter: MinerAdapter,
-        run_dir: Path,
-        rec: PodRunRecord,
-        name: str,
-        hours_budget: float,
-        rent_gpus: int,
-        *,
-        replica: bool,
-        only: Sequence[LoadedTape] | None,
-    ) -> None:
-        """One run on a pod of `rent_gpus` GPUs; `_NothingToRent` when no such node can be rented."""
-        est = rent_gpus * adapter.max_price_per_gpu_hour * hours_budget
+        est = cand.setup.gpu_count * adapter.max_price_per_gpu_hour * hours_budget
         try:
             reservation = self.ledger.reserve(
                 key=f"pod:{name}",
@@ -1433,18 +1392,7 @@ class LiumRemoteEvaluator:
         settled = False
         try:
             t0 = time.monotonic()
-            try:
-                pod, country = self._rent(client, adapter, cand, name, replica=replica, rent_gpus=rent_gpus)
-            except NoCapacity as exc:
-                raise _NothingToRent(str(exc)) from exc
-            rec.rented_gpus = rent_gpus
-            if rent_gpus != cand.setup.gpu_count:
-                self._log(
-                    "larger node rented: none is rented out in the declared size",
-                    hotkey=cand.hotkey,
-                    declared_gpus=cand.setup.gpu_count,
-                    rented_gpus=rent_gpus,
-                )
+            pod, country = self._rent(client, adapter, cand, name, replica=replica)
             rec.pod_id, rec.pod_name, rec.country = pod.pod_id, name, country
             rec.executor_id = self._quoted_executor.pop(cand.hotkey, "")
             (run_dir / "pod.json").write_text(
@@ -1486,7 +1434,7 @@ class LiumRemoteEvaluator:
                 self._replay(target, adapter, run_dir)
             except AdapterNodeFailure as exc:  # a GPU that died under the miner's code is the node's (A2)
                 # the node is released next: the miner's leftovers may be killed before the check
-                healthy, why = self._gpu_check(target, cand, run_dir, rec, kill_leftovers=True)
+                healthy, why = self._gpu_check(target, cand, run_dir, kill_leftovers=True)
                 if not healthy:
                     msg = f"GPU failed after the adapter's {exc.stage} failed: {why}"
                     self._note_node(rec, cand.hotkey, msg)
@@ -1564,15 +1512,6 @@ class LiumRemoteEvaluator:
                 rec.gpu_free_checked = True
         return inv.devices[0].driver_version if inv.devices else ""
 
-    @staticmethod
-    def _declared_gpus_only(gpu_count: int, rec: PodRunRecord) -> str:
-        """Shell prefix: on a larger node our CUDA checks measure the GPUs the miner's containers get (the
-        first `gpu_count` by PCI bus id, the order of nvidia-smi and `docker --gpus device=`)."""
-        if rec.rented_gpus <= gpu_count:
-            return ""
-        ids = ",".join(str(i) for i in range(gpu_count))
-        return f"export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES={ids}\n"
-
     def _probe_node(
         self,
         target: SshTarget,
@@ -1595,7 +1534,6 @@ class LiumRemoteEvaluator:
             timeout_s=pc.timeout_s,
             extra_args=net_args,
         )
-        script = self._declared_gpus_only(setup.gpu_count, rec) + script
         t0 = time.monotonic()
         rc, out = self.shell.run(target, script, timeout=pc.ssh_timeout_s)
         seconds = round(time.monotonic() - t0, 1)
@@ -2343,7 +2281,7 @@ class LiumRemoteEvaluator:
         retry: list[tuple[str, str]] = []
         names = ", ".join(f"{t} ({c})" for t, c in crashed)
         if crashed:
-            healthy, why = self._gpu_check(target, cand, run_dir, rec)
+            healthy, why = self._gpu_check(target, cand, run_dir)
             self._log(
                 "model crashed; GPU check", hotkey=cand.hotkey, sessions=names, healthy=healthy, reason=why
             )
@@ -2398,18 +2336,11 @@ class LiumRemoteEvaluator:
         self._note_node(rec, cand.hotkey, f"{what}replayed ({done})")
 
     def _gpu_check(
-        self,
-        target: SshTarget,
-        cand: CandidateSubmission,
-        run_dir: Path,
-        rec: PodRunRecord,
-        *,
-        kill_leftovers: bool = False,
+        self, target: SshTarget, cand: CandidateSubmission, run_dir: Path, *, kill_leftovers: bool = False
     ) -> tuple[bool, str]:
         """Validator code only: does every GPU of the node still work (nvidia-smi, a GEMM each)? Out of memory
         in the check is the miner's leftovers, never a broken GPU (`parse_gpu_health`)."""
         script = gpu_health_script(self._remote(), kill_leftovers=kill_leftovers)
-        script = self._declared_gpus_only(cand.setup.gpu_count, rec) + script
         if self.cfg.sandbox and kill_leftovers:
             script = stop_containers_script() + script
         _rc, out = self.shell.run(target, script, timeout=420)

@@ -3,7 +3,8 @@
 One pass (`run_once`, run hourly by `livecam window auto` / livecam-chainloop.timer):
 
 1. index the subnet's commitments (`CommitWatcher`: one artifact per hotkey, schema, duplicates);
-2. pick the last **closed** window W (blocks [W·N, (W+1)·N − 1], N = 21,600 = 72 h): nothing to do when it
+2. pick the last **closed** window W (N = 21,600 blocks = 72 h, window 1 starts at F = `FIRST_WINDOW_BLOCK`,
+   window W ends at block F + W·N − 1; earlier commitments belong to window 1): nothing to do when it
    is done already; a window interrupted half-way resumes with the same secret and tapes;
 3. candidates: the king of the ladder (re-run on the new tapes), the former kings (seats, measured for
    their ladder pay and for a vacant crown), and the accepted commitments made up to W's cut-off without a
@@ -48,7 +49,7 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from livecam.common.ids import WINDOW_BLOCKS
+from livecam.common.ids import FIRST_WINDOW_BLOCK, WINDOW_BLOCKS, window_cutoff, window_id_for_block
 from livecam.common.schemas import ChainCommitV2, WindowBundle
 from livecam.miner.adapter_repo import AdapterError, RepoFiles, fetch_adapter, lint_adapter
 from livecam.obs.indexer import IndexedCommitment, IndexedNeuron
@@ -139,6 +140,7 @@ class LoopState(BaseModel):
     version: Literal[1] = 1
     netuid: int
     window_blocks: int = WINDOW_BLOCKS
+    first_window_block: int | None = None
     last_window_done: int | None = None
     ladder: LadderRecord = Field(default_factory=LadderRecord)
     record: float | None = None
@@ -151,20 +153,25 @@ class LoopState(BaseModel):
     ratchets_due: dict[str, int] = Field(default_factory=dict)  # step id → window its condition was met in
 
     @classmethod
-    def load(cls, path: Path, *, netuid: int, window_blocks: int) -> LoopState:
-        if path.is_file():
-            state = cls.model_validate_json(path.read_text(encoding="utf-8"))
-            if state.window_blocks != window_blocks:
-                # window ids are block // window_blocks: with another length they jump, and the loop would
-                # wait for years ("already done") or evaluate everything again
-                if state.windows or state.last_window_done is not None:
-                    raise ValueError(
-                        f"{path} counts windows of {state.window_blocks} blocks, not {window_blocks}: "
-                        "a change of the window length needs a migration of the state"
-                    )
-                state.window_blocks = window_blocks
-            return state
-        return cls(netuid=netuid, window_blocks=window_blocks)
+    def load(
+        cls, path: Path, *, netuid: int, window_blocks: int, first_block: int | None = None
+    ) -> LoopState:
+        if not path.is_file():
+            return cls(netuid=netuid, window_blocks=window_blocks, first_window_block=first_block)
+        state = cls.model_validate_json(path.read_text(encoding="utf-8"))
+        old = state.first_window_block
+        moved = old is not None and first_block is not None and old != first_block
+        if (moved or state.window_blocks != window_blocks) and (
+            state.windows or state.last_window_done is not None
+        ):
+            # the ids would jump: the loop would wait for years ("already done") or evaluate everything again
+            raise ValueError(
+                f"{path} numbers windows of {state.window_blocks} blocks from block {old}, not "
+                f"{window_blocks} from {first_block}: a new numbering needs a migration of the state"
+            )
+        state.window_blocks = window_blocks
+        state.first_window_block = old if first_block is None else first_block
+        return state
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -209,6 +216,8 @@ class LoopConfig:
     validator_hotkey: str
     owner_hotkeys: tuple[str, ...] = ()
     window_blocks: int = WINDOW_BLOCKS
+    first_window_block: int = FIRST_WINDOW_BLOCK
+    first_window: int = 1  # window 0 is the time before mining opened: never evaluated on its own
     max_challengers: int = 24  # 8 a day; 9 candidates took 2 to 4 h, four at a time
     store: Literal["local", "r2"] = "r2"
     judge: Literal["v3", "cached", "none"] = "v3"
@@ -277,9 +286,14 @@ def _record_from_commit(c: IndexedCommitment, coldkey: str) -> CandidateRecord |
     )
 
 
-def target_window(current_block: int, window_blocks: int) -> int:
+def target_window(current_block: int, cfg: LoopConfig) -> int:
     """The last window whose cut-off block has passed."""
-    return current_block // window_blocks - 1
+    first, n = cfg.first_window_block, cfg.window_blocks
+    return window_id_for_block(current_block, first_block=first, window_blocks=n) - 1
+
+
+def cutoff_block(window_id: int, cfg: LoopConfig) -> int:
+    return window_cutoff(window_id, first_block=cfg.first_window_block, window_blocks=cfg.window_blocks)
 
 
 def queue_order(pending: Sequence[CandidateRecord]) -> list[CandidateRecord]:
@@ -326,7 +340,7 @@ def plan_window(
 ) -> WindowPlan:
     """Fold new commitments into the state and choose who runs in `window_id` (pure; no I/O)."""
     coldkeys = {n.hotkey: n.coldkey for n in neurons}
-    cutoff = (window_id + 1) * cfg.window_blocks - 1
+    cutoff = cutoff_block(window_id, cfg)
     for c in commitments:
         if c.hotkey in state.candidates or c.hotkey not in coldkeys:
             continue
@@ -640,7 +654,7 @@ def publish_seed_commitment(cfg: LoopConfig, store: ObjectStore, *, window_id: i
         return
     body = {
         "window_id": window_id,
-        "cutoff_block": (window_id + 1) * cfg.window_blocks - 1,
+        "cutoff_block": cutoff_block(window_id, cfg),
         "published_at_block": block,
         "seed_commitment": make_seed_commitment(window_secret(cfg, window_id)),
     }
@@ -724,16 +738,23 @@ def run_once(
     execute: bool = True,
 ) -> PassSummary:
     with _lock(cfg.state_dir / "chain_loop.lock"):
-        state = LoopState.load(cfg.state_path, netuid=cfg.netuid, window_blocks=cfg.window_blocks)
+        state = LoopState.load(
+            cfg.state_path,
+            netuid=cfg.netuid,
+            window_blocks=cfg.window_blocks,
+            first_block=cfg.first_window_block,
+        )
         block = chain.current_block()
-        w = target_window(block, cfg.window_blocks)
+        w = target_window(block, cfg)
         warnings: list[str] = []
         if execute and public_store is not None:
             for what, publish in (
                 ("window pointers", lambda: publish_pointers(cfg, state, public_store)),
                 (
                     "seed commitment",
-                    lambda: publish_seed_commitment(cfg, public_store, window_id=w + 1, block=block),
+                    lambda: publish_seed_commitment(
+                        cfg, public_store, window_id=max(w + 1, cfg.first_window), block=block
+                    ),
                 ),
             ):
                 try:
@@ -741,7 +762,7 @@ def run_once(
                 except Exception as exc:  # the next pass repeats it; never a reason to skip a window
                     warnings.append(f"{what} not published: {type(exc).__name__}: {exc}"[:300])
         extra: dict[str, Any] = {"warnings": warnings} if warnings else {}
-        if w < 0 or (state.last_window_done is not None and w <= state.last_window_done):
+        if w < cfg.first_window or (state.last_window_done is not None and w <= state.last_window_done):
             return PassSummary(
                 "up_to_date", w, {"block": block, "last_window_done": state.last_window_done, **extra}
             )
