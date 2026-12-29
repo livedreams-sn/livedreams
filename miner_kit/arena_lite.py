@@ -357,7 +357,7 @@ def run_eval(
         typer.Option(
             "--judge",
             help="mock: offline stand-in (rejects text/QR overlays only, scores no actions or realism); "
-            "venice: the validator's v3 judge cascade (API keys in .env).",
+            "venice: the judge of the real windows: same code, rubric, models (VENICE_API_KEY).",
         ),
     ] = "mock",
     pixfmt: Annotated[PixelFormat, typer.Option("--pixfmt", help="Validators ask for RGB24.")] = "RGB24",
@@ -505,10 +505,10 @@ def _score(
         try:
             cascade = JudgeV3Cascade.from_settings(load_settings(), work_dir=out_dir / "judge_work")
         except ValueError as exc:
-            typer.echo(f"Error: the v3 judge needs its API keys in the environment or .env: {exc}", err=True)
+            typer.echo(f"Error: the judge needs its API keys in the environment or .env: {exc}", err=True)
             raise typer.Exit(code=1) from exc
         judge_client = JudgeV3Adapter(cascade)
-        judge_name = "validator v3 cascade"
+        judge_name = f"validator cascade (rubric {cascade.config.rubric})"
 
     cand = CandidateSubmission(
         hotkey=LOCAL_HOTKEY,

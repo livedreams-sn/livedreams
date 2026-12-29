@@ -187,11 +187,20 @@ A session that fails one gate scores 0 on everything. The usual reasons:
 | `fps_min_24`, `max_gap_ms_300` | under 24 frames per second in some 10-s stretch, or a pause over 300 ms |
 | `unique_fps`, `encoded_dup_ratio` | repeated frames: at least 20 different ones per second |
 | `frame_rate_cap` | frames sent faster than 36 per second are dropped; more than 20 % dropped fails |
-| `full_body_visible` | head, shoulders, hips and a knee are not in view in 70 % of the frames |
+| `full_body_visible`, `judge_full_body` | head, shoulders, hips and a knee are not in view in 70 % of the frames, or the judge does not see the person from head to knees for most of the call |
 | `face_quality_vs_portrait` | the 25th percentile of 12 face samples, taken at moments you cannot know, is below 0.65 of the portrait's quality: a blurred, melting or low-resolution face for a part of the call (a clean face in the rest does not help) |
 | `nonrigid_face_motion`, `blinks_per_min` | the face is a moving photo |
 | `no_canned_clips` | the same footage as in one of your earlier calls |
 | `session_completed` | a crash, a wrong frame size, binary messages, or JSON over 64 KiB |
+
+**Framing is yours to choose, from head to knees or wider.** The portrait sets the person, clothes and room, not the
+crop: no check compares your framing with it. Head to just below the knees passes, and a larger face usually measures
+better. Leave room at the edges: a knee lower than 96 % of the frame height does not count, and the judge sees the picture
+with up to 5 % cut off, so keep the head and the knees about 8 % away from the edge. The whole body also has to stay in
+view in the poses callers ask for (lying, on all fours, legs spread), and hands and toys have to be visible. Each request
+carries its own `framing` (`full_body`, `full_body_side_angle`, `wide_full_body_from_foot_of_bed`): follow it for poses,
+where the wrong view can cost points. Use your framing from the first frame on: a zoom into the still portrait looks
+like a moving photo to the judge.
 
 **Generate faster than real time, or the lips fail.** The lips are checked at one delay for the whole call. A model that
 is only a little too slow falls further and further behind the voice, and then no single delay fits. We saw it on Realita
@@ -259,7 +268,12 @@ Defaults: a 20-s (`sandbox`: 60-s) public demo tape whose persona portrait is th
 own tapes; the lips need a tape with words, see section 2), the RGB24 9:16 stream validators ask for, and
 `--judge mock` — an offline stand-in that scores no actions and no realism and only rejects text or QR codes
 drawn into the picture, as the real judge does. **With it `action` is always 0**: that says nothing about your model.
-`--judge venice` runs the validator's v3 judge cascade (API keys in `.env`) and scores the actions. `no_canned_clips` is checked against your earlier runs in the same `--out` directory
+`--judge venice` runs **the judge of the real windows** and scores the actions: the same code (`livecam/judges/v3.py`; "v3" is
+the version of the cascade), the same instructions (rubric v4), models and settings. It needs `VENICE_API_KEY` in `.env`;
+leave the `LIVECAM_JUDGE_*` overrides unset. Expect the same verdict on a clear result, not on every borderline one: the
+models do not answer identically every time, and each run cuts a random 1–5 % off the picture before judging. Use a tape
+with the requests you want to test (`arena-lite tape --directive`); the demo tape asks only for a smile and a wave.
+`no_canned_clips` is checked against your earlier runs in the same `--out` directory
 (validators keep your last 64 sessions); `--streams N` runs the concurrent-stream check. The recordings and
 session results stay under `<out>/runs/`.
 

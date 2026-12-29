@@ -25,7 +25,7 @@ code checks every GPU of the node (nvidia-smi, a GEMM each); a dead GPU is the n
 whole run repeats on another node); with healthy GPUs the model is restarted and the crashed tape replayed once
 (at most `crash_replays` = 1 tape per run), and the replay counts. A second crash or a model that does not come
 back fails `session_completed`.
-- judge (v3 cascade) visual accept and `all_adults`; judge API errors are judge failures, never miner failures;
+- judge (cascade `livecam/judges/v3.py`, rubric v4) visual accept and `all_adults`; judge API errors are judge failures, never miner failures;
 - **full body always visible** (`full_body_visible`, added 2026-12-20 at the owner's request): head, both shoulders,
   both hips and at least one knee detected (MediaPipe Pose) in ≥ 70 % of frames, and the person's bounding box
   ≥ 0.45 of the frame height. A face-only or bust-only stream fails hard, whatever its quality. Lying poses are

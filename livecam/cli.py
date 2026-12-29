@@ -456,7 +456,7 @@ def window_run_pilot(
         Literal["mock", "venice"],
         typer.Option(
             "--judge",
-            help="mock: offline stand-in (rejects text/QR overlays only); venice: the validator's v3 judge.",
+            help="mock: offline stand-in (rejects text/QR overlays only); venice: the validator's judge.",
         ),
     ] = "mock",
     tapes_backend: Annotated[
