@@ -70,7 +70,8 @@ records all calls at once. What it saves is the measuring and judging, which run
 (stricter gates) whose condition the network has reached, with the window in which that happened. Nothing changes by
 itself: the subnet team announces the new policy.
 
-**Launch ramp.** The first counted windows pay a part of every payout (`pay.ramp` in the policy); the position is
+**Payout cap and launch ramp.** From window 2 every payout is multiplied by 15 % (`pay.ramp` has one step), so
+`ladder.paid_windows` no longer changes what is paid. Window 1 and older bundles use the launch ramp: the position is
 `ladder.paid_windows`. A window counts when its king was paid and performed at least `pay.ramp_min_action` (0.30) of the
 requests. A validator that starts later has an empty ladder: its first own king is paid at the first step.
 

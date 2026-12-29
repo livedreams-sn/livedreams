@@ -11,7 +11,7 @@ threshold, a judge score on a different directive. The launch policy is built to
 - the ranking uses one value with a fixed duel margin; the crown changes only when a challenger beats the king by
   that margin on the duel and confirmation tapes;
 - the payout is a fixed ladder (king 80 % × min(1, action / 0.6), former kings up to 15 % and 5 %, the rest
-  burned, all of it times the launch ramp), so small score differences change little unless they change the king.
+  burned, all of it times the 15 % payout cap), so small score differences change little unless they change the king.
 
 Validators may still disagree on close calls (for example one crowns a challenger that another keeps below the
 margin). That is expected and resolved by Yuma.

@@ -1,6 +1,6 @@
 {
   "format": "livecam-validator-manifest/1",
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "subnet": {
     "name": "LiveCam",
     "netuid": 136,
@@ -8,9 +8,10 @@
   },
   "principle": "A validator must run these MODELS with these versions, precisions and parameters, the pinned CV weights and the scoring policy below. WHERE they run is the operator's choice: our providers (Venice, ElevenLabs, Lium, Cloudflare R2) are only our implementation. Any provider serving the same model id/weights, or your own server, is equally valid. Models marked open_weights=false are available only as hosted APIs; the vendors that serve them are listed.",
   "policy": {
-    "version": "launch-2026-12-29-idle-stop",
-    "sha256": "cf5250e27dcd054eb71ea7d0bd6cfcf67bb11ff058fd17774cfffd931a94923a",
+    "version": "launch-2026-12-29-pay-cap",
+    "sha256": "098ea62439a16c45bca0ae265df278dbcdd0de8d85b547cb96420e6e0d546734",
     "accepted_sha256": [
+      "098ea62439a16c45bca0ae265df278dbcdd0de8d85b547cb96420e6e0d546734",
       "cf5250e27dcd054eb71ea7d0bd6cfcf67bb11ff058fd17774cfffd931a94923a",
       "dc48b509f04bcf6014e4b940851fe8abc55ceb5bcead780b1ecbcd4dcb0eda99",
       "faaba965a9f2ae8cdb3b0df4d967b671ce75b7c93384a4875d624f947fed199c",

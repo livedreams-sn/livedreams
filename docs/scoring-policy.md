@@ -1,14 +1,14 @@
 <!-- Public copy of the scoring policy. References to sim/, docs/ops/ and docs/research/ point to the
      internal research repository (simulator, calibration notes); the rules themselves are complete here. -->
 
-# LiveCam launch-stage scoring policy (policy version `launch-2026-12-29-idle-stop`)
+# LiveCam launch-stage scoring policy (policy version `launch-2026-12-29-pay-cap`)
 
 Chosen for the launch phase: miners start from zero and no open real-time model performs explicit acts today.
 Goal: block cheats and garbage hard, keep a king (and paying miners) whenever something works, and route money to
 NSFW capability. Implemented in `livecam/scoring/policy.py` + `livecam/scheduler/launch_window.py` (production).
 
 **Versions by window** (`POLICY_SCHEDULE`): window 1 is decided with `launch-2026-12-28-ramp-action`, windows from 2 on with
-`launch-2026-12-29-idle-stop`. The only difference is the idle stop (§5a).
+`launch-2026-12-29-pay-cap`. Two differences: the idle stop (§5a) and the payout cap instead of the launch ramp (§5).
 
 ## 1. Hard gates (never relaxed)
 **Frame format (2026-12-21, owner):** every stream is 9:16 vertical, 720×1280, because users call from phones.
@@ -165,7 +165,12 @@ King: **80 % × min(1, action / 0.6)** (no requested act performed → no pay; u
 candidates that passed every gate in the current window. No eligible candidate → the whole miner share is burned,
 plus at most a 10 % "record bonus" to the best gate-passing candidate if it beats the best quality ever seen.
 
-**Launch ramp (2026-12-28, owner).** Every payout (king, places, consolation) is multiplied by a scale; the rest is
+**Payout cap (2026-12-29, owner), windows from 2 on.** `pay.ramp` has one step: 15 % of every payout (king, places,
+consolation), whatever the number of paid windows; the rest is burned. Of a 33 % miner slot that is 4.95 % of the
+emission. The later steps below would have released up to 2,376 alpha a day into a pool of about 408 TAO. A higher rate is a
+new policy version for a window that is not open yet.
+
+**Launch ramp (2026-12-28, owner), window 1 only.** Every payout (king, places, consolation) is multiplied by a scale; the rest is
 burned. `pay.ramp`: 15 % at 0–2 counted windows so far, 30 % at 3–5, 50 % at 6–8, 100 % from 9 on
 (`ladder.paid_windows` in `audit_inputs.json`). The first windows are drafts: thresholds get recalibrated and exploits
 found while a mistake costs little. It counts windows whose measured king was paid and performed at least 30 % of the

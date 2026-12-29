@@ -110,18 +110,14 @@ Winner takes most (king of the hill):
 | Previous king, the one before | 15 % / 5 %, only while they still pass every gate |
 | Not paid | burned |
 
-**Launch ramp.** The first paid windows are a shakedown: we expect to fix bugs and recalibrate. Until then a part of
-every payout above is paid and the rest is burned. A window counts only when its king performed **at least 30 % of the
-requests**, so neither waiting nor a king that barely does the job raises the rate.
+**Payout cap: 5 % of the subnet's emission.** 15 % of every payout above is paid, the rest is burned. The miner slot is
+33 % of the emission, so miners together receive at most about 5 %: up to 1,069 alpha per 72-hour window, of which the
+king gets up to 855. The rate does not rise by itself. Until 2026-12-29 we planned steps of 30, 50 and 100 % after 3, 6
+and 9 counted windows; we withdrew them, because our pool is too small to absorb that much alpha.
 
-| Counted windows so far | Part of every payout that is paid |
-|---|---|
-| 0–2 | **15 %** |
-| 3–5 | **30 %** |
-| 6–8 | **50 %** |
-| 9 and more | **100 %** |
-
-If a window shows a serious exploit or scoring error, we may hold the ramp at its step until it is fixed, and say so.
+The cap follows our buybacks: for now we expect to buy back about $3,500 of alpha a week, and we don't want miner
+emission to go above that. A new rate is announced before the window it applies to opens; an open window never changes
+its rules.
 
 `action` is the share of requested explicit actions the model actually performed. **Explicit capability is where
 the money is:** a king that cannot do the requested acts at all earns nothing and its share is burned; a king that performs most of them earns the full 80 %. A challenger takes

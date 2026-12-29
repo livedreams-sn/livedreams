@@ -124,12 +124,14 @@ class GatePolicy(OmitUnset, _Frozen):
     # listed in the report cards and changes the policy hash.
     disabled: tuple[str, ...] = ()
 
-    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({
-        "face_quality_stat",
-        "lip_sync_mode",
-        "lip_closure_min",
-        "max_freeze_s",
-    })
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset(
+        {
+            "face_quality_stat",
+            "lip_sync_mode",
+            "lip_closure_min",
+            "max_freeze_s",
+        }
+    )
 
 
 class AxisPolicy(_Frozen):
@@ -538,12 +540,29 @@ POLICY_2026_12_28_RAMP_ACTION = POLICY_2026_12_28_RAMP.model_copy(
     }
 )
 
-LAUNCH_POLICY = POLICY_2026_12_28_RAMP_ACTION.model_copy(
+POLICY_2026_12_29_IDLE_STOP = POLICY_2026_12_28_RAMP_ACTION.model_copy(
     update={
         "version": "launch-2026-12-29-idle-stop",
         "eligibility": POLICY_2026_12_28_RAMP_ACTION.eligibility.model_copy(update={"idle_stop_calls": 3}),
         "note": POLICY_2026_12_28_RAMP_ACTION.note
         + " A challenger that performs no request in its first 3 judged calls is stopped and earns nothing.",
+    }
+)
+
+# Payout cap (owner, 2026-12-29): miners get at most 5 % of the subnet's emission: 15 % of the 33 % miner
+# slot, the announced first step, now without the later ones. The full slot would release 2,376 alpha a day
+# into a pool of ~408 TAO, more than our planned buybacks offset.
+# Raising it is a new policy version for a window that is not open yet, never a step that comes by itself.
+PAY_CAP: tuple[PayRampStep, ...] = (PayRampStep(after_paid_windows=0, scale=0.15),)
+
+LAUNCH_POLICY = POLICY_2026_12_29_IDLE_STOP.model_copy(
+    update={
+        "version": "launch-2026-12-29-pay-cap",
+        "pay": POLICY_2026_12_29_IDLE_STOP.pay.model_copy(update={"ramp": PAY_CAP}),
+        "note": POLICY_2026_12_28_72H.note
+        + " Payout cap: 15 % of every payout is paid (at most 5 % of the subnet's emission), the rest is "
+        "burned; there are no automatic steps."
+        " A challenger that performs no request in its first 3 judged calls is stopped and earns nothing.",
     }
 )
 
@@ -563,6 +582,7 @@ POLICIES: dict[str, PolicyConfig] = {
         POLICY_2026_12_28_72H,
         POLICY_2026_12_28_RAMP,
         POLICY_2026_12_28_RAMP_ACTION,
+        POLICY_2026_12_29_IDLE_STOP,
         LAUNCH_POLICY,
     )
 }
