@@ -204,6 +204,7 @@ full body, real time, 9:16, explicit acts performed.
 |---|---|
 | [SenseNova-Realita](https://github.com/OpenSenseNova/SenseNova-Realita) · [weights](https://huggingface.co/sensenova/SenseNova-Realita-V1.0) | real-time streaming audio-video digital human on MiniMax-H3; the strongest open model in our pre-launch tests (4–8× RTX 5090) |
 | [Vidu S3](https://huggingface.co/GensPI/Vidu-S3) · [code](https://github.com/shengshu-ai/Vidu-S3) · [report](https://arxiv.org/abs/2612.05429) · [INT4 avatar-mini](https://huggingface.co/locraftapp/vidu-s3-avatar-mini-int4) | real-time audio-to-video avatar model and a quantized single-GPU build |
+| [Vidu-S3-EntroPack](https://huggingface.co/DiffSynth-Studio/Vidu-S3-EntroPack) · [paper](https://arxiv.org/abs/2609.34185) | pruned and compressed Vidu S3 Mini (avatar and editing) for 24 GB and 12 GB GPUs, with DiffSynth-Studio code and ComfyUI workflows; the examples are offline: about 100 s for a 10 s clip at 688×384 (authors' figures) |
 | [LiveAvatar](https://github.com/Alibaba-Quark/LiveAvatar) | streaming real-time audio-driven avatar generation of unlimited length (ECCV 2026) |
 | [LongCat-Video-Avatar 1.6](https://huggingface.co/meituan-longcat/LongCat-Video-Avatar-1.6) · [report](https://arxiv.org/abs/2611.18822) | audio-driven avatar video and continuation |
 | [RealVideo](https://github.com/zai-org/RealVideo) | real-time streaming conversational video with autoregressive diffusion |
