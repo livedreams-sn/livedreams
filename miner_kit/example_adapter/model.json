@@ -1,5 +1,6 @@
 {
   "name": "example-adapter",
+  "hotkey": "",
   "gpu_type": "RTX 5090",
   "gpu_count": 1,
   "min_disk_gb": 5,

@@ -7,6 +7,9 @@ from datetime import UTC, datetime
 
 WINDOW_BLOCKS = 21_600  # 72 h at 12 s/block (owner, 2026-12-28; 24 h before that, TZ §2)
 FIRST_WINDOW_BLOCK = 9_821_200  # window 1 opens with mining: 2026-12-28, about 11:54 UTC
+# From this window on: one model per miner per window, the hotkey in model.json, a pause without progress and
+# the idle stop (owner, 2026-12-29). Window 1 keeps the rules its commitments were made under.
+FAIR_QUEUE_FROM_WINDOW = 2
 
 
 def window_id_for_block(

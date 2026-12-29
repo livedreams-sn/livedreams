@@ -25,6 +25,9 @@ miner_app = typer.Typer(
 )
 
 
+NO_HOTKEY = 'model.json needs "hotkey", the SS58 address you commit from (without it you are last in line)'
+
+
 def _echo(obj: Any) -> None:
     typer.echo(json.dumps(obj, indent=2, default=str))
 
@@ -37,6 +40,7 @@ def pack_cmd(
     from livecam.miner.adapter_repo import (
         AdapterError,
         adapter_manifest,
+        declared_hotkey,
         files_not_fetched,
         lint_adapter,
         manifest_sha256,
@@ -52,6 +56,8 @@ def pack_cmd(
         _echo({"ok": False, "problems": [str(exc)]})
         raise typer.Exit(code=1) from exc
     problems = lint_adapter(files)
+    if not declared_hotkey(files.get("model.json")):
+        problems.append(NO_HOTKEY)
     manifest = adapter_manifest(files)
     _echo(
         {
@@ -90,6 +96,7 @@ def commit_cmd(
         AdapterError,
         HuggingFaceRepoFiles,
         artifact_hash_for,
+        declared_hotkey,
         fetch_adapter,
         lint_adapter,
     )
@@ -102,14 +109,17 @@ def commit_cmd(
             raise typer.Exit(code=1) from exc
     cfg = json.loads(fetched.files["model.json"]) if "model.json" in fetched.files else {}
     gpu_count = int(cfg.get("gpu_count", 1))
-    problems = lint_adapter(fetched.files, declared_gpu_count=gpu_count)
-    if problems:
-        _echo({"ok": False, "problems": problems})
-        raise typer.Exit(code=1)
     kwargs: dict[str, Any] = {"name": wallet, "hotkey": hotkey}
     if wallet_path:
         kwargs["path"] = wallet_path
     w = bt.Wallet(**kwargs)
+    ss58 = str(w.hotkey.ss58_address)
+    problems = lint_adapter(fetched.files, declared_gpu_count=gpu_count, hotkey=ss58)
+    if not declared_hotkey(fetched.files.get("model.json")):
+        problems.append(f"{NO_HOTKEY}: {ss58}")
+    if problems:
+        _echo({"ok": False, "problems": problems})
+        raise typer.Exit(code=1)
     unsigned = {
         "hf_repo": hf_repo,
         "hf_revision": revision,

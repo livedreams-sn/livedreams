@@ -1,11 +1,14 @@
 <!-- Public copy of the scoring policy. References to sim/, docs/ops/ and docs/research/ point to the
      internal research repository (simulator, calibration notes); the rules themselves are complete here. -->
 
-# LiveCam launch-stage scoring policy (policy version `launch-2026-12-28-ramp-action`)
+# LiveCam launch-stage scoring policy (policy version `launch-2026-12-29-idle-stop`)
 
 Chosen for the launch phase: miners start from zero and no open real-time model performs explicit acts today.
 Goal: block cheats and garbage hard, keep a king (and paying miners) whenever something works, and route money to
 NSFW capability. Implemented in `livecam/scoring/policy.py` + `livecam/scheduler/launch_window.py` (production).
+
+**Versions by window** (`POLICY_SCHEDULE`): window 1 is decided with `launch-2026-12-28-ramp-action`, windows from 2 on with
+`launch-2026-12-29-idle-stop`. The only difference is the idle stop (§5a).
 
 ## 1. Hard gates (never relaxed)
 **Frame format (2026-12-21, owner):** every stream is 9:16 vertical, 720×1280, because users call from phones.
@@ -171,6 +174,13 @@ least tested payout of all, in full. A king that performs less is paid for what 
 model that only talks and waves could otherwise hold a vacant crown for nine windows and open full pay. A void window, a
 window without a king and a king kept only because we could not measure it do not count either. The count never
 goes back; holding or lowering the scale needs a new policy version.
+
+### 5a. Idle stop (2026-12-29, owner; from window 2)
+`eligibility.idle_stop_calls` = 3: a challenger whose first 3 judged calls contain no performed request (no
+credited judge score) gets the outcome `no_action`. It takes no crown and no consolation prize. Calls that failed another gate count
+as long as the judge saw them; calls without a verdict do not, so a judge outage stops nobody. The king and the former
+kings are always measured in full. With 3 calls (about 14 requests) a model that performs 30 % of the requests is stopped
+by bad luck in about 1 % of the cases, at 20 % in about 5 %.
 
 **Consolation prize without the quality gates (2026-12-21).** With no eligible king, the ≤ 10 % record bonus goes to
 the best candidate judged with `pay.record_bonus_waived_gates` switched off (lip-sync, A/V lag, time to live

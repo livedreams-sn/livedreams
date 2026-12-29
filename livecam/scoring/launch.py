@@ -19,6 +19,8 @@ Fixes over the developer's crown logic (sim/FINDINGS.md):
 - A session lost on the validator's side never decides against a miner: a set whose missing sessions could
   have changed the verdict is `undecided` (challenger carried over; king and seats held with their previous
   pay, at most `MAX_UNVERIFIED_WINDOWS` windows in a row). No duel is decided without a measured king.
+- Idle stop (policies from 2026-12-29): a challenger that performs no request in its first judged calls is
+  not measured any further: outcome `no_action`, no crown and no consolation.
 - A vacant crown goes to the best of the confirmed challengers and the former kings that pass every gate this
   window, so a king that missed the clean-session share once can come back.
 """
@@ -77,6 +79,7 @@ Outcome = Literal[
     "lost_duel",
     "failed_gate",
     "below_screen_floor",
+    "no_action",
     "not_scheduled",
     "ineligible",
     "judge_unavailable",
@@ -432,6 +435,26 @@ class DecisionContext:
             sc = score_session(ev, self.policy)
             self._scores[key] = sc
         return sc
+
+    def idle_calls(self, rec: CandidateRecord) -> int:
+        """Judged calls of a candidate that performs nothing: 0 as soon as one request was performed (or when
+        no call was judged). Calls that failed a gate count too: the judge saw them."""
+        n = 0
+        for ev in rec.sessions:
+            scores = ev.judge.credited_directive_scores() if ev.judge is not None and ev.judge.ok else {}
+            judged = [v for v in scores.values() if v is not None]
+            if any(v > 0.0 for v in judged):
+                return 0
+            n += bool(judged)
+        return n
+
+    def idle_stop_reason(self, rec: CandidateRecord) -> str:
+        """Why this challenger is stopped for performing nothing ("" = it is not)."""
+        need = self.policy.eligibility.idle_stop_calls
+        n = self.idle_calls(rec) if need is not None else 0
+        if need is None or n < need:
+            return ""
+        return f"no request performed in {n} judged calls: stopped, nothing to pay for"
 
     def scored(self, rec: CandidateRecord, groups: set[str]) -> list[tuple[SessionEvidence, SessionScore]]:
         return [(ev, self.score(ev)) for ev in rec.sessions if TAPE_GROUP[ev.phase] in groups]
@@ -875,6 +898,8 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
         st.main = ctx.aggregate(rec, {"duel", "confirm"}, setup.cost_penalty)
         st.overall = ctx.aggregate(rec, {"screen", "duel", "confirm"}, setup.cost_penalty)
         st.eligibility_reasons = ctx.eligibility(st.main, setup, hk)
+        if "challenger" in rec.roles and (idle := ctx.idle_stop_reason(rec)):
+            st.eligibility_reasons.append(idle)
         st.eligible = not st.eligibility_reasons
         if rec.error_kind == "infra":
             st.outcome = "not_scheduled"
@@ -949,6 +974,8 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
                 )
             )
             st.outcome_reason = why
+        elif idle := ctx.idle_stop_reason(recs[hk]):
+            st.outcome, st.outcome_reason = "no_action", idle
         elif hk not in duelists:
             st.outcome, st.outcome_reason = (
                 "not_scheduled",
@@ -961,6 +988,8 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
         ok, _ = ctx.screen_qualifies(st.screen, st.setup)
         if not ok:
             continue  # the orchestrator never duels a candidate that did not qualify
+        if st.outcome == "no_action":
+            continue
         if king_unverified:
             st.outcome = "not_scheduled"
             st.outcome_reason = "the king could not be measured this window (validator side): carried over"
@@ -1145,6 +1174,8 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
         )
         eligible_bonus: list[tuple[float, int, str]] = []
         for hk, st in standings.items():
+            if policy.eligibility.idle_stop_calls is not None and ctx.idle_calls(recs[hk]):
+                continue  # performed nothing: no consolation either
             agg = cons_ctx.aggregate(recs[hk], {"screen", "duel", "confirm"}, st.setup.cost_penalty)
             if (
                 agg is None

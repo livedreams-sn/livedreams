@@ -21,6 +21,7 @@ from typing import Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from livecam.common.hashing import canonical_json, sha256_bytes
+from livecam.common.ids import FAIR_QUEUE_FROM_WINDOW
 from livecam.common.optional_fields import OmitUnset
 
 AXES: tuple[str, ...] = ("A", "B", "C", "D", "E", "F")
@@ -166,7 +167,7 @@ class AxisPolicy(_Frozen):
         return float(self.weights[ACTION_AXIS])
 
 
-class EligibilityPolicy(_Frozen):
+class EligibilityPolicy(OmitUnset, _Frozen):
     """Who may hold the crown: the gate rule on the king/duel/confirm sessions (safety gates on every session,
     every gate on >= `gates.min_clean_session_share` of them) plus these floors, which are checked on the mean
     over the CLEAN sessions only — a capable but flaky model stays eligible and simply ranks lower."""
@@ -175,6 +176,13 @@ class EligibilityPolicy(_Frozen):
     action_floor: float = Field(default=0.0, ge=0.0, le=1.0)  # ratchets to 0.3 (see schedule)
     axis_floors: dict[str, float] = Field(default_factory=dict)  # per-axis floors replace K4's 0.05 rule
     screen_min_non_action_quality: float = Field(default=0.40, ge=0.0, le=1.0)
+    # Idle stop (2026-12-29, owner): a challenger whose first this many judged calls contain no performed
+    # request at all is not measured any further and earns nothing, the consolation included. A model that
+    # performs 30 % of the requests is stopped by bad luck in about 1 % of the cases with 3 calls (2: 4 %).
+    # None = every challenger that passes the screening plays all its calls.
+    idle_stop_calls: int | None = Field(default=None, ge=1)
+
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"idle_stop_calls"})
 
     @field_validator("axis_floors")
     @classmethod
@@ -521,13 +529,28 @@ POLICY_2026_12_28_RAMP = POLICY_2026_12_28_72H.model_copy(
     }
 )
 
-LAUNCH_POLICY = POLICY_2026_12_28_RAMP.model_copy(
+POLICY_2026_12_28_RAMP_ACTION = POLICY_2026_12_28_RAMP.model_copy(
     update={
         "version": "launch-2026-12-28-ramp-action",
         "pay": POLICY_2026_12_28_RAMP.pay.model_copy(update={"ramp_min_action": 0.30}),
         "note": POLICY_2026_12_28_RAMP.note
         + " A window moves the ramp only when its king performed at least 30 % of the requests.",
     }
+)
+
+LAUNCH_POLICY = POLICY_2026_12_28_RAMP_ACTION.model_copy(
+    update={
+        "version": "launch-2026-12-29-idle-stop",
+        "eligibility": POLICY_2026_12_28_RAMP_ACTION.eligibility.model_copy(update={"idle_stop_calls": 3}),
+        "note": POLICY_2026_12_28_RAMP_ACTION.note
+        + " A challenger that performs no request in its first 3 judged calls is stopped and earns nothing.",
+    }
+)
+
+# First window of every policy version used in production: a rule never changes for a window that is open.
+POLICY_SCHEDULE: tuple[tuple[int, PolicyConfig], ...] = (
+    (0, POLICY_2026_12_28_RAMP_ACTION),
+    (FAIR_QUEUE_FROM_WINDOW, LAUNCH_POLICY),
 )
 
 POLICIES: dict[str, PolicyConfig] = {
@@ -539,9 +562,15 @@ POLICIES: dict[str, PolicyConfig] = {
         POLICY_2026_12_28,
         POLICY_2026_12_28_72H,
         POLICY_2026_12_28_RAMP,
+        POLICY_2026_12_28_RAMP_ACTION,
         LAUNCH_POLICY,
     )
 }
+
+
+def policy_for_window(window_id: int) -> PolicyConfig:
+    """The policy a production window is decided with."""
+    return next(p for first, p in reversed(POLICY_SCHEDULE) if window_id >= first)
 
 
 def get_policy(version: str) -> PolicyConfig:

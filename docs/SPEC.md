@@ -47,13 +47,17 @@ Build and submit it with `livecam miner commit` (dry run by default).
   `{"hf_repo", "hf_revision", "manifest_sha256", "gpu_count", "n_streams"}`.
 - **One artifact per hotkey, forever**: later commitments of the same hotkey are ignored. A previously committed
   `artifact_hash` is rejected.
+- **One model per miner and window** (commitments after block 9,842,799). A miner is a coldkey or a Hugging Face account;
+  the newest commitment of a coldkey is evaluated, older ones are dropped. `hotkey` in `model.json` must be the
+  committing hotkey: another one is a rejection, a missing one puts the commitment last in line, as does an account
+  younger than 30 days. Pauses without progress and the idle stop: [miner guide](miners/README.md) §4.
 - `setup.gpu_count` must equal `gpu_count` in `model.json`. Reference class at launch: RTX 5090, 1, 2, 4 or 8 GPUs.
 
 ## 3. The artifact: a Hugging Face repository at one commit
 
 | File (repository root) | Purpose | Runs |
 |---|---|---|
-| `model.json` | `gpu_count` (1–8), `gpu_type`, **`min_disk_gb`** (required), optional `setup_timeout_s` (default 3600), `warmup_timeout_s` (1800), `replay_timeout_s` (1800), `image`, `assets` | read by the validator |
+| `model.json` | **`hotkey`** (SS58 of the committing hotkey, from window 2), `gpu_count` (1–8), `gpu_type`, **`min_disk_gb`** (required), optional `setup_timeout_s` (default 3600), `warmup_timeout_s` (1800), `replay_timeout_s` (1800), `image`, `assets` | read by the validator |
 | `setup.sh` | install dependencies, download weights (pin every revision) | setup container: root inside, network on |
 | `serve.sh` | load and warm up the model, then bind `$LIVECAM_SOCKET_PATH` and serve §6 | serve container: uid 10001, no network |
 

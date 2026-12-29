@@ -64,6 +64,14 @@ EVENT_CATALOG: dict[str, EventSpec] = {
             dashboards=("window-live",),
         ),
         EventSpec(
+            name="scheduler.candidate.idle",
+            component="scheduler",
+            description="A challenger that performs no request in its first judged calls is stopped",
+            when="SCREENING: `eligibility.idle_stop_calls` judged calls show no performed request",
+            key_inputs=("hotkey",),
+            dashboards=("window-live",),
+        ),
+        EventSpec(
             name="scheduler.candidate.reclassified",
             component="scheduler",
             description="A miner fault whose failure also hit another artifact is reclassified as infra",

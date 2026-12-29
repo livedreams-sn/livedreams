@@ -444,6 +444,21 @@ class LaunchWindowRunner:
             )
         )
 
+    def _stop_idle(
+        self, inp: LaunchRunInputs, ctx: DecisionContext, cand: CandidateSubmission, rec: CandidateRecord
+    ) -> bool:
+        """Idle stop: a challenger that performed nothing on the screen tapes plays duel tapes one at a time
+        until it performs a request or `idle_stop_calls` judged calls show none. The rest is not measured:
+        most of a window's time goes into measuring and judging recordings, one call after another."""
+        need = inp.policy.eligibility.idle_stop_calls
+        if need is None:
+            return False
+        for tape in list(inp.tapes.get("duel", []))[:need]:
+            if not 0 < ctx.idle_calls(rec) < need or rec.error_kind == "infra":
+                break
+            self._measure(inp, cand, rec, [tape], "duel")
+        return bool(ctx.idle_stop_reason(rec))
+
     def _stream_check(self, cand: CandidateSubmission, tapes: Sequence[LoadedTape]) -> StreamCheck | None:
         if cand.n_streams <= 1:
             return None
@@ -593,6 +608,9 @@ class LaunchWindowRunner:
             setups[hk] = ctx.setup_quote(rec)
             agg = ctx.aggregate(rec, {"screen"}, setups[hk].cost_penalty)
             ok, _why = ctx.screen_qualifies(agg, setups[hk])
+            if ok and self._stop_idle(inp, ctx, cand, rec):
+                self._log("scheduler.candidate.idle", ctx.idle_stop_reason(rec), hotkey=hk)
+                continue
             if ok:
                 entrants.append(
                     WindowEntrant(
@@ -620,7 +638,11 @@ class LaunchWindowRunner:
         duel_results: list[tuple[str, DuelRecord]] = []  # cooldown bookkeeping at CLOSING (A2)
         for hk in duelists:
             cand, rec = subs[hk], records[hk]
-            self._measure(inp, cand, rec, tapes.get("duel", []), "duel")
+            played = {s.tape_id for s in rec.sessions if s.phase == "duel"}  # by the idle check
+            left = [t for t in tapes.get("duel", []) if t.meta.tape_id not in played]
+            self._measure(inp, cand, rec, left, "duel")
+            if ctx.idle_stop_reason(rec):
+                continue
             d = ctx.duel(
                 king_rec, king_setup, king_eligible, rec, setups[hk], kind="duel", num_duelists=len(duelists)
             )

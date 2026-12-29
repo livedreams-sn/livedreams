@@ -138,8 +138,14 @@ the crown by beating the king on the same calls (a paired statistical duel, then
 ## Fair to miners
 
 - **One artifact per hotkey, forever.** A new model needs a new hotkey. At most 24 challengers are evaluated per
-  window, in commit order; every fourth place goes to an artifact that already waited, and a second artifact of the
-  same coldkey comes after everybody's first. The rest wait for the next window.
+  window, in commit order; every fourth place goes to an artifact that already waited. The rest wait for the next
+  window.
+- **One model per miner and window** (from window 2). One coldkey or one Hugging Face account is one miner, and its
+  newest commitment counts, so submit your best model once instead of ten variants. Your `model.json` has to name your
+  hotkey. Repositories without it and accounts younger than 30 days are last in line.
+- **No free rides on our GPUs** (from window 2). A model that performs no request in its first 3 judged calls is stopped
+  and earns nothing. A new model that does not rank at least 0.10 above your best one costs you 1 window of waiting,
+  then 2, then 4. Details: [miner guide](docs/miners/README.md).
 - **Copies do not pay.** Of two models that measure alike, the one committed first wins; a later one must clearly beat
   it. You can keep your repository private until shortly before the window closes. Weights must be downloaded from a
   pinned revision, and the validator hashes them.
@@ -160,7 +166,7 @@ the crown by beating the king on the same calls (a paired statistical duel, then
 
 ## Mining
 
-Your submission is a Hugging Face repository at one commit, public when the window closes: `model.json` (GPUs, disk,
+Your submission is a Hugging Face repository at one commit, public when the window closes: `model.json` (your hotkey, GPUs, disk,
 timeouts), `setup.sh` (installs your model from pinned revisions, network allowed) and `serve.sh` (serves it with no network, as an unprivileged user), plus
 your weights. The model talks to the validator's harness over a local socket ([docs/SPEC.md](docs/SPEC.md)).
 

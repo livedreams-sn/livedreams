@@ -286,6 +286,7 @@ def policy_thresholds(policy: PolicyConfig) -> dict[str, Any]:
         "pay_min": p.pay_min,
         "pay_ramp": [s.model_dump(mode="json") for s in p.ramp or ()],
         "pay_ramp_min_action": p.ramp_min_action,
+        "idle_stop_calls": e.idle_stop_calls,
         "record_bonus_share": p.record_bonus_share,
         "ratchets": [s.model_dump(mode="json") for s in policy.ratchets],
     }
@@ -313,6 +314,11 @@ def fix_hints(card_failed: Sequence[str], st: CandidateStanding, policy: PolicyC
         out.append(f"[{name}] " + tmpl.format(thr=thr.get(name, 0.0)))
     if not st.setup.eligible:
         out.append(f"[setup] {st.setup.reason}")
+    if st.outcome == "no_action":
+        out.append(
+            f"[no_action] {st.outcome_reason}. The companion has to do what the caller asks for, visibly and "
+            "completely: compare the requests and the judge's notes of these calls."
+        )
     agg = st.main or st.screen
     if agg is not None and agg.n_counted and agg.n_clean < agg.n_counted:
         out.append(

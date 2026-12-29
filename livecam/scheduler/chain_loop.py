@@ -10,7 +10,7 @@ One pass (`run_once`, run hourly by `livecam window auto` / livecam-chainloop.ti
    their ladder pay and for a vacant crown), and the accepted commitments made up to W's cut-off without a
    verdict, at most `max_challengers` (`queue_order`: earliest first, one per coldkey before a second one,
    every fourth slot for artifacts that already waited a window; the rest carry over); a coldkey on duel
-   cooldown waits; owner hotkeys never run;
+   cooldown waits; owner hotkeys never run; from window 2 on one model per miner (`fair_queue`);
 4. adapters: every candidate's pinned Hugging Face revision is fetched (adapter files only), its manifest
    hash checked against the commitment and the adapter contract linted; a copy goes to the private bucket
    (`artifacts/<hotkey>/<revision>/…`); a broken artifact is rejected without renting anything, a repository
@@ -41,7 +41,7 @@ import secrets
 import shutil
 import statistics
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,9 +49,21 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from livecam.common.ids import FIRST_WINDOW_BLOCK, WINDOW_BLOCKS, window_cutoff, window_id_for_block
+from livecam.common.ids import (
+    FAIR_QUEUE_FROM_WINDOW,
+    FIRST_WINDOW_BLOCK,
+    WINDOW_BLOCKS,
+    window_cutoff,
+    window_id_for_block,
+)
 from livecam.common.schemas import ChainCommitV2, WindowBundle
-from livecam.miner.adapter_repo import AdapterError, RepoFiles, fetch_adapter, lint_adapter
+from livecam.miner.adapter_repo import (
+    AdapterError,
+    RepoFiles,
+    declared_hotkey,
+    fetch_adapter,
+    lint_adapter,
+)
 from livecam.obs.indexer import IndexedCommitment, IndexedNeuron
 from livecam.publish.bundle import BundleVerificationResult, derive_window_seed, make_seed_commitment
 from livecam.publish.launch_bundle import (
@@ -62,6 +74,18 @@ from livecam.publish.launch_bundle import (
     window_prefix,
 )
 from livecam.publish.report_cards import MinerReportCard
+from livecam.scheduler.fair_queue import (
+    Account,
+    AccountDirectory,
+    MinerProgress,
+    account_name,
+    goes_last,
+    learn_accounts,
+    measured_rank,
+    miner_keys,
+    note_progress,
+    resumes_in,
+)
 from livecam.scheduler.orchestrator import build_default_price_table
 from livecam.scheduler.window import ColdkeyCooldownTracker
 from livecam.scheduler.window_config import CandidateConfig, WindowRunConfig
@@ -72,10 +96,11 @@ from livecam.scoring.launch import (
     WindowDecision,
     decide_window,
 )
-from livecam.scoring.policy import RatchetObservations, due_ratchets, load_policy
+from livecam.scoring.policy import RatchetObservations, due_ratchets, policy_for_window
 from livecam.storage.store import ObjectStore
 
-CandidateStatus = Literal["pending", "evaluated", "rejected", "held"]
+# superseded: a newer commitment of the same coldkey was evaluated instead (from FAIR_QUEUE_FROM_WINDOW on)
+CandidateStatus = Literal["pending", "evaluated", "rejected", "held", "superseded"]
 WindowStatus = Literal["running", "done", "failed"]
 
 # Every fourth challenger slot goes to an artifact that already waited a window without a verdict (no free
@@ -86,7 +111,10 @@ KEEP_LOCAL_WINDOWS = 5  # working files of finished windows kept on the validato
 MAX_JUDGE_WINDOWS = 5  # windows without a judge verdict before an operator has to look at the artifact
 MAX_FETCHES_PER_PASS = 64
 MAX_INFRA_FETCH_ERRORS = 3  # in a row: Hugging Face is down, stop asking
+ONE_PER_WINDOW = "one model per miner and window: another commitment of this coldkey goes first"
+ONE_PER_ACCOUNT = "one model per miner and window: another one of this Hugging Face account runs"
 UNDECIDED_OUTCOMES = frozenset({"", "not_scheduled", "judge_unavailable"})
+BLOCK_TIME_S = 12.0
 
 
 class CandidateRecord(BaseModel):
@@ -113,6 +141,7 @@ class CandidateRecord(BaseModel):
     fetch_failures: int = 0  # windows in which its repository could not be read
     last_fetch_window: int | None = None
     priority: bool = False  # beat the king but a better one was crowned: challenges the new king first
+    names_hotkey: bool = False  # model.json holds this hotkey: the repository's account is the miner's
 
 
 class WindowRecord(BaseModel):
@@ -151,6 +180,8 @@ class LoopState(BaseModel):
     windows: dict[str, WindowRecord] = Field(default_factory=dict)
     ratchet_seen: RatchetObservations = Field(default_factory=RatchetObservations)
     ratchets_due: dict[str, int] = Field(default_factory=dict)  # step id → window its condition was met in
+    accounts: dict[str, Account] = Field(default_factory=dict)  # Hugging Face account name → public data
+    progress: dict[str, MinerProgress] = Field(default_factory=dict)  # miner key → best rank, pause
 
     @classmethod
     def load(
@@ -219,6 +250,7 @@ class LoopConfig:
     first_window_block: int = FIRST_WINDOW_BLOCK
     first_window: int = 1  # window 0 is the time before mining opened: never evaluated on its own
     max_challengers: int = 24  # 8 a day; 9 candidates took 2 to 4 h, four at a time
+    fair_queue_from: int = FAIR_QUEUE_FROM_WINDOW  # first window with the rules of `fair_queue`
     store: Literal["local", "r2"] = "r2"
     judge: Literal["v3", "cached", "none"] = "v3"
     evaluator: Literal["cached", "lium"] = "lium"
@@ -244,6 +276,10 @@ class WindowPlan:
     carried: list[str] = field(default_factory=list)  # pending beyond max_challengers
     backlog: list[CandidateRecord] = field(default_factory=list)  # the same, in queue order
     waiting: dict[str, str] = field(default_factory=dict)  # hotkey → why it waits (cooldown, not registered)
+    fair: bool = False  # the rules of `fair_queue` apply to this window
+    last: set[str] = field(default_factory=set)  # hotkeys at the end of the line (new accounts)
+    older: dict[str, list[CandidateRecord]] = field(default_factory=dict)  # newest hotkey → older ones
+    superseded: dict[str, str] = field(default_factory=dict)  # older hotkey → the one that runs instead
 
 
 @dataclass
@@ -296,10 +332,15 @@ def cutoff_block(window_id: int, cfg: LoopConfig) -> int:
     return window_cutoff(window_id, first_block=cfg.first_window_block, window_blocks=cfg.window_blocks)
 
 
-def queue_order(pending: Sequence[CandidateRecord]) -> list[CandidateRecord]:
+def queue_order(pending: Sequence[CandidateRecord], last: Collection[str] = ()) -> list[CandidateRecord]:
     """Who is evaluated first. Winners of the last window that were not crowned, then new commitments in
     commit order with every `RETRY_SLOT_EVERY`-th place for artifacts that already waited (longest wait
-    first). A second artifact of one coldkey comes after everybody's first."""
+    first). A second artifact of one coldkey comes after everybody's first, the hotkeys in `last` after
+    everybody else."""
+    if last:
+        back = [r for r in pending if r.hotkey in last and not r.priority]
+        ids = {id(r) for r in back}
+        return queue_order([r for r in pending if id(r) not in ids]) + queue_order(back)
     winners = sorted((r for r in pending if r.priority), key=lambda r: (r.commit_block, r.hotkey))
     rest = [r for r in pending if not r.priority]
     fresh = sorted((r for r in rest if r.attempts == 0), key=lambda r: (r.commit_block, r.hotkey))
@@ -330,6 +371,47 @@ def queue_order(pending: Sequence[CandidateRecord]) -> list[CandidateRecord]:
     return order
 
 
+def take_commitments(
+    state: LoopState, neurons: Sequence[IndexedNeuron], commitments: Sequence[IndexedCommitment]
+) -> None:
+    """Fold the commitments of registered hotkeys into the state (one per hotkey, the first one)."""
+    coldkeys = {n.hotkey: n.coldkey for n in neurons}
+    for c in commitments:
+        if c.hotkey in state.candidates or c.hotkey not in coldkeys:
+            continue
+        rec = _record_from_commit(c, coldkeys[c.hotkey])
+        if rec is not None:
+            state.candidates[c.hotkey] = rec
+
+
+def _under_fair_rules(rec: CandidateRecord, cfg: LoopConfig) -> bool:
+    """Made after the last window without them: an earlier commitment could not know what model.json needs."""
+    return rec.commit_block > cutoff_block(cfg.fair_queue_from - 1, cfg)
+
+
+def _keys(state: LoopState, rec: CandidateRecord, *, proven: bool) -> list[str]:
+    return miner_keys(rec.coldkey, rec.hf_repo, state.accounts, proven=proven)
+
+
+def _paused(state: LoopState, cfg: LoopConfig, rec: CandidateRecord, window_id: int) -> str:
+    # The account it names is enough to wait: a copy of somebody else's repository would only be rejected.
+    until = resumes_in(state.progress, _keys(state, rec, proven=_under_fair_rules(rec, cfg)))
+    if until <= window_id:
+        return ""
+    return f"no progress over this miner's best model: the next one is evaluated in window {until}"
+
+
+def _newest_first(pending: Sequence[CandidateRecord]) -> dict[str, list[CandidateRecord]]:
+    """The commitments of each coldkey in the order they are tried: a winner that was not crowned, then the
+    newest one (the older ones stand in when it cannot be read or breaks the contract)."""
+    groups: dict[str, list[CandidateRecord]] = {}
+    for r in pending:
+        groups.setdefault(r.coldkey or r.hotkey, []).append(r)
+    for group in groups.values():
+        group.sort(key=lambda r: (r.priority, r.commit_block, r.hotkey), reverse=True)
+    return groups
+
+
 def plan_window(
     state: LoopState,
     cfg: LoopConfig,
@@ -337,16 +419,14 @@ def plan_window(
     window_id: int,
     neurons: Sequence[IndexedNeuron],
     commitments: Sequence[IndexedCommitment],
+    cutoff_at: float | None = None,
 ) -> WindowPlan:
-    """Fold new commitments into the state and choose who runs in `window_id` (pure; no I/O)."""
+    """Fold new commitments into the state and choose who runs in `window_id` (pure; no I/O). `cutoff_at`:
+    the time of the cut-off block, for the age of the Hugging Face accounts."""
     coldkeys = {n.hotkey: n.coldkey for n in neurons}
     cutoff = cutoff_block(window_id, cfg)
-    for c in commitments:
-        if c.hotkey in state.candidates or c.hotkey not in coldkeys:
-            continue
-        rec = _record_from_commit(c, coldkeys[c.hotkey])
-        if rec is not None:
-            state.candidates[c.hotkey] = rec
+    take_commitments(state, neurons, commitments)
+    fair = window_id >= cfg.fair_queue_from
     tracker = state.cooldown()
     owners = set(cfg.owner_hotkeys)
     waiting: dict[str, str] = {}
@@ -360,6 +440,8 @@ def plan_window(
             waiting[rec.hotkey] = "not registered at the cut-off"
         elif tracker.is_on_cooldown(rec.coldkey or coldkeys[rec.hotkey], window_id):
             waiting[rec.hotkey] = "coldkey on duel cooldown"
+        elif fair and not rec.priority and (why := _paused(state, cfg, rec, window_id)):
+            waiting[rec.hotkey] = why
         else:
             pending.append(rec)
     # A king or seat holder that left the subnet is not evaluated (nothing to pay): the decision drops it.
@@ -370,7 +452,17 @@ def plan_window(
         if h and h in state.candidates and h in coldkeys and h != state.ladder.king
     ]
     taken = {r.hotkey for r in ([king] if king else []) + seats}
-    pending = queue_order([r for r in pending if r.hotkey not in taken])
+    pending = [r for r in pending if r.hotkey not in taken]
+    last: set[str] = set()
+    older: dict[str, list[CandidateRecord]] = {}
+    if fair:
+        groups = _newest_first(pending)
+        pending = [g[0] for g in groups.values()]
+        older = {g[0].hotkey: g[1:] for g in groups.values() if len(g) > 1}
+        waiting |= {r.hotkey: ONE_PER_WINDOW for g in older.values() for r in g}
+        if cutoff_at is not None:
+            last = {r.hotkey for r in pending if goes_last(r.hf_repo, state.accounts, at=cutoff_at)}
+    pending = queue_order(pending, last)
     return WindowPlan(
         window_id=window_id,
         cutoff_block=cutoff,
@@ -380,6 +472,9 @@ def plan_window(
         carried=[r.hotkey for r in pending[cfg.max_challengers :]],
         backlog=pending[cfg.max_challengers :],
         waiting=waiting,
+        fair=fair,
+        last=last,
+        older=older,
     )
 
 
@@ -397,12 +492,17 @@ def _repo_unreadable(exc: Exception) -> bool:
     return getattr(getattr(exc, "response", None), "status_code", None) in (401, 403, 404, 410)
 
 
+def _verified_marker(rec: CandidateRecord, cfg: LoopConfig) -> Path:
+    return cfg.models_root / rec.hotkey / rec.hf_revision / ".livecam-verified"
+
+
 def _prepare_one(
     rec: CandidateRecord, cfg: LoopConfig, repo_files: RepoFiles, private_store: ObjectStore | None
 ) -> None:
-    dest = cfg.models_root / rec.hotkey / rec.hf_revision
-    ok_marker = dest / ".livecam-verified"
+    ok_marker = _verified_marker(rec, cfg)
+    dest = ok_marker.parent
     if ok_marker.is_file():
+        rec.names_hotkey = _names_hotkey(dest, rec.hotkey)
         return
     mirror = f"artifacts/{rec.hotkey}/{rec.hf_revision}/"
     try:
@@ -419,7 +519,8 @@ def _prepare_one(
             _MirrorFiles(private_store, mirror), rec.hf_repo, rec.hf_revision, dest,
             expect_manifest=rec.manifest_sha256,
         )  # fmt: skip
-    problems = lint_adapter(fetched.files, declared_gpu_count=rec.gpu_count)
+    hotkey = rec.hotkey if _under_fair_rules(rec, cfg) else None
+    problems = lint_adapter(fetched.files, declared_gpu_count=rec.gpu_count, hotkey=hotkey)
     if problems:
         raise AdapterError("; ".join(problems))
     if private_store is not None and not rec.mirrored:
@@ -427,6 +528,14 @@ def _prepare_one(
             private_store.put_bytes(mirror + path, data)
         rec.mirrored = True
     ok_marker.write_text(rec.manifest_sha256, encoding="utf-8")
+    rec.names_hotkey = _names_hotkey(dest, rec.hotkey)
+
+
+def _names_hotkey(adapter_dir: Path, hotkey: str) -> bool:
+    try:
+        return declared_hotkey((adapter_dir / "model.json").read_bytes()) == hotkey
+    except OSError:
+        return False
 
 
 class _MirrorFiles:
@@ -447,9 +556,14 @@ def prepare_adapters(
     cfg: LoopConfig,
     repo_files: RepoFiles,
     private_store: ObjectStore | None,
+    *,
+    state: LoopState,
 ) -> AdapterReport:
     """Fetch, verify and lint the adapters of the plan (cached per revision); mirror them to the private
-    bucket. Candidates that cannot run leave the plan and the next ones of the queue take their slots."""
+    bucket. Candidates that cannot run leave the plan and the next ones of the queue take their slots.
+
+    In a window with the rules of `fair_queue` the repository also proves whose it is, so the account's turn
+    and pause are settled here; a repository without the miner's hotkey runs only in a place left free."""
     rep = AdapterReport()
 
     def ready(rec: CandidateRecord) -> bool:
@@ -471,18 +585,55 @@ def prepare_adapters(
     plan.seats = [r for r in plan.seats if ready(r)]
     queue = [*plan.challengers, *plan.backlog]
     chosen: list[CandidateRecord] = []
+    back = [r for r in queue if r.hotkey in plan.last]
+    fetched: set[str] = set()
+    busy: set[str] = set()  # accounts whose model runs in this window, proven by its repository
     down = 0
-    for i, rec in enumerate(queue):
-        if len(chosen) >= cfg.max_challengers or i >= MAX_FETCHES_PER_PASS or down >= MAX_INFRA_FETCH_ERRORS:
-            break
-        if ready(rec):
-            chosen.append(rec)
+
+    def full() -> bool:
+        return len(chosen) >= cfg.max_challengers or down >= MAX_INFRA_FETCH_ERRORS
+
+    def turn(group: Sequence[CandidateRecord], *, at_end: bool) -> None:
+        """Give a miner's place to the first of its commitments that can run."""
+        nonlocal down
+        for i, rec in enumerate(group):
+            if full():
+                return
+            by_rule = _under_fair_rules(rec, cfg)
+            if plan.fair and not rec.priority and busy.intersection(_keys(state, rec, proven=by_rule)):
+                plan.waiting[rec.hotkey] = ONE_PER_ACCOUNT
+                continue
+            if not _verified_marker(rec, cfg).is_file():
+                if len(fetched) >= MAX_FETCHES_PER_PASS:
+                    return
+                fetched.add(rec.hotkey)
+            if not ready(rec):
+                if rec.hotkey in rep.infra:
+                    down += 1
+                    return
+                continue
             down = 0
-        elif rec.hotkey in rep.infra:
-            down += 1
-    taken = {r.hotkey for r in chosen} | set(rep.rejected)
+            if plan.fair and by_rule and not rec.names_hotkey and not rec.priority and not at_end:
+                back.append(rec)
+                plan.older[rec.hotkey] = list(group[i + 1 :])
+                return
+            chosen.append(rec)
+            busy.update(_keys(state, rec, proven=rec.names_hotkey) if plan.fair else ())
+            plan.waiting.pop(rec.hotkey, None)
+            for old in group[i + 1 :]:
+                if not old.priority and (old.commit_block, old.hotkey) < (rec.commit_block, rec.hotkey):
+                    plan.superseded[old.hotkey] = rec.hotkey
+            return
+
+    for rec in queue:
+        if rec.hotkey not in plan.last:
+            turn([rec, *plan.older.get(rec.hotkey, ())], at_end=False)
+    for rec in queue_order(back):
+        turn([rec, *plan.older.get(rec.hotkey, ())], at_end=True)
+    out = {r.hotkey for r in chosen} | set(rep.rejected) | set(plan.waiting) | set(plan.superseded)
+    plan.waiting = {hk: why for hk, why in plan.waiting.items() if hk not in plan.superseded}
     plan.challengers = chosen
-    plan.backlog = [r for r in queue if r.hotkey not in taken]
+    plan.backlog = [r for r in queue if r.hotkey not in out]
     plan.carried = [r.hotkey for r in plan.backlog]
     return rep
 
@@ -542,6 +693,7 @@ def window_config(
         namespace=cfg.namespace,
         validator_hotkey=cfg.validator_hotkey,
         seats_are_challengers=False,
+        policy=policy_for_window(plan.window_id).version,
     )
 
 
@@ -571,6 +723,19 @@ def apply_result(state: LoopState, plan: WindowPlan, result: Any, tracker: Coldk
                 if rec.judge_failures >= MAX_JUDGE_WINDOWS:
                     rec.status, rec.outcome = "held", outcome
             continue
+        for old, newer in plan.superseded.items():
+            if newer == rec.hotkey:
+                gone = state.candidates[old]
+                gone.status = gone.outcome = "superseded"
+                gone.last_window, gone.reason = plan.window_id, f"{newer} of the same coldkey ran instead"
+        measured = measured_rank(card)
+        # a winner's second turn is the same model again: only the first measurement says anything new
+        if plan.fair and not void and not rec.priority and measured is not None:
+            won = outcome in ("crowned", "won_not_crowned")
+            note_progress(
+                state.progress, _keys(state, rec, proven=rec.names_hotkey), window_id=plan.window_id,
+                rank=measured, won=won,
+            )  # fmt: skip
         confirm = getattr(card, "confirm", None)
         vacant = getattr(confirm, "mode", "") == "vacant_crown"
         # Beat the old king while a better one was crowned: meets the new king next window. With a vacant
@@ -607,7 +772,7 @@ def note_ratchets(state: LoopState, window_id: int, cards: Sequence[MinerReportC
             known = [v for v in (getattr(seen, name), value) if v is not None]
             upd[name] = min(known) if known else None
     state.ratchet_seen = seen.model_copy(update=upd)
-    for step in due_ratchets(load_policy(None), state.ratchet_seen):
+    for step in due_ratchets(policy_for_window(window_id), state.ratchet_seen):
         state.ratchets_due.setdefault(step.step_id, window_id)
 
 
@@ -677,12 +842,21 @@ def publish_queue(cfg: LoopConfig, *, chain: ChainView, store: ObjectStore | Non
     state = LoopState.load(cfg.state_path, netuid=cfg.netuid, window_blocks=n, first_block=first)
     commits = chain.accepted_commitments(cfg.netuid)
     open_window = max(cfg.first_window, window_id_for_block(block, first_block=first, window_blocks=n))
+    take_commitments(state, chain.neurons(cfg.netuid), commits)
+    pending = [r for r in state.candidates.values() if r.status == "pending"]
+    later = {r.hotkey for g in _newest_first(pending).values() for r in g[1:]}
     rows = []
     for c in sorted(commits, key=lambda c: (c.block, c.hotkey)):
         if c.hotkey in cfg.owner_hotkeys:
             continue
         own = max(cfg.first_window, window_id_for_block(c.block, first_block=first, window_blocks=n))
         rec = state.candidates.get(c.hotkey)
+        note = rec.reason if rec is not None else "not registered"
+        if rec is not None and rec.status == "pending" and max(own, open_window) >= cfg.fair_queue_from:
+            # what the miner can still change: the account of the repository is checked at the cut-off
+            keys = _keys(state, rec, proven=_under_fair_rules(rec, cfg))
+            own = max(own, resumes_in(state.progress, keys))
+            note = ONE_PER_WINDOW if rec.hotkey in later else note
         rows.append({
             "hotkey": c.hotkey,
             "commit_block": c.block,
@@ -690,6 +864,7 @@ def publish_queue(cfg: LoopConfig, *, chain: ChainView, store: ObjectStore | Non
             "status": rec.status if rec is not None else "pending",
             "last_window": rec.last_window if rec is not None else None,
             "outcome": rec.outcome if rec is not None else "",
+            "note": note,
         })  # fmt: skip
     body = {
         "block": block,
@@ -750,7 +925,7 @@ def close_empty_window(
     audit = LaunchAuditInputs(
         window_id=window_id,
         cutoff_block_hash=cutoff_hash,
-        policy=load_policy(None),
+        policy=policy_for_window(window_id),
         ladder_before=state.ladder,
         record_before=state.record,
         registered_at_close=sorted(set(registered)),
@@ -781,6 +956,7 @@ def run_once(
     window_runner: WindowRunner,
     public_store: ObjectStore | None = None,
     private_store: ObjectStore | None = None,
+    accounts: AccountDirectory | None = None,
     execute: bool = True,
 ) -> PassSummary:
     with _lock(cfg.state_dir / "chain_loop.lock"):
@@ -816,12 +992,20 @@ def run_once(
         if not neurons and (state.ladder.holders() or state.candidates):
             # an empty metagraph is a failed read, never "everybody left": it would depose the king
             return PassSummary("failed", w, {"error": "the chain returned no neurons", **extra})
+        commitments = chain.accepted_commitments(cfg.netuid)
+        cutoff = cutoff_block(w, cfg)
+        if accounts is not None and w >= cfg.fair_queue_from:
+            take_commitments(state, neurons, commitments)
+            pending = [r for r in state.candidates.values() if r.status == "pending"]
+            line = sorted((r for r in pending if r.commit_block <= cutoff), key=lambda r: r.commit_block)
+            learn_accounts((account_name(r.hf_repo) for r in line), state.accounts, accounts)
         plan = plan_window(
-            state, cfg, window_id=w, neurons=neurons, commitments=chain.accepted_commitments(cfg.netuid)
-        )
+            state, cfg, window_id=w, neurons=neurons, commitments=commitments,
+            cutoff_at=time.time() - (block - cutoff) * BLOCK_TIME_S,
+        )  # fmt: skip
         king_planned = plan.king.hotkey if plan.king is not None else None
         seats_planned = {r.hotkey for r in plan.seats}
-        adapters = prepare_adapters(plan, cfg, repo_files, private_store)
+        adapters = prepare_adapters(plan, cfg, repo_files, private_store, state=state)
         for hk, why in adapters.unreadable.items():
             rec = state.candidates[hk]
             rec.reason = why
@@ -845,6 +1029,7 @@ def run_once(
             "challengers": [r.hotkey for r in plan.challengers],
             "carried_over": plan.carried,
             "waiting": plan.waiting,
+            "superseded": plan.superseded,
             "invalid_commitments": chain.invalid_commitments(),
             "rejected": {**adapters.infra, **adapters.unreadable, **adapters.rejected},
         }

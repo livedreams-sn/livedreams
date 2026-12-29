@@ -29,7 +29,8 @@ After a window's cut-off block is final, the evaluation server, run hourly by `l
 1. indexes the commitments once more (one artifact per hotkey, ever);
 2. plans: the king re-runs on the new tapes, former kings (seats) run the duel tapes for their ladder pay, the
    commitments made up to the cut-off that were never evaluated challenge, earliest first, at most 24 per window
-   (the rest carry over); coldkeys on duel cooldown wait; owner hotkeys never run;
+   (the rest carry over); coldkeys on duel cooldown wait; owner hotkeys never run; from window 2 on one model per
+   miner (below);
 3. fetches each artifact's adapter from its pinned Hugging Face revision, checks the committed manifest hash and
    the adapter contract (a broken artifact is rejected before any rental) and copies it to the private bucket;
 4. draws the window seed from the cut-off block hash and a fresh secret and generates the tapes. The secret stays on
@@ -42,6 +43,28 @@ After a window's cut-off block is final, the evaluation server, run hourly by `l
 **When the validator could not measure somebody.** A failure on our side (no node, judge down) never costs a miner:
 a challenger stays in the queue, and the king or a former king keeps its place and its last pay. This holds for at
 most 2 windows in a row; after that the crown is open again.
+
+**One model per miner and window** (`livecam/scheduler/fair_queue.py`, from `FAIR_QUEUE_FROM_WINDOW` = 2 on; window 1
+runs under the rules its commitments were made under). A miner is a coldkey or a Hugging Face account whose repository
+names the committing hotkey in `model.json`.
+
+| Case | What happens | Where it shows |
+|---|---|---|
+| several commitments of one coldkey | the newest one that is readable and valid runs; the older ones become `superseded` once it has a verdict | `intake.json` `superseded`, `queue.json` status |
+| several coldkeys with one account | the first in line runs, the others wait | `intake.json` `waiting` |
+| `model.json` names another hotkey | rejected before any rental | `intake.json` `rejected` |
+| no hotkey in `model.json`; account under 30 days old, renamed or deleted | last in line, runs if a place is free | order of `challengers` |
+| Hugging Face does not answer about an account | treated as an ordinary account | — |
+| a measured model ranks less than 0.10 above the miner's best | the miner skips 1 window, then 2, then 4 | `queue.json` `first_window`, `intake.json` `waiting` |
+
+The state file keeps the account data and each miner's best rank (`accounts`, `progress`). The age of an account comes
+from its public id. These rules decide who runs, not who wins, so `verify-bundle` does not check them; everything they
+use is public.
+
+**Idle stop** (`eligibility.idle_stop_calls` = 3 in the policy, from window 2 on). A challenger that performed nothing on the
+two screen calls plays duel calls one at a time until it performs a request or three judged calls show none; then it is
+done (`no_action`). This is part of the decision, and `verify-bundle` recomputes it. The rental is not shorter: a node
+records all calls at once. What it saves is the measuring and judging, which run one call after another.
 
 **What the pass prints.** `action`, the window id and details. `ratchets_due_since_window` names policy steps
 (stricter gates) whose condition the network has reached, with the window in which that happened. Nothing changes by

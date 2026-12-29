@@ -670,6 +670,7 @@ def window_auto(
         live_tape_maker,
         run_once,
     )
+    from livecam.scheduler.fair_queue import HuggingFaceAccounts
     from livecam.storage.store import make_object_store
     from livecam.validator.preflight import missing_settings, read_environment
 
@@ -714,6 +715,7 @@ def window_auto(
             window_runner=config_window_runner(logger=logger),
             public_store=public,
             private_store=private,
+            accounts=HuggingFaceAccounts(),
             execute=not plan_only,
         )
     typer.echo(

@@ -1,7 +1,7 @@
 """A miner's artifact is a Hugging Face repository pinned to one commit: the adapter at its root.
 
 Contract (docs/miners/README.md):
-  model.json   gpu_count / gpu_type / min_disk_gb / timeouts / optional `image` and `assets`
+  model.json   hotkey / gpu_count / gpu_type / min_disk_gb / timeouts / optional `image` and `assets`
   setup.sh     installs dependencies, fetches weights (validator's setup container, network on)
   serve.sh     starts the model; binds $LIVECAM_SOCKET_PATH after warm-up (serve container, no network)
   ...          any other small files (code, configs)
@@ -147,9 +147,21 @@ def unpinned_downloads(name: str, text: str) -> list[str]:
     return [f"{name} downloads weights that can change later: {w}; pin a 40-hex commit" for w in why]
 
 
-def lint_adapter(files: Mapping[str, bytes], *, declared_gpu_count: int | None = None) -> list[str]:
+def declared_hotkey(model_json: bytes | None) -> str:
+    """The `hotkey` of model.json: the repository's proof of whose submission it is ("" = not given)."""
+    try:
+        cfg = json.loads((model_json or b"").decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return ""
+    value = cfg.get("hotkey") if isinstance(cfg, dict) else None
+    return value.strip() if isinstance(value, str) else ""
+
+
+def lint_adapter(
+    files: Mapping[str, bytes], *, declared_gpu_count: int | None = None, hotkey: str | None = None
+) -> list[str]:
     """Contract problems that make the artifact unusable (empty = fine). Same checks for miners and
-    validators."""
+    validators. `hotkey`: the committing hotkey; a repository that names another one is not this miner's."""
     problems: list[str] = []
     for req in REQUIRED_FILES:
         if req not in files:
@@ -168,6 +180,9 @@ def lint_adapter(files: Mapping[str, bytes], *, declared_gpu_count: int | None =
             problems.append(f"model.json gpu_count {gc} != the committed setup's {declared_gpu_count}")
         if not cfg.get("min_disk_gb"):
             problems.append("model.json min_disk_gb is required (the workspace your setup.sh fills, in GB)")
+        named = declared_hotkey(files["model.json"])
+        if hotkey is not None and named and named != hotkey:
+            problems.append(f"model.json names the hotkey {named}, but {hotkey} committed this repository")
         try:
             from livecam.nodes.sandbox_node import ImageSpec, sandbox_dest_allowed
 

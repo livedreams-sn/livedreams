@@ -15,7 +15,7 @@ At the repository root:
 
 | file | what it does | where it runs |
 |---|---|---|
-| `model.json` | `gpu_count` (1–8), `gpu_type`, `min_disk_gb` (required), `warmup_timeout_s`, `setup_timeout_s`, `replay_timeout_s`, optional `image`, `assets` | read by the validator |
+| `model.json` | `hotkey` (the SS58 address you commit from), `gpu_count` (1–8), `gpu_type`, `min_disk_gb` (required), `warmup_timeout_s`, `setup_timeout_s`, `replay_timeout_s`, optional `image`, `assets` | read by the validator |
 | `setup.sh` | installs dependencies and downloads weights (pin every revision) | setup container: root inside, **network on** |
 | `serve.sh` | loads and warms up the model, then binds `$LIVECAM_SOCKET_PATH` | serve container: uid 10001, **no network**, no capabilities |
 | anything else small | code, configs | |
@@ -286,8 +286,24 @@ models that measure alike the earlier commitment wins, so a late copy gains noth
 **One artifact per hotkey, forever.** A new model needs a new hotkey. Your commitment is evaluated in the first
 window that closes after it (windows are 72 h of blocks, window 1 opens at block 9,821,200), at most 24 challengers per window. Order: challengers that
 beat the king last time but were not crowned, then new commitments in commit order, with every fourth place given to
-artifacts that already waited. A second artifact of the same coldkey comes after everybody's first. Keep the
+artifacts that already waited. Keep the
 repository public until your report card is out: one that stays unreadable for 3 windows is rejected.
+
+**One model per miner and window** (from window 2, commitments after block 9,842,799). Submit your best model once
+instead of several variants:
+
+- The same coldkey or the same Hugging Face account is the same miner. Of several commitments of one coldkey the
+  **newest** is evaluated and the older ones are dropped. If the newest cannot be read or breaks the contract, the next
+  older one runs instead.
+- `model.json` must hold the `hotkey` you commit from. It proves that the repository is yours, so nobody can use up your
+  turn by committing it. Without the field you are last in line; with somebody else's hotkey the commitment is rejected.
+- Hugging Face accounts and organisations younger than 30 days, or renamed after the commitment, are last in line too:
+  they get the places that are left. Use the account you already have.
+- **Idle stop:** a model that performs no request at all in its first 3 judged calls is stopped there (outcome
+  `no_action`) and earns nothing, the consolation prize included.
+- **Pause without progress:** your next model has to rank at least 0.10 above your best one so far (or win a duel). If it
+  does not, you skip 1 window, then 2, then 4 each time. Your first model never costs you a pause, and neither does
+  anything we failed to measure. `queue.json` shows the window you are due in (`first_window`).
 
 ## 5. Pay, capacity and fairness in short
 
@@ -306,6 +322,7 @@ repository public until your report card is out: one that stays unreadable for 3
 - Several models good enough for the crown in one window are compared in commit order: a later one must clearly beat
   the earlier one (the duel rule, or a rank 0.10 higher). A better rank that loses such a tie duels the new king in
   the next window.
+- One model per miner and window, and a pause after models without progress: §4.
 - Two clear duel losses in a row put the coldkey on a 2-window cooldown (6 days); content suggesting a minor bans
   the coldkey for 10 windows (30 days).
 

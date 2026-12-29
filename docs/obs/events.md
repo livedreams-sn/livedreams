@@ -32,6 +32,7 @@
 | `pricing.table.frozen` | `pricing` | Window transitions to PRICES_FROZEN | `ref_price_usd_hr`, `eligible_models`, `total_models`, `snapshots_used` | `window-live`, `costs` | — |
 | `publish.bundle.written` | `publish` | Window closes and all public artifacts are committed to ObjectStore | `bundle_sha256`, `report_cards_count`, `king_hotkey` | `window-live` | — |
 | `scheduler.candidate.error` | `scheduler` | Per-candidate isolation catches an exception | `hotkey`, `phase` | `window-live` | — |
+| `scheduler.candidate.idle` | `scheduler` | SCREENING: `eligibility.idle_stop_calls` judged calls show no performed request | `hotkey` | `window-live` | — |
 | `scheduler.candidate.reclassified` | `scheduler` | CLOSING: the evaluator reports a shared cause for a candidate's adapter miner fault | `hotkey` | `window-live` | — |
 | `scheduler.coldkey.banned` | `scheduler` | Policy gate reports a hard-ban violation | `hotkey`, `coldkey`, `windows` | `window-live`, `safety` | — |
 | `scheduler.history.unreadable` | `scheduler` | Private store read or JSON decode fails | `hotkey` | `window-live` | — |
