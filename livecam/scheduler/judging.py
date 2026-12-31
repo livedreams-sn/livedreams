@@ -16,6 +16,11 @@ from livecam.judges.v3 import ClipSpecV3, JudgeV3Cascade, JudgeVerdict
 from livecam.tapes.demo_builder import LoadedTape
 
 
+def _portrait(tape: LoadedTape) -> Path | None:
+    refs = tape.persona.reference_frames
+    return tape.tape_dir / refs[0] if tape.tape_dir is not None and refs else None
+
+
 class JudgeV3Adapter:
     def __init__(
         self,
@@ -24,11 +29,13 @@ class JudgeV3Adapter:
         tracker: EscalationAnomalyTracker | None = None,
         king_artifact: str = "",
         require_full_body: bool = True,
+        face_closeups: bool = False,
     ) -> None:
         self.cascade = cascade
         self.tracker = tracker or EscalationAnomalyTracker()
         self.king_artifact = king_artifact
         self.require_full_body = require_full_body
+        self.face_closeups = face_closeups  # policy `gates.face_closeup_min`
         self.spent_usd = 0.0
 
     def judge_session(
@@ -59,6 +66,8 @@ class JudgeV3Adapter:
             king_verdict=king_verdict if isinstance(king_verdict, JudgeVerdict) else None,
             force_tier2=force,
         )
+        if self.face_closeups:
+            verdict = self.cascade.judge_face(verdict, clip=clip, portrait=_portrait(tape), clip_id=clip_id)
         self.spent_usd += float(verdict.cost_usd or 0.0)
         if artifact_id:
             for w in verdict.windows:

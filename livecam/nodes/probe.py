@@ -97,7 +97,14 @@ DEFAULT_REFERENCE: dict[str, dict[str, dict[str, float]]] = {
             "allreduce_busbw_gbps": 21.25,
             "alltoall_busbw_gbps": 14.0,
         },
-    }
+    },
+    # 3 Lium nodes, 6 cards, 2026-12-31 (157-166 TFLOPS, 458-461 GB/s); collectives not calibrated
+    "RTX 4090": {
+        "1": {
+            "matmul_tflops": 159.5,
+            "d2d_gbps": 460.0,
+        },
+    },
 }
 
 # ---------------------------------------------------------------------------------------------------------

@@ -509,8 +509,12 @@ def window_run_pilot(
 
     judge_client: JudgeClient = OfflineJudge()
     if judge == "venice":
+        from livecam.scoring.policy import LAUNCH_POLICY
+
         cascade = JudgeV3Cascade.from_settings(settings, work_dir=work_dir / "judge_work")
-        judge_client = JudgeV3Adapter(cascade)
+        judge_client = JudgeV3Adapter(
+            cascade, face_closeups=LAUNCH_POLICY.gates.face_closeup_min is not None
+        )
 
     from miner_kit.dummy_artifact.server import serve as serve_dummy
     from miner_kit.reference_talking_face.animator import DEFAULT_PORTRAIT_PATH, reference_persona
@@ -834,6 +838,93 @@ def window_run(
         )
     )
     if not result.verification.ok:
+        raise typer.Exit(code=1)
+
+
+@window_app.command("test-model")
+def window_test_model(
+    source: Annotated[
+        str, typer.Argument(help="<owner>/<repo>[@<revision>] on Hugging Face, or an adapter directory.")
+    ] = "",
+    out_dir: Annotated[
+        Path | None, typer.Option("--out", help="Run directory (default: <state>/model-tests/<name>).")
+    ] = None,
+    name: Annotated[
+        str | None, typer.Option("--name", help="Short name (default: the repository's).")
+    ] = None,
+    tapes: Annotated[
+        Path | None, typer.Option("--tapes", help="Calls to test on (default: <state>/test-tapes).")
+    ] = None,
+    budget_usd: Annotated[float, typer.Option("--budget-usd", help="Most this test may spend.")] = 25.0,
+    store: Annotated[Literal["local", "r2"], typer.Option("--store")] = "r2",
+    judge: Annotated[Literal["v3", "none"], typer.Option("--judge")] = "v3",
+    node: Annotated[
+        list[str] | None,
+        typer.Option("--node", help="Rent only this machine (start of its Lium id); repeatable."),
+    ] = None,
+    check_only: Annotated[
+        bool, typer.Option("--check", help="Only check the adapter and list free nodes; rents nothing.")
+    ] = False,
+    cleanup: Annotated[
+        bool, typer.Option("--cleanup", help="Only terminate what the test in --out left running.")
+    ] = False,
+) -> None:
+    """Test one model like a window does (rented node, sandbox, calls, judge, policy), outside production."""
+    from livecam.miner.adapter_repo import AdapterError
+    from livecam.scheduler import model_test as mt
+
+    if cleanup:
+        if out_dir is None:
+            raise typer.BadParameter("--cleanup needs --out")
+        typer.echo(json.dumps({"pods": mt.cleanup_test(out_dir)}, indent=1))
+        return
+    if not source:
+        raise typer.BadParameter("name a repository or a directory")
+    state = load_settings().state_dir
+    short = mt.safe_name(name or source.split("@")[0].rstrip("/").split("/")[-1])
+    root = out_dir or state / "model-tests" / short
+    try:
+        if check_only:
+            src = mt.load_model(source, root / "models", name=name)
+            nodes = [] if src.problems else mt.free_nodes(src.directory)
+            typer.echo(
+                json.dumps(
+                    {
+                        "source": src.origin,
+                        "problems": src.problems,
+                        "advice": src.advice,
+                        "free_nodes": len(nodes),
+                        "best_nodes": nodes[:5],
+                    },
+                    indent=1,
+                )
+            )
+            if src.problems:
+                raise typer.Exit(code=1)
+            return
+        summary = mt.run_model_test(
+            source,
+            tapes=tapes or state / "test-tapes",
+            root=root,
+            name=name,
+            budget_usd=budget_usd,
+            store=store,
+            judge=judge,
+            known_slow_nodes=Path("~/.livecam/slow_nodes.json").expanduser(),
+            nodes=node or (),
+        )
+    except AdapterError as exc:
+        typer.echo(f"the adapter would be rejected: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    except mt.ModelTestError as exc:
+        typer.echo(f"the test did not start: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    finally:
+        if not check_only:
+            mt.cleanup_test(root)
+    typer.echo((root / "summary.md").read_text(encoding="utf-8"))
+    if not summary["calls"] or summary["outcome"] in (None, "not_scheduled"):
+        typer.echo(json.dumps(summary["node_problems"], indent=1), err=True)
         raise typer.Exit(code=1)
 
 

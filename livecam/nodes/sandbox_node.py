@@ -139,7 +139,7 @@ class SandboxPlan:
     gpu_count: int
     asset_dests: tuple[str, ...] = ()
     gpu_devices: tuple[int, ...] | None = None
-    memory_fraction: float = 0.85  # of the node's RAM: the container's limit and the watchdog's budget
+    memory_fraction: float = 0.85  # of the pod's RAM (`RAM_LIMIT_SH`): the container's limit and the watchdog's budget
     shm_gb: int | None = None  # private /dev/shm of the serve container (default 8 GB per GPU, 16..64)
     tmp_gb: int = 16  # exec-capable tmpfs /tmp of the serve container
     workspace_gb: float = 0.0  # free space the workspace needs (the adapter's min_disk_gb, pod-base mode)
@@ -158,6 +158,28 @@ class SandboxPlan:
     @property
     def pids(self) -> int:
         return 16384 + 4096 * self.gpu_count  # compile-worker pools are sized by the node's CPU count
+
+
+# RAM the pod may use, in bytes → $RAM. /proc/meminfo shows the whole machine: a pod with some of its GPUs has a
+# cgroup limit far below it (2026-12-31: 120 GB of 270), and a model allowed to use more takes the pod down.
+RAM_LIMIT_SH = """RAM=$(awk '/MemTotal/ {printf "%d", $2 * 1024}' /proc/meminfo)
+for f in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes; do
+  L=$(cat "$f" 2>/dev/null || true)
+  case "$L" in ''|*[!0-9]*) ;; *) [ "${#L}" -lt 16 ] && [ "$L" -lt "$RAM" ] && RAM=$L ;; esac
+done"""
+
+# Sourced by the miner's scripts (BASH_ENV): when a command fails, the log names the file, the line and the exit
+# code. A script with `set -e` can stop without a word otherwise (2026-12-31: `ldd --version | head -1`).
+TRACE_FILE = "/.lcsb-trace.sh"
+TRACE_SH = """unset BASH_ENV; __lc_dir=$PWD
+__lc_err() {
+  local rc=$1 line=$2 file=$3 path=$3 text=""
+  case "$path" in /*) ;; *) path="$__lc_dir/$path" ;; esac
+  text=$(sed -n "${line}p" "$path" 2>/dev/null) || true
+  echo "[livecam] ${file##*/} line $line: exit $rc: ${text:0:200}" >&2
+}
+set -E; trap '__lc_err "$?" "$LINENO" "${BASH_SOURCE[0]:-$0}"' ERR
+"""
 
 
 def _q(s: str) -> str:
@@ -327,13 +349,17 @@ def setup_start_script(plan: SandboxPlan) -> str:
         f"find /root -xdev ! -user {SANDBOX_UID} -exec chown -h {SANDBOX_UID}:{SANDBOX_GID} {{}} + 2>/dev/null; "
         # what setup.sh created or changed outside the workspace (e.g. a data dir in /opt) stays writable for the
         # model, as it was for root; only those entries (already in the container layer) are touched
-        "find /opt /usr/local /home /srv /workspace /mnt /data -xdev -newer /.lcsb-setup-start "
+        # any top-level directory that is not the system's, e.g. /models or a data root under /var/lib/docker
+        "own=/usr/local; for d in /* /var/lib/docker/lcdata; do case $d in /bin*|/boot|/dev|/etc|/lib|/lib[36x]*|"
+        "/proc|/root|/run|/sbin*|/sys|/tmp|/usr|/var) ;; *) [ -d $d ] && [ ! -L $d ] && own=\"$own $d\" ;; esac; done; "
+        "find $own -xdev -newer /.lcsb-setup-start "
         f"! -user {SANDBOX_UID} -exec chown -h {SANDBOX_UID}:{SANDBOX_GID} {{}} + 2>/dev/null; true"
     )
     inner = (
         "mkdir -p /root /tmp && chmod 1777 /tmp && touch /.lcsb-setup-start; "
         # the log also goes to the workspace: it survives a container that vanishes (disk full, daemon restart)
-        f"mkdir -p {r}/out; set -o pipefail; cd {r}/model && bash setup.sh 2>&1 | tee {r}/out/setup_model.log; "
+        f"printf %s {_q(TRACE_SH)} > {TRACE_FILE}; "
+        f"mkdir -p {r}/out; set -o pipefail; cd {r}/model && BASH_ENV={TRACE_FILE} bash setup.sh 2>&1 | tee {r}/out/setup_model.log; "
         f"rc=$?; {fix}; exit $rc"
     )
     argv = [
@@ -435,7 +461,7 @@ def serve_start_script(plan: SandboxPlan) -> str:
         *_mounts(plan, serve=True), *env,
         "-w", f"{r}/model",
         "--entrypoint", "bash",
-        MODEL_TAG, "-c", "exec bash serve.sh",
+        MODEL_TAG, "-c", f"BASH_ENV={TRACE_FILE} exec bash serve.sh",
     ]  # fmt: skip
     cmd = " ".join(a if a == "${MEM}" else _q(a) for a in argv)
     frac = f"{plan.memory_fraction:.3f}"
@@ -445,7 +471,8 @@ rm -rf {SB_SOCK_DIR} {SB_RING_DIR}
 mkdir -p {SB_SOCK_DIR} {SB_RING_DIR} {r}/out
 rm -f {r}/out/watchdog.json
 chown {SANDBOX_UID}:{SANDBOX_GID} {SB_SOCK_DIR}; chmod 750 {SB_SOCK_DIR}; chmod 711 {SB_RING_DIR}
-MEM=$(awk '/MemTotal/ {{printf "%d", $2 * 1024 * {frac}}}' /proc/meminfo)
+{RAM_LIMIT_SH}
+MEM=$(awk -v r="$RAM" 'BEGIN {{printf "%d", r * {frac}}}')
 {cmd} > /tmp/lcsb_serve_cid 2>&1 || {{ echo "SB_SERVE_START_FAILED $(tail -c 300 /tmp/lcsb_serve_cid)"; exit 0; }}
 timeout 10 docker inspect -f '{{{{.State.Pid}}}}' {SERVE_NAME} > {SB_SERVE_PID} 2>/dev/null || true
 setsid -f {r}/hvenv/bin/python -m livecam.harness.sandbox watchdog --container {SERVE_NAME} \\

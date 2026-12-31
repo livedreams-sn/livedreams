@@ -1,0 +1,12 @@
+{
+ "name": "joi-c1-5090",
+ "gpu_type": "RTX 5090",
+ "gpu_count": 1,
+ "max_price_per_gpu_hour": 0.9,
+ "min_disk_gb": 200,
+ "min_ram_gb": 100,
+ "cpu_flags": ["avx512_bf16"],
+ "setup_timeout_s": 7200,
+ "warmup_timeout_s": 2400,
+ "replay_timeout_s": 1800
+}

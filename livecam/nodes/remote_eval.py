@@ -91,6 +91,7 @@ from livecam.nodes.reaper import latch_blocks_start, termination_hours_for, touc
 from livecam.nodes.reference_check import reference_replay
 from livecam.nodes.sandbox_node import (
     BASE_APT_PACKAGES,
+    RAM_LIMIT_SH,
     SANDBOX_ASSET_ROOTS,
     SB_ADAPTER,
     SB_PY,
@@ -131,6 +132,8 @@ RESULT_FILES = ("recording.mp4", "session_result.json", "error.txt")
 _SAFE_NAME = re.compile(r"[^a-zA-Z0-9-]+")
 ADAPTER_FAULT_DISTINCT_NODES = 2
 PROBE_STAGE = "probe"  # node below the performance reference: never counts toward a miner fault
+HARNESS_SETUP_TIMEOUT_S = 600  # normally 1-2 min; 2026-12-31: a node hung on PyPI until the old limit, 30 min
+RAM_GB_PER_GPU = 48  # RAM per GPU a miner may count on without `min_ram_gb` (most 1x nodes give 50-60 GB)
 GPU_BUSY_MIB = 1024.0  # GPU memory in use before the miner's code (MiB, or 3 % of the card): another process
 
 
@@ -151,6 +154,8 @@ class NodeAttempt:
     # incl. network and disk, a CPU that is not an outlier, GPU memory free before the miner's code ran). Only
     # then can a timeout or OOM there count against the miner (A2).
     qualified: bool = True
+    # The node gave at least the RAM the adapter declares (`min_ram_gb`) or, without it, `RAM_GB_PER_GPU`.
+    ram_ok: bool = True
 
 
 class AdapterNodeFailure(Exception):
@@ -173,6 +178,8 @@ _OOM = re.compile(
     r"cublas_status_alloc_failed|failed to allocate .{0,40}(gpu|cuda|device) memory)",
     re.IGNORECASE,
 )
+# Killed for using more RAM than the node gives (SIGKILL of the setup or serve container).
+_RAM_OOM = re.compile(r"(exit code, OOM: 137\b|exit code 137\b|exit 137:)")
 # A failure line that says a network, a registry or a third-party service failed (HF/PyPI/Docker Hub outages,
 # rate limits, DNS, TLS, truncated HTTP transfers): never the miner's, however often it repeats (A2). Resets,
 # refusals and timeouts count as network failures only when the line names a remote (URL, host, registry):
@@ -197,6 +204,10 @@ _NET_CONTEXT = re.compile(
 
 
 _SIG_NOISE_LINE = re.compile(r"^(\[stderr\]|warning: permanently added|rc=\d+$)", re.IGNORECASE)
+_TRACE_LINE = re.compile(r"^\[livecam\] ")  # printed by the ERR trap of livecam.nodes.sandbox_node
+# `curl -s` / `wget -q` say nothing: these exit codes are DNS, connect, timeout, TLS or a broken transfer
+_TRACE_NET = re.compile(r"^\[livecam\] .*: exit (((5|6|7|18|28|35|52|55|56|92): .*\bcurl\b)|(4: .*\bwget\b))")
+FAILURE_HEADERS = ("miner setup.sh failed: ", "model socket never appeared: ")  # our own first line
 _SIG_ERROR_LINE = re.compile(
     r"(error|exception|failed|fatal|traceback|killed|denied|not found|no such)", re.IGNORECASE
 )
@@ -210,24 +221,61 @@ _SIG_SUBS = (
 
 
 def failure_line(error: str) -> str:
-    """The line that names the failure: the last error-looking line of the log tail (else its last line)."""
+    """The line that names the failure: the last error-looking line of the log tail, else the script line our
+    trap reported (a command that failed silently), else the last line of the log, else our own header."""
     lines = [ln.strip() for ln in error.splitlines() if ln.strip() and not _SIG_NOISE_LINE.match(ln.strip())]
+    trace = [ln for ln in lines if _TRACE_LINE.match(ln)]
+    header = [ln for ln in lines if ln.startswith(FAILURE_HEADERS)]
+    lines = [ln for ln in lines if not _TRACE_LINE.match(ln) and not ln.startswith(FAILURE_HEADERS)]
     errs = [ln for ln in lines if _SIG_ERROR_LINE.search(ln)]
-    return (errs or lines or [""])[-1]
+    return (errs or trace or lines or header or [""])[-1]
 
 
-FailureClass = Literal["timeout", "oom", "transient", "error"]
+ERROR_TAIL = 700  # characters of a failure kept for the classification and the report
+EXIT_HINTS = {
+    126: "a file is not executable",
+    127: "a command does not exist in the image",
+    137: "killed, most likely out of RAM: use less, or declare min_ram_gb in model.json",
+    141: "a pipe was cut off: with `set -o pipefail`, `cmd | head -1` or `cmd | grep -q` fails at random; "
+    "use `sed -n 1p`, or `grep` with its output sent to /dev/null",
+}
+
+
+def log_tail(text: str, limit: int = 400) -> str:
+    """The end of a log without ssh noise."""
+    keep = [ln for ln in text.splitlines() if ln.strip() and not _SIG_NOISE_LINE.match(ln.strip())]
+    return "\n".join(keep)[-limit:]
+
+
+def exit_note(code: str) -> str:
+    """`exit code N` and, for the codes that say nothing by themselves, what they usually mean."""
+    hint = EXIT_HINTS.get(int(code)) if code.isdigit() else None
+    return f"exit code {code}" + (f" ({hint})" if hint else "")
+
+
+def serve_exit_hint(state: str) -> str:
+    """What the exit code in docker's `<exit code> <OOMKilled>` usually means ("" if it speaks for itself)."""
+    code = state.split()[0] if state.split() else ""
+    hint = EXIT_HINTS.get(int(code)) if code.isdigit() else None
+    return f": {hint}" if hint else ""
+
+
+FailureClass = Literal["timeout", "oom", "ram", "transient", "error"]
 
 
 def failure_class(error: str) -> FailureClass:
-    """timeout (our deadline hit), oom (out of GPU memory), transient (network / third-party service, judged
-    on the failure line) or error."""
+    """timeout (our deadline hit), oom (out of GPU memory), ram (killed for using too much RAM), transient
+    (network / third-party service, judged on the failure line) or error."""
     if TIMEOUT_MARK in error:
         return "timeout"
     if _OOM.search(error):
         return "oom"
+    if _RAM_OOM.search(error):
+        return "ram"
     line = failure_line(error)
-    if _TRANSIENT.search(line) or (_TRANSIENT_NET.search(line) and _NET_CONTEXT.search(line)):
+    if _TRACE_NET.search(line) or _TRANSIENT.search(line):
+        return "transient"
+    if _TRANSIENT_NET.search(line) and _NET_CONTEXT.search(line):
         return "transient"
     return "error"
 
@@ -241,6 +289,8 @@ def failure_signature(stage: str, error: str) -> str:
         return f"{stage}:timeout"
     if cls == "oom":
         return f"{stage}:out_of_gpu_memory"
+    if cls == "ram":
+        return f"{stage}:out_of_ram"
     line = failure_line(error)
     for rx, rep in _SIG_SUBS:
         line = rx.sub(rep, line)
@@ -249,12 +299,15 @@ def failure_signature(stage: str, error: str) -> str:
 
 def attempt_counts(a: NodeAttempt) -> bool:
     """Can this failed attempt count toward a miner fault? Never for a probe failure (the node was below the
-    reference) or a transient network / third-party failure; a timeout or OOM only on a qualified node."""
+    reference) or a transient network / third-party failure; a timeout or OOM only on a qualified node, and
+    running out of RAM only on a node that gave the RAM the miner was promised."""
     if a.stage == PROBE_STAGE:
         return False
     cls = failure_class(a.error)
     if cls == "transient":
         return False
+    if cls == "ram":
+        return a.qualified and a.ram_ok
     if cls in ("timeout", "oom"):
         return a.qualified
     return True
@@ -391,9 +444,10 @@ class NodeGpuFault(NodeBelowReference):
 
 
 class NodeHarnessFault(NodeBelowReference):
-    """The validator's own reference artifact could not run a live session on this node with our harness (no
-    socket, harness fault, or the recording missed the frame-rate / gap / black-frame / first-frame
-    gates): the node cannot record a live call, so nothing measured on it counts. Infra; another node."""
+    """Our harness could not be installed on this node in time (e.g. a stalled connection to PyPI), or the
+    validator's own reference artifact could not run a live session there (no socket, harness fault, or the
+    recording missed the frame-rate / gap / black-frame / first-frame gates): the node cannot record a live
+    call, so nothing measured on it counts. Infra; another node."""
 
     remember = False
 
@@ -407,8 +461,9 @@ class NodeSourceDown(NodeBelowReference):
 
 
 class NodeTooSmall(NodeBelowReference):
-    """The rented node's data disk cannot hold this adapter (`min_disk_gb`): infra, retry elsewhere. Unlike a
-    slow node it is not excluded for the whole GPU class: a smaller model still fits there."""
+    """The rented node lacks the disk (`min_disk_gb`), RAM (`min_ram_gb`) or CPU (`cpu_flags`) this adapter
+    declares: infra, retry elsewhere. Unlike a slow node it is not excluded for the whole GPU class: a smaller
+    model still fits."""
 
     exclude_for_window = False
     remember = False
@@ -436,8 +491,53 @@ def _gpu_name(name: str) -> str:
     return re.sub(r"\b(nvidia|geforce)\b", " ", name.lower()).replace(" ", "")
 
 
+def listed_ram_gb(ex: Mapping[str, Any], gpu_count: int) -> float | None:
+    """RAM (GB) a pod with `gpu_count` GPUs of this node will get, None if Lium does not say: the node's RAM
+    without Lium's reserve, in proportion to the GPUs, in whole GiB (checked on two shared nodes 2026-12-31:
+    cgroup limit 112 GiB for 2 of 4 GPUs of a 251 GiB node and for 2 of 2 of a 126 GiB one)."""
+    specs = ex.get("specs")
+    ram = specs.get("ram") if isinstance(specs, Mapping) else None
+    if not isinstance(ram, Mapping):
+        return None
+    total, reserve = _num(ram.get("total")), _num(ram.get("pod_reserve")) or 0.0
+    if total is None:
+        return None
+    gpus = max(_num(ex.get("gpu_count")) or gpu_count, gpu_count, 1)
+    return (total - reserve) * gpu_count / gpus // 1048576 * 1073741824 / 1e9
+
+
+_AVX512 = frozenset({"avx2", "avx512f", "avx512_vnni"})
+_BF16 = _AVX512 | {"avx512_bf16"}
+_CPU_FAMILIES: tuple[tuple[re.Pattern[str], frozenset[str]], ...] = tuple(
+    (re.compile(p, re.IGNORECASE), flags)
+    for p, flags in (
+        (r"EPYC (9[0-9A-Z]{3}|8\d\d4|4\d\d[45])", _BF16),  # Zen 4 / Zen 5
+        (r"Threadripper (PRO )?[79]\d{3}", _BF16),
+        (r"Ryzen \d (PRO )?([789]\d{3})", _BF16),
+        (r"(EPYC 7|Threadripper (PRO )?[1-5]\d{3}|Ryzen \d (PRO )?[1-5]\d{3})", frozenset({"avx2"})),
+        (r"Xeon.* (Platinum|Gold|Silver|Bronze) \d[45]\d\d", _BF16 | {"amx_int8", "amx_bf16"}),  # 4th/5th gen
+        (r"Xeon.* (Platinum|Gold|Silver) \d3\d\d", _AVX512),
+        (r"Xeon.* E5-\d+ v[34]", frozenset({"avx2"})),
+        (r"(i\d-1[234]\d{3}|Core.* Ultra)", frozenset({"avx2"})),
+        (r"i\d-11\d{3}", _AVX512),
+    )
+)
+
+
+def known_cpu_flags(model: str) -> frozenset[str] | None:
+    """Instruction sets of a listed CPU by its name, None for a family we do not know. A hint for the choice
+    of a node only: the rented node's own `/proc/cpuinfo` decides (`_check_room`)."""
+    return next((flags for pat, flags in _CPU_FAMILIES if pat.search(model)), None)
+
+
 def listed_misfits(
-    ex: Mapping[str, Any], *, gpu_count: int, min_mbytes_s: float, min_vcpus: float, min_cuda: float | None
+    ex: Mapping[str, Any],
+    *,
+    gpu_count: int,
+    min_mbytes_s: float,
+    min_vcpus: float,
+    min_cuda: float | None,
+    want_ram_gb: float = 0.0,
 ) -> list[str]:
     """Reasons to expect that a listed node fails our probe, from Lium's own figures. A figure that Lium does
     not report is no reason. Never a ban: such a node is only tried after the others (the figures can be
@@ -457,6 +557,9 @@ def listed_misfits(
     cuda = _num(gpu.get("cuda_driver"))
     if min_cuda is not None and cuda is not None and cuda < min_cuda:  # the quoted template may need newer
         out.append(f"CUDA driver {cuda:.0f} < {min_cuda:.0f}")
+    ram = listed_ram_gb(ex, gpu_count)
+    if ram is not None and ram < want_ram_gb:
+        out.append(f"RAM {ram:.0f} GB < {want_ram_gb:.0f}")
     return out
 
 
@@ -469,6 +572,8 @@ def rank_listed_nodes(
     min_mbytes_s: float,
     min_vcpus: float,
     min_cuda: float | None,
+    want_ram_gb: float = 0.0,
+    cpu_flags: Sequence[str] = (),
 ) -> list[tuple[Mapping[str, Any], list[str]]]:
     """Listed nodes that match `spec`, best first, with the reasons that put a node back: nodes that should
     pass our probe, then cheaper, then not spot (the provider can take those back), then faster. Lium's
@@ -481,6 +586,9 @@ def rank_listed_nodes(
         loc: Mapping[str, Any] = raw_loc if isinstance(raw_loc, Mapping) else {}
         disk = specs.get("hard_disk")
         free_kb = _num(disk.get("free")) if isinstance(disk, Mapping) else None
+        ram_gb = listed_ram_gb(ex, spec.gpu_count)
+        cpu = specs.get("cpu")
+        cpu_has = known_cpu_flags(str(cpu.get("model") or "")) if isinstance(cpu, Mapping) else None
         if (
             not ex.get("id")
             or str(ex["id"]) in exclude
@@ -491,6 +599,8 @@ def rank_listed_nodes(
             or specs.get("sysbox_runtime") is False  # no Docker inside the pod
             or (spec.country and str(loc.get("country_code") or "").upper() != spec.country.upper())
             or (spec.min_disk_gb and free_kb is not None and free_kb < spec.min_disk_gb * 1e6)
+            or (spec.min_ram_gb and ram_gb is not None and ram_gb < spec.min_ram_gb)
+            or (cpu_has is not None and not cpu_has.issuperset(cpu_flags))
         ):
             continue
         total, least = _num(ex.get("gpu_count")), _num(ex.get("min_gpu_count_for_rental"))
@@ -501,8 +611,15 @@ def rank_listed_nodes(
         ):
             continue  # rented out whole only, or in larger parts
         why = listed_misfits(
-            ex, gpu_count=spec.gpu_count, min_mbytes_s=min_mbytes_s, min_vcpus=min_vcpus, min_cuda=min_cuda
+            ex,
+            gpu_count=spec.gpu_count,
+            min_mbytes_s=min_mbytes_s,
+            min_vcpus=min_vcpus,
+            min_cuda=min_cuda,
+            want_ram_gb=want_ram_gb,
         )
+        if cpu_flags and cpu_has is None:
+            why.append(f"unknown processor, needs {' '.join(cpu_flags)}")
         if executor_driver_of({"executor": ex}) in avoid_drivers:
             why.append("driver of a failed node")
         down = _num(ex.get("effective_download_speed_mbps")) or 0.0
@@ -546,6 +663,8 @@ class MinerAdapter:
     setup_timeout_s: int = 3600
     min_vram_gb: int | None = None
     min_disk_gb: int | None = None
+    min_ram_gb: int | None = None  # RAM the node must give this adapter (None: `RAM_GB_PER_GPU` is preferred)
+    cpu_flags: tuple[str, ...] = ()  # instruction sets the model's CPU part cannot do without
     country: str | None = None
     # validator-mirrored artifact (livecam.nodes.asset_mirror): fetched before setup.sh when the bucket has it
     assets: tuple[AssetSpec, ...] = ()
@@ -568,15 +687,36 @@ class MinerAdapter:
             setup_timeout_s=int(cfg.get("setup_timeout_s", 3600)),
             min_vram_gb=cfg.get("min_vram_gb"),
             min_disk_gb=cfg.get("min_disk_gb"),
+            min_ram_gb=cfg.get("min_ram_gb"),
+            cpu_flags=tuple(cfg.get("cpu_flags") or ()),
             country=country or cfg.get("country"),
             assets=parse_assets(cfg.get("assets")),
             assets_timeout_s=int(cfg.get("assets_timeout_s", 2400)),
             image=ImageSpec.model_validate(cfg["image"]) if cfg.get("image") else None,
         )
 
+    def ram_floor_gb(self) -> float:
+        return float(self.min_ram_gb or RAM_GB_PER_GPU * self.gpu_count)
+
+    def rent_counts(self, *, pinned: bool = False) -> tuple[int, ...]:
+        """GPU counts to look for, best first. Lium gives a pod the node's RAM in proportion to its GPUs: an
+        adapter that declares more RAM than its GPUs usually bring may get a node with twice the GPUs (the
+        model still sees only the declared ones). `pinned`: a test on a chosen machine takes as many GPUs as
+        that machine is rented out with."""
+        n = self.gpu_count
+        if pinned:
+            return tuple(n * k for k in (1, 2, 4, 8) if n * k <= 8)
+        extra = bool(self.min_ram_gb and self.min_ram_gb > RAM_GB_PER_GPU * n and 2 * n <= 8)
+        return (n, 2 * n) if extra else (n,)
+
     def run_budget_s(self) -> int:
         assets = self.assets_timeout_s if self.assets else 0
         return assets + self.setup_timeout_s + self.warmup_timeout_s + self.replay_timeout_s + 1200
+
+    def reserve_usd(self, *, pinned: bool = False) -> float:
+        """The most one run may cost: reserved in the ledger before the rent, corrected after it."""
+        hours = max(1.0, self.run_budget_s() / 3600.0)
+        return round(max(self.rent_counts(pinned=pinned)) * self.max_price_per_gpu_hour * hours, 4)
 
 
 class NodeNetProbeConfig(BaseModel):
@@ -657,6 +797,7 @@ class RemoteEvalConfig(BaseModel):
 
     window_name: str = "window"
     pod_prefix: str = "livecam-eval"
+    only_nodes: tuple[str, ...] = ()  # tests: rent only these machines (executor id prefixes)
     remote_root: str = "/root/sim"  # adapters reference $SIM; keep the simulator's layout
     via_r2: bool = True
     r2_prefix: str = "windows-private"
@@ -702,6 +843,29 @@ class RemoteEvalConfig(BaseModel):
 # ---------------------------------------------------------------------------
 # Transport (ssh/scp/rsync) — injectable for tests
 # ---------------------------------------------------------------------------
+
+
+def node_room_script() -> str:
+    """`NODE_ROOM ram=<bytes> root=<free bytes> docker=<free bytes>` of the pod."""
+    return (
+        RAM_LIMIT_SH + "\n"
+        "free() { df -B1 --output=avail $1 2>/dev/null | tail -1 | tr -d ' '; }\n"
+        'echo "NODE_ROOM ram=$RAM root=$(free /) docker=$(free /var/lib/docker)"\n'
+        'echo "NODE_CPU $(sed -n "s/^flags[^:]*://p" /proc/cpuinfo 2>/dev/null | sed -n 1p)"\n'
+    )
+
+
+def parse_node_cpu(out: str) -> frozenset[str]:
+    """CPU flags of the node (`NODE_CPU` line), empty when it did not say."""
+    m = re.search(r"^NODE_CPU (.*)$", out, re.MULTILINE)
+    return frozenset(m.group(1).split()) if m else frozenset()
+
+
+def parse_node_room(out: str) -> dict[str, float] | None:
+    m = re.search(r"^NODE_ROOM ram=(\d*) root=(\d*) docker=(\d*)\s*$", out, re.MULTILINE)
+    if m is None:
+        return None
+    return dict(zip(("ram", "root", "docker"), (float(v or 0) for v in m.groups()), strict=True))
 
 
 class NodeShell(Protocol):
@@ -813,6 +977,7 @@ command -v curl >/dev/null || (apt-get update -qq && apt-get install -y -qq curl
   uv venv -q --python 3.12 {remote}/hvenv
 fi
 export PATH="$HOME/.local/bin:$PATH"
+export UV_HTTP_TIMEOUT=20 UV_HTTP_RETRIES=6  # a stalled download is retried, not waited for
 uv pip install -q --python {remote}/hvenv/bin/python -e "{remote}/code"
 echo "NODE_FFMPEG $(ffmpeg -version 2>/dev/null | head -1 | cut -d' ' -f3)"
 echo HARNESS_READY
@@ -841,6 +1006,7 @@ class PodRunRecord:
     driver_version: str = ""
     probe: dict[str, Any] = field(default_factory=dict)  # node performance probe summary (ProbeVerdict)
     crash_recovery: list[dict[str, Any]] = field(default_factory=list)  # sessions replayed after a crash (C1)
+    ram_gb: float | None = None  # RAM the pod may really use (its cgroup limit), not what /proc/meminfo says
     gpu_free_checked: bool = False  # every GPU's memory was verified free before the miner's code ran (A2)
     reference: dict[str, Any] = field(default_factory=dict)  # validator reference artifact on this node (A4)
     sandbox: dict[str, Any] = field(default_factory=dict)  # what the miner's containers did (sandbox mode)
@@ -1064,8 +1230,9 @@ class LiumRemoteEvaluator:
             host=rec.executor_id or rec.pod_id or rec.host,
             driver=rec.driver_version,
             stage=exc.stage,
-            error=exc.detail[-300:],
+            error=exc.detail[-ERROR_TAIL:],
             qualified=self._node_qualified(rec),
+            ram_ok=self._ram_ok(hotkey, rec),
         )
         with self._guard:
             attempts = self.node_failures.setdefault(hotkey, [])
@@ -1080,14 +1247,14 @@ class LiumRemoteEvaluator:
             for a in snapshot
             if a.stage != PROBE_STAGE
         ]
-        sig = failure_signature(exc.stage, exc.detail[-300:])
+        sig = failure_signature(exc.stage, exc.detail[-ERROR_TAIL:])
         shared = self._shared_with(hotkey, sig) if kind == "miner" else []
         self._log(
             "adapter failed on node",
             hotkey=hotkey,
             fault="infra" if shared else kind,
             signature=sig,
-            failure_class=failure_class(exc.detail[-300:]),
+            failure_class=failure_class(exc.detail[-ERROR_TAIL:]),
             qualified=attempt.qualified,
             shared_with=",".join(shared),
             nodes=", ".join(labels),
@@ -1101,6 +1268,11 @@ class LiumRemoteEvaluator:
                     f"out of GPU memory on {n} distinct nodes, each checked by the validator first (GPU "
                     "memory verified free before your code ran): the model does not fit the declared setup; "
                     "declare more GPUs or use less memory"
+                )
+            elif sig.endswith(":out_of_ram"):
+                what = (
+                    f"killed for using too much RAM on {n} distinct nodes that gave at least what you "
+                    f"declared (or {RAM_GB_PER_GPU} GB per GPU): use less, or declare min_ram_gb"
                 )
             return MinerFault(f"{exc} — {what}: {', '.join(labels)}")
         self._count_unattributed(hotkey, sig)
@@ -1117,6 +1289,11 @@ class LiumRemoteEvaluator:
         network, disk and, since node-probe-v3, CPU floors) and GPU memory free before the miner's code.
         With the probe switched off, no timeout or OOM counts against a miner."""
         return bool(rec.probe.get("ok")) and rec.gpu_free_checked
+
+    def _ram_ok(self, hotkey: str, rec: PodRunRecord) -> bool:
+        """The node was known to give the RAM this adapter may count on (else an OOM kill is the node's)."""
+        adapter = self.adapters.get(hotkey)
+        return adapter is not None and rec.ram_gb is not None and rec.ram_gb >= adapter.ram_floor_gb()
 
     def _shared_with(self, hotkey: str, sig: str) -> list[str]:
         """Other hotkeys (other artifacts) whose adapter failed with the same counted signature."""
@@ -1314,13 +1491,14 @@ class LiumRemoteEvaluator:
                 country=country,
                 min_vram_gb=adapter.min_vram_gb,
                 min_disk_gb=adapter.min_disk_gb or self.cfg.min_disk_gb,
+                min_ram_gb=adapter.min_ram_gb,
             )
             try:
-                quote = client.rent_by_spec(spec, dry_run=True)
                 if not (replica and country is None):  # a replica needs a country other than the main run's
-                    best = self._rent_listed(client, spec, quote, exclude_hosts, avoid_drivers, cand.hotkey)
+                    best = self._rent_best(client, spec, exclude_hosts, avoid_drivers, cand.hotkey, adapter)
                     if best is not None:
                         return best[0], best[1] or country or ""
+                quote = client.rent_by_spec(spec, dry_run=True)
                 if replica and main_country and quote.country == main_country:
                     continue
                 if exclude_hosts:
@@ -1349,6 +1527,15 @@ class LiumRemoteEvaluator:
                 pod = client.rent_by_spec(spec, dry_run=False)
                 self._rented(cand.hotkey, pod, executor_id_of(quote.raw) or executor_id_of(pod.raw))
                 return pod, quote.country or (fallback or "")
+        again = self._second_chance_hosts(cand.hotkey) - ours
+        if again and not replica:  # nothing else is free: a failure seen once on a checked node may be chance
+            spec = replace(spec, country=adapter.country or self.cfg.country)
+            best = self._rent_best(
+                client, spec, exclude_hosts - again, frozenset(), cand.hotkey, adapter
+            )
+            if best is not None:
+                self._log("no other node is free: the same machine again", hotkey=cand.hotkey)
+                return best[0], best[1]
         if exclude_hosts:
             raise NoCapacity(
                 f"no other {setup.gpu_count}x {setup.gpu_model} node: {len(ours)} already run one of our "
@@ -1385,12 +1572,11 @@ class LiumRemoteEvaluator:
         touch_heartbeat(Path(self.cfg.heartbeat_path).expanduser())
         name = self._pod_name(cand, replica)
         hours_budget = max(1.0, adapter.run_budget_s() / 3600.0)
-        est = cand.setup.gpu_count * adapter.max_price_per_gpu_hour * hours_budget
         try:
             reservation = self.ledger.reserve(
                 key=f"pod:{name}",
                 provider="lium",
-                usd=round(est, 4),
+                usd=adapter.reserve_usd(pinned=bool(self.cfg.only_nodes)),
                 note=cand.hotkey,
                 # a run never outlives twice its budget + 1 h: past that, reconcile() frees it
                 ttl_s=2.0 * hours_budget * 3600.0 + 3600.0,
@@ -1418,6 +1604,7 @@ class LiumRemoteEvaluator:
             rec.steps["rent_s"] = round(time.monotonic() - t0, 1)
             self._wait_ssh(target)
             rec.driver_version = self._verify_hardware(target, cand.setup, run_dir, rec)
+            self._check_room(target, adapter, rec)
             rec.steps["verify_s"] = round(time.monotonic() - t0, 1)
             if self.cfg.node_probe.enabled:  # before any miner code touches the node
                 self._probe_node(
@@ -1521,6 +1708,37 @@ class LiumRemoteEvaluator:
             if rec is not None:
                 rec.gpu_free_checked = True
         return inv.devices[0].driver_version if inv.devices else ""
+
+    def _check_room(self, target: SshTarget, adapter: MinerAdapter, rec: PodRunRecord) -> None:
+        """RAM, disk and CPU the pod really has, seconds after it started (Lium's list names the whole
+        machine's): `NodeTooSmall` before minutes of probe and harness setup are spent on it. The sandbox
+        checks the workspace again when it is prepared."""
+        _rc, out = self.shell.run(target, node_room_script(), timeout=60)
+        flags = parse_node_cpu(out)
+        if flags and (lacks := [f for f in adapter.cpu_flags if f not in flags]):
+            raise NodeTooSmall(f"the node's processor has no {', '.join(lacks)} (cpu_flags)")
+        room = parse_node_room(out)
+        if room is None:
+            return
+        rec.ram_gb = round(room["ram"] / 1e9, 1) if room["ram"] else None
+        if adapter.min_ram_gb and rec.ram_gb is not None and rec.ram_gb < adapter.min_ram_gb:
+            raise NodeTooSmall(
+                f"node gives {rec.ram_gb:.0f} GB of RAM, the adapter needs {adapter.min_ram_gb} GB "
+                "(min_ram_gb)"
+            )
+        free = max(room["root"], room["docker"]) / 1e9  # the workspace goes to the larger of the two
+        if self.cfg.sandbox and adapter.image is None and free < float(adapter.min_disk_gb or 0):
+            raise NodeTooSmall(
+                f"node has {free:.0f} GB free, the adapter needs {adapter.min_disk_gb} GB (min_disk_gb)"
+            )
+
+    def _second_chance_hosts(self, hotkey: str) -> frozenset[str]:
+        """Checked nodes on which this adapter failed exactly once (and nothing else went wrong there)."""
+        attempts = self.node_failures.get(hotkey, [])
+        hosts = [a.host for a in attempts if a.host]
+        once = {a.host for a in attempts if a.stage != PROBE_STAGE and hosts.count(a.host) == 1}
+        with self._guard:
+            return frozenset(once - {h for hs in self.slow_nodes.values() for h in hs})
 
     def _probe_node(
         self,
@@ -1646,6 +1864,32 @@ class LiumRemoteEvaluator:
                 return None
         return url
 
+    def _rent_best(
+        self,
+        client: LiumClient,
+        spec: RentSpec,
+        exclude: frozenset[str],
+        avoid_drivers: frozenset[str],
+        hotkey: str,
+        adapter: MinerAdapter,
+    ) -> tuple[LiumPod, str] | None:
+        """The best listed node for this adapter, with more GPUs than declared only if its RAM needs that
+        (`MinerAdapter.rent_counts`)."""
+        for count in adapter.rent_counts(pinned=bool(self.cfg.only_nodes)):
+            wider = replace(spec, gpu_count=count)
+            try:  # the quote names the template to rent with
+                quote = client.rent_by_spec(replace(wider, min_ram_gb=None), dry_run=True)
+            except LiumApiError as exc:
+                if exc.status_code == 409:
+                    continue
+                raise
+            best = self._rent_listed(client, wider, quote, exclude, avoid_drivers, hotkey, adapter)
+            if best is not None:
+                return best
+        if self.cfg.only_nodes:
+            raise NoCapacity(f"none of the chosen nodes is free: {', '.join(self.cfg.only_nodes)}")
+        return None
+
     def _rent_listed(
         self,
         client: LiumClient,
@@ -1654,6 +1898,7 @@ class LiumRemoteEvaluator:
         exclude: frozenset[str],
         avoid_drivers: frozenset[str],
         hotkey: str,
+        adapter: MinerAdapter,
     ) -> tuple[LiumPod, str] | None:
         """Rent the best node of Lium's full list (`rank_listed_nodes`) → (pod, its country code); None when
         the list is not available or nothing on it can be rented (then Lium's own pick is used)."""
@@ -1665,6 +1910,8 @@ class LiumRemoteEvaluator:
         except (LiumApiError, httpx.HTTPError) as exc:
             self._log("node list not available: Lium picks the node", hotkey=hotkey, error=str(exc)[:200])
             return None
+        if self.cfg.only_nodes:
+            listed = [ex for ex in listed if str(ex.get("id", "")).startswith(self.cfg.only_nodes)]
         quoted = quote.raw.get("selected_executor") or quote.raw.get("executor")
         quoted_gpu = quoted.get("specs", {}).get("gpu", {}) if isinstance(quoted, Mapping) else {}
         probe = self.cfg.node_probe
@@ -1677,6 +1924,8 @@ class LiumRemoteEvaluator:
             min_mbytes_s=max((v for k, v in net_floors.items() if k.startswith("net_")), default=0.0),
             min_vcpus=net_floors_for(probe.cpu_floors, spec.gpu_count).get("cpu_vcpus", 0.0),
             min_cuda=_num(quoted_gpu.get("cuda_driver")) if isinstance(quoted_gpu, Mapping) else None,
+            want_ram_gb=adapter.ram_floor_gb(),
+            cpu_flags=adapter.cpu_flags,
         )
         for ex, why in ranked[:8]:
             ex_id, loc = str(ex["id"]), ex.get("location")
@@ -1700,6 +1949,8 @@ class LiumRemoteEvaluator:
                 hotkey=hotkey,
                 executor=ex_id,
                 price_per_gpu=ex["price_per_gpu"],
+                gpus=spec.gpu_count,
+                ram_gb=listed_ram_gb(ex, spec.gpu_count),
                 download_mbit_s=ex.get("effective_download_speed_mbps"),
                 expected_problems=why,
                 matching=len(ranked),
@@ -1982,10 +2233,10 @@ class LiumRemoteEvaluator:
     def _harness_setup(self, target: SshTarget, run_dir: Path) -> None:
         """The validator's harness venv on the node (ours: a failure is infra)."""
         script = harness_setup_script(self._remote(), sandbox=self.cfg.sandbox)
-        rc, out = self.shell.run(target, script, timeout=1800)
+        _rc, out = self.shell.run(target, script, timeout=HARNESS_SETUP_TIMEOUT_S)
         (run_dir / "setup.log").write_text(out[-20000:], encoding="utf-8")
         if "HARNESS_READY" not in out:
-            raise InfraFault("validator harness setup failed on the node (see setup.log)")
+            raise NodeHarnessFault(f"validator harness setup failed on the node: {log_tail(out, 200)}")
         m = re.search(r"^NODE_FFMPEG (\S+)", out, re.MULTILINE)
         if m:  # the recorder encodes on the node: its ffmpeg is part of the measurement (node_info)
             (run_dir / "node_ffmpeg.txt").write_text(m.group(1), encoding="utf-8")
@@ -2004,10 +2255,11 @@ class LiumRemoteEvaluator:
         _, tail = self.shell.run(target, f"tail -60 {remote}/out/setup_model.log", timeout=60)
         (run_dir / "setup_model.log").write_text(tail, encoding="utf-8")
         if "RC=" not in out:  # killed by the timeout: the log tail is wherever setup.sh happened to be
-            detail = f"miner setup.sh {SETUP_TIMEOUT_MARK} ({limit} s): {tail[-300:]}"
+            detail = f"miner setup.sh {SETUP_TIMEOUT_MARK} ({limit} s): {log_tail(tail)}"
             raise AdapterNodeFailure("setup", detail)
-        if "RC=0" not in out:
-            raise AdapterNodeFailure("setup", f"miner setup.sh failed: {tail[-300:]}")
+        code = out.rsplit("RC=", 1)[1].split()[0]
+        if code != "0":
+            raise AdapterNodeFailure("setup", f"miner setup.sh failed: {exit_note(code)}\n{log_tail(tail)}")
 
     def _serve(self, target: SshTarget, adapter: MinerAdapter, run_dir: Path) -> None:
         if self.cfg.sandbox:
@@ -2039,7 +2291,7 @@ class LiumRemoteEvaluator:
         _, tail = self.shell.run(target, f"tail -60 {remote}/out/serve.log", timeout=60)
         (run_dir / "serve_fail.log").write_text(tail, encoding="utf-8")
         why = "serve.sh exited" if dead else f"serve.sh {WARMUP_TIMEOUT_MARK} ({adapter.warmup_timeout_s} s)"
-        raise AdapterNodeFailure("serve", f"model socket never appeared: {why}: {tail[-300:]}")
+        raise AdapterNodeFailure("serve", f"model socket never appeared: {why}\n{log_tail(tail)}")
 
     # -- sandbox (livecam.nodes.sandbox_node): miner code only inside containers ---------------------------
     def _socket_args(self, adapter: MinerAdapter) -> str:
@@ -2209,12 +2461,13 @@ class LiumRemoteEvaluator:
         _, tail = self.shell.run(target, f"tail -60 {remote}/out/setup_model.log", timeout=60)
         (run_dir / "setup_model.log").write_text(tail, encoding="utf-8")
         if not state:
-            detail = f"miner setup.sh {SETUP_TIMEOUT_MARK} ({limit} s): {tail[-300:]}"
+            detail = f"miner setup.sh {SETUP_TIMEOUT_MARK} ({limit} s): {log_tail(tail)}"
             raise AdapterNodeFailure("setup", detail)
         if state == "gone":
-            raise InfraFault(f"the setup container disappeared on the node: {tail[-300:]}")
-        if state.split()[0] != "0":
-            raise AdapterNodeFailure("setup", f"miner setup.sh failed: {tail[-300:]}")
+            raise InfraFault(f"the setup container disappeared on the node: {log_tail(tail)}")
+        code = state.split()[0]
+        if code != "0":
+            raise AdapterNodeFailure("setup", f"miner setup.sh failed: {exit_note(code)}\n{log_tail(tail)}")
 
     def _sandbox_serve(self, target: SshTarget, adapter: MinerAdapter, run_dir: Path) -> None:
         """(Re)start the model in its serve container and wait for its socket."""
@@ -2241,11 +2494,11 @@ class LiumRemoteEvaluator:
         _, tail = self.shell.run(target, f"sleep 2; tail -60 {remote}/out/serve.log", timeout=60)
         (run_dir / "serve_fail.log").write_text(tail, encoding="utf-8")
         why = (
-            f"serve.sh exited (exit code, OOM: {dead or '?'})"
+            f"serve.sh exited (exit code, OOM: {dead or '?'}){serve_exit_hint(dead)}"
             if dead is not None
             else f"serve.sh {WARMUP_TIMEOUT_MARK} ({adapter.warmup_timeout_s} s)"
         )
-        raise AdapterNodeFailure("serve", f"model socket never appeared: {why}: {tail[-300:]}")
+        raise AdapterNodeFailure("serve", f"model socket never appeared: {why}\n{log_tail(tail)}")
 
     def _replay(self, target: SshTarget, adapter: MinerAdapter, run_dir: Path) -> None:
         remote = self._remote()

@@ -20,7 +20,7 @@ Two consensus levels:
 | persona portraits | `qwen-image-3` | unverified (earlier Qwen-Image releases are open) | provider default | text prompt + seed | Venice `/image/generate` | tape_generation |
 | TTS | `eleven_v4_turbo` + Voice Library voices (`voices.v2.json`) | **closed, ElevenLabs only** | — | text per line | ElevenLabs text-to-speech | tape_generation |
 | judge tier 1 | `qwen-4-35b-a3b` = `Qwen/Qwen4-35B-A3B-FP8` | open | FP8 | video ≤ 39.5 s + spec | OpenAI chat completions, `video_url` part | must_match |
-| judge tier 2 | `gemini-3-5-flash-lite` | **closed** (Google; resold by Venice, OpenRouter) | — | video ≤ 39.5 s + spec | OpenAI chat completions, `video_url` part | must_match |
+| judge tier 2 | `gemini-3-5-flash-lite` | **closed** (Google; resold by Venice, OpenRouter) | — | video ≤ 39.5 s + spec; one image per call (face close-ups) | OpenAI chat completions, `video_url` and `image_url` parts | must_match |
 | judge tie-break | `nvidia-nemotron-3-5-super-vl-120b-a12b` | **open weights** (NVIDIA Nemotron 3.5 Super VL, NVFP4; Venice, or self-host) | — | video ≤ 39.5 s + spec | OpenAI chat completions, `video_url` part | must_match |
 | CV: face landmarks | MediaPipe Face Landmarker float16 v1 (`face_landmarker.task`) | open | as published, CPU | frames | local | must_match |
 | CV: pose | MediaPipe Pose Landmarker Full float16 (`pose_landmarker_full.task`) | open | as published, CPU | frames | local | must_match |

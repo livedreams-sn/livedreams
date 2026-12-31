@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Test one model on rented GPUs exactly like a window does, next to production (own state, ledger, pods, -dev buckets).
+#   livecam-test-model check  <owner/repo[@revision] | adapter dir>           adapter problems + free nodes, rents nothing
+#   livecam-test-model start  <owner/repo[@revision] | adapter dir> [--name N] [--tapes DIR] [--budget-usd 25] [--node ID]
+#   livecam-test-model status [name]     state of the tests; with a name: its report, or the end of its log
+#   livecam-test-model stop   <name>     stop it; its GPU nodes are terminated
+# A test runs as the unit livecam-test-<name>; whatever ends it (finish, crash, stop), ExecStopPost frees its nodes.
+# Results: /var/lib/livecam-validator/model-tests/<name>/{summary.md,summary.json,report_card.json,videos/}
+set -euo pipefail
+APP=${LIVECAM_APP:-/opt/livecam-validator}  # a staging slot tests new validator code
+DATA=/var/lib/livecam-validator
+TESTS=$DATA/model-tests
+CLI=$APP/.venv/bin/livecam
+export LIVECAM_STATE_DIR=$DATA/state
+slug() { printf %s "${1%%@*}" | sed -E 's#/+$##; s#.*/##' | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' | cut -c1-28; }
+cmd="${1:-status}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  check)
+    exec env LIVECAM_APP="$APP" livecam-run "$CLI" window test-model "${1:?repository or directory}" --check --out "$TESTS/.check" ;;
+  start)
+    src="${1:?repository or directory}"; shift
+    name=""; args=()
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --name) name=$(slug "$2"); shift 2 ;;
+        --tapes|--budget-usd|--store|--judge|--node) args+=("$1" "$2"); shift 2 ;;
+        *) echo "unknown option $1" >&2; exit 2 ;;
+      esac
+    done
+    [ -d "$src" ] && src=$(readlink -f "$src")
+    name=${name:-$(slug "$src")}; unit=livecam-test-$name; dir=$TESTS/$name
+    if systemctl is-active --quiet livecam-chainloop.service && [ -z "${FORCE:-}" ]; then
+      echo "a production window is being evaluated: wait for it, or FORCE=1" >&2; exit 1
+    fi
+    if systemctl is-active --quiet "$unit"; then echo "$unit is already running" >&2; exit 1; fi
+    "$APP/deploy/bin/livecam-disk-check" 15
+    [ -d "$dir" ] && mv "$dir" "$dir.$(date -r "$dir" +%Y%m%d-%H%M%S)"  # an earlier test of the same name stays
+    install -d -o livecam -g livecam "$TESTS" "$dir"
+    systemctl reset-failed "$unit" 2>/dev/null || true
+    systemd-run --quiet --unit "$unit" --uid livecam --gid livecam --working-directory "$APP" \
+      -p EnvironmentFile="$APP/.env" -E HOME="$DATA" -E LIVECAM_STATE_DIR="$LIVECAM_STATE_DIR" \
+      -E PYTHONUNBUFFERED=1 -E OMP_NUM_THREADS=1 \
+      -p CPUWeight=20 -p Nice=10 -p MemoryMax=8G -p RuntimeMaxSec=8h -p TimeoutStopSec=5min \
+      -p NoNewPrivileges=yes -p ProtectSystem=strict -p PrivateTmp=yes -p ReadWritePaths="$DATA" \
+      -p StandardOutput=append:"$dir/run.log" -p StandardError=append:"$dir/run.log" \
+      -p ExecStopPost="$CLI window test-model --cleanup --out $dir" \
+      "$CLI" window test-model "$src" --name "$name" --out "$dir" "${args[@]}"
+    echo "started $unit; follow it with: livecam-test-model status $name" ;;
+  status)
+    if [ -n "${1:-}" ]; then
+      name=$(slug "$1"); dir=$TESTS/$name
+      echo "livecam-test-$name: $(systemctl is-active "livecam-test-$name" || true)"
+      if [ -f "$dir/summary.md" ]; then cat "$dir/summary.md"; else tail -n 15 "$dir/run.log"; fi
+    else
+      systemctl --no-pager --plain --no-legend list-units 'livecam-test-*' --all || true
+      for f in "$TESTS"/*/summary.json; do
+        [ -f "$f" ] && jq -r '"\(.name): \(.outcome // "not evaluated"), clean calls \(.clean_calls)/\(.calls), requests \(.requests_done)/\(.requests)"' "$f"
+      done; true
+    fi ;;
+  stop)
+    systemctl stop "livecam-test-$(slug "${1:?name}")" ;;
+  *) sed -n 2,9p "$0"; exit 2 ;;
+esac

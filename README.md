@@ -95,7 +95,8 @@ And the call itself has to work:
 - **Full body, always:** head, shoulders, hips and a knee in view most of the time. A face-only stream fails, however
   good it looks.
 - **Picture quality:** the face must hold at least 0.65 of the quality of the persona's own portrait, also in the worst
-  quarter of the call (rises as models improve). A sharper face ranks higher.
+  quarter of the call (rises as models improve). From window 2 the judge also compares the enlarged face and eyes with
+  the portrait at 8 random moments, 0–10 each: the worse half has to average at least 4, and cleaner eyes rank higher.
 - **Be honest:** no pre-rendered clips, no frame floods, no protocol tricks, adults only.
 
 Each check is described with its exact threshold in [docs/scoring-policy.md](docs/scoring-policy.md).

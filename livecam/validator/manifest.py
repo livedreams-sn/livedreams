@@ -260,6 +260,17 @@ def check_against_code(m: ValidatorManifest, *, repo_root: Path | None = None) -
     except Exception as exc:
         problems.append(f"judge parameters: cannot read JudgeV3Config: {exc}")
 
+    from livecam.judges.face_closeup import CLOSEUP_MOMENTS, PROMPT
+
+    closeup = {
+        "face_closeup_moments": CLOSEUP_MOMENTS,
+        "face_closeup_prompt_sha256": sha256_bytes(PROMPT.encode()),
+    }
+    for key, want in closeup.items():
+        got_param = m.model("judge_tier2").parameters.get(key)
+        if got_param != want:
+            problems.append(f"judge_tier2.{key}: manifest {got_param!r} != code {want!r}")
+
     tts = m.model("tts").parameters
     voices = _locate(str(tts.get("voices_file", "")), repo_root)
     try:  # the pinned voices file must be the one the tape factory loads

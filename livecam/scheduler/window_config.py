@@ -253,6 +253,7 @@ def run_window_from_config(
         judge = JudgeV3Adapter(
             JudgeV3Cascade.from_settings(load_settings(), work_dir=out_dir / "judge_work"),
             king_artifact=king.artifact_hash if king is not None else "",
+            face_closeups=window_policy(cfg).gates.face_closeup_min is not None,
         )
 
     ladder = (

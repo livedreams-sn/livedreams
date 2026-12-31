@@ -74,8 +74,8 @@ The validator's harness and its files stay outside your containers.
 - **Setup container:** root inside, network on, sees only your workspace `$SIM` (`/root/sim`: your adapter in
   `$SIM/model`, a copy of the validator's code in `$SIM/code`, a Python 3.12 venv in `$SIM/hvenv`), declared asset
   folders and the declared GPUs. Its result is committed as the serve image.
-- **Serve container:** uid 10001, `--network none`, all capabilities dropped, no new privileges, a memory limit, a
-  process limit, exactly the declared GPUs; `HF_HUB_OFFLINE=1`, `$HOME=/root` writable, `/tmp` 16 GB.
+- **Serve container:** uid 10001, `--network none`, all capabilities dropped, no new privileges, a memory limit (85 % of
+  the RAM your GPUs bring on the rented node; declare `min_ram_gb` above about 40 GB per GPU), a process limit, exactly the declared GPUs; `HF_HUB_OFFLINE=1`, `$HOME=/root` writable, `/tmp` 16 GB.
 - **Base image:** the Lium PyTorch template (Ubuntu 24.04, CUDA 13, Python 3.12, torch). To use another, declare
   `image` in `model.json` (a `docker save` tar or a pinned pull).
 - No Docker inside the containers, no downloads at serve time, no portraits on disk: the persona arrives in
@@ -86,7 +86,7 @@ The validator's harness and its files stay outside your containers.
 
 The validator rents exactly the declared setup. Before any miner code runs, the node must pass: the declared GPU
 model, count and memory; all GPU memory free; a performance probe (GPU, PCIe, NCCL, network, disk, CPU, free disk ≥
-`min_disk_gb`); and a canary — the validator's own reference model replaying the first tape. A failing node is
+`min_disk_gb`, RAM ≥ `min_ram_gb`); and a canary — the validator's own reference model replaying the first tape. A failing node is
 replaced. When no node of the declared kind is available, the evaluation moves to the next window, without penalty,
 for as many windows as it takes. Fault rules (what counts against a miner): scoring policy §6c.
 

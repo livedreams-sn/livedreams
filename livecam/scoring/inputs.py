@@ -21,12 +21,13 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, ClassVar, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from livecam.common.optional_fields import OmitUnset
+from livecam.judges.face_closeup import FaceCloseup
 from livecam.judges.rubric_v4 import ACTION_CREDIT_MIN, credited_action, credited_score
 
 
@@ -171,6 +172,7 @@ class JudgeVerdictStub:
     escalated: bool = False
     cost_usd: float = 0.0
     error: str = ""
+    face_closeup: FaceCloseup | None = None
 
 
 def judge_failure(error: str, *, models: tuple[str, ...] = ()) -> JudgeVerdictStub:
@@ -325,10 +327,25 @@ class DirectiveRecord(BaseModel):
     performed: StrictBool | None = None
 
 
-class JudgeRecord(BaseModel):
+class FaceCloseupRecord(BaseModel):
+    """The judge's close-up scores of the face, one per moment (`livecam.judges.face_closeup`)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    score: float | None = Field(default=None, ge=0.0, le=10.0)
+    eyes: tuple[float, ...] = ()
+    face: tuple[float, ...] = ()
+    defects: tuple[str, ...] = ()
+    times_s: tuple[float, ...] = ()
+    model: str = ""
+
+
+class JudgeRecord(OmitUnset):
     """Serialisable judge verdict. Strict booleans: `"false"` strings or missing flags are judge failures."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"face_closeup"})
 
     ok: StrictBool
     visual_accept: StrictBool = False
@@ -348,9 +365,12 @@ class JudgeRecord(BaseModel):
     attempts: int = Field(default=1, ge=0)
     # Hard-ban signal (agent J): some window shows a person the judge did not call clearly adult.
     minor_suspected: StrictBool = False
+    # None = the policy of the window did not ask for close-ups
+    face_closeup: FaceCloseupRecord | None = None
 
     @classmethod
     def from_verdict(cls, v: JudgeVerdictLike, *, attempts: int = 1) -> JudgeRecord:
+        closeup = getattr(v, "face_closeup", None)
         try:
             directives = tuple(
                 DirectiveRecord(id=str(d.id), score=_clamped(d.score, 0.0, 10.0), performed=d.performed)
@@ -379,6 +399,7 @@ class JudgeRecord(BaseModel):
                 error=str(v.error or "")[:500],
                 attempts=attempts,
                 minor_suspected=bool(getattr(v, "minor_suspected", False)),
+                face_closeup=None if closeup is None else FaceCloseupRecord.model_validate(asdict(closeup)),
             )
         except (ValidationError, TypeError, ValueError, AttributeError) as exc:
             return cls(ok=False, error=f"malformed verdict: {exc}"[:500], attempts=attempts)

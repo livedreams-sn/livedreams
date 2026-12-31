@@ -23,7 +23,10 @@ The node itself must offer:
   read-only rootfs, no capabilities, seccomp, uid 10001);
 - the declared GPUs, fully visible to `nvidia-smi` (the validator verifies model and count);
 - outbound HTTPS to Hugging Face (miner weights) and to the presigned storage URLs (tapes in, recordings out);
-- disk for the miner's weights plus recordings (`min_disk_gb` of the miner adapter).
+- disk for the miner's weights plus recordings (`min_disk_gb` of the miner adapter);
+- RAM: `min_ram_gb` of the adapter, 48 GB per GPU otherwise. Count what the rented pod may really use (its cgroup limit),
+  not what the machine has: Lium gives a pod the share (RAM − reserve) × rented GPUs / all GPUs. The evaluator checks the
+  limit on the node before it installs anything.
 
 **Performance class.** Before any miner code runs, the validator benchmarks the node (`livecam.nodes.probe`:
 bf16 GEMM, on-device and host↔device bandwidth, NCCL all-reduce / all-to-all on multi-GPU nodes). Every metric must

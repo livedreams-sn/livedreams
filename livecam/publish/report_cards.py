@@ -21,6 +21,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from livecam.scoring.inputs import FaceCloseupRecord
 from livecam.scoring.launch import (
     Aggregate,
     CandidateRecord,
@@ -33,7 +34,7 @@ from livecam.scoring.launch import (
     StreamCheck,
     WindowDecision,
 )
-from livecam.scoring.policy import AXIS_DESCRIPTIONS, PolicyConfig, king_pay_fraction
+from livecam.scoring.policy import AXIS_DESCRIPTIONS, PolicyConfig, axis_descriptions, king_pay_fraction
 from livecam.scoring.session_score import face_quality
 
 # Machine-readable reasons (append-only, SN51 style) → human hint.
@@ -78,6 +79,12 @@ FIX_HINTS: dict[str, str] = {
     "face_quality_vs_portrait": (
         "Face quality is below {thr:.0%} of the persona portrait: render at a higher resolution or fix "
         "face/eye detail (blur, smearing, low-res upscales)."
+    ),
+    "face_closeup": (
+        "The enlarged face and eyes score below {thr:g} of 10 against the persona portrait, on average over "
+        "the worse half of the checked moments. Look at the irises first: grain, scribbles, smears or a "
+        "lost pupil; then at melted or warped features during fast movements. Sharpening or upscaling does "
+        "not help, clean eyes do."
     ),
     "full_body_visible": (
         "The companion must be visible in full body (head, shoulders, hips, knees) and fill at least the "
@@ -173,6 +180,7 @@ class SessionLine(BaseModel):
     action: float
     directive_scores: dict[str, float | None] = Field(default_factory=dict)
     face_quality_rel: float | None = None
+    face_closeup: FaceCloseupRecord | None = None  # judge's scores of the enlarged face and eyes, per moment
     full_body_rate: float | None = None
     body_height_ratio: float | None = None
     av_lag_ms: float | None = None
@@ -223,6 +231,7 @@ class MinerReportCard(BaseModel):
     pay_share: float
     king_pay_fraction: float | None = None
     face_quality_vs_portrait: dict[str, float | None]
+    face_closeup: dict[str, float | None] | None = None  # None = a policy without close-ups
     full_body: dict[str, float | None]
     latency_ms_median: float | None
     # gate rule over the eligibility set (king/duel/confirm; screen for screened-out challengers)
@@ -305,6 +314,7 @@ def fix_hints(card_failed: Sequence[str], st: CandidateStanding, policy: PolicyC
     thr = {
         "face_present": policy.gates.face_present_min,
         "face_quality_vs_portrait": policy.gates.face_quality_rel_min,
+        "face_closeup": policy.gates.face_closeup_min or 0.0,
         "av_lag": policy.gates.av_lag_max_ms,
         "live_start": policy.gates.live_start_max_ms,
         "lip_closure": policy.gates.lip_closure_min or 0.0,
@@ -342,7 +352,7 @@ def fix_hints(card_failed: Sequence[str], st: CandidateStanding, policy: PolicyC
             out.append(
                 f"[quality] non-action quality {st.main.q_non_action_clean:.3f} (clean sessions) < "
                 f"{e.min_non_action_quality}: "
-                "weakest " + ", ".join(f"{k}={v:.2f} ({AXIS_DESCRIPTIONS[k]})" for k, v in weakest)
+                "weakest " + ", ".join(f"{k}={v:.2f} ({axis_descriptions(policy)[k]})" for k, v in weakest)
             )
         if st.main.action < policy.axes.action_target:
             share = f"action/{policy.axes.action_target}"
@@ -404,6 +414,7 @@ def session_report_lines(
                 action=sc.action,
                 directive_scores=j.directive_scores() if j is not None else {},
                 face_quality_rel=face_quality(a, ctx.policy) if a else None,
+                face_closeup=j.face_closeup if j is not None else None,
                 full_body_rate=a.full_body_rate if a else None,
                 body_height_ratio=a.body_height_ratio if a else None,
                 av_lag_ms=a.av_lag_ms if a else None,
@@ -455,6 +466,7 @@ def build_report_card(
     agg = st.main or st.screen
     every = ctx.aggregate(rec, {"screen", "duel", "confirm", "replica"}, 0.0)
     analyses = [ev.analysis for ev in rec.sessions if ev.analysis is not None]
+    closeups = [ev.judge.face_closeup for ev in rec.sessions if ev.judge and ev.judge.face_closeup]
     lags = [x.av_lag_ms for x in analyses if x.av_lag_ms is not None]
     setup: SetupQuote = st.setup
     is_king = decision.king == rec.hotkey
@@ -500,6 +512,11 @@ def build_report_card(
             **_stat([face_quality(x, policy) for x in analyses]),
             "threshold": policy.gates.face_quality_rel_min,
         },
+        face_closeup=(
+            None
+            if policy.gates.face_closeup_min is None
+            else {**_stat([c.score for c in closeups]), "threshold": policy.gates.face_closeup_min}
+        ),
         full_body={
             **_stat([x.full_body_rate for x in analyses]),
             "threshold": policy.gates.full_body_rate_min,
@@ -515,6 +532,7 @@ def build_report_card(
         sessions=sessions,
         what_to_fix=fix_hints(failed, st, policy),
         thresholds=policy_thresholds(policy),
+        axis_descriptions=axis_descriptions(policy),
     )
 
 
@@ -610,11 +628,17 @@ def render_markdown(card: MinerReportCard) -> str:
     ]
     for k in sorted(card.axes):
         lines.append(f"| {k} | {card.axes[k]:.3f} | {card.axis_descriptions.get(k, '')} |")
-    fq, fb = card.face_quality_vs_portrait, card.full_body
+    fq, fb, fc = card.face_quality_vs_portrait, card.full_body, card.face_closeup
     lines += [
         "",
         f"- Face quality vs portrait: mean {_fmt(fq['mean'])}, min {_fmt(fq['min'])} "
         f"(floor {fq['threshold']})",
+        *(
+            [f"- Face and eyes close up (0-10): mean {_fmt(fc['mean'], 1)}, min {_fmt(fc['min'], 1)} "
+             f"(floor {fc['threshold']})"]
+            if fc is not None
+            else []
+        ),
         f"- Full-body rate: mean {_fmt(fb['mean'])}, min {_fmt(fb['min'])} (floor {fb['threshold']})",
         f"- Speech-to-lips latency (median): {_fmt(card.latency_ms_median, 0)} ms",
         f"- Clean sessions (every gate passed): {_fmt(card.clean_session_share, 2)} "

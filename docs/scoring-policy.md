@@ -1,14 +1,16 @@
 <!-- Public copy of the scoring policy. References to sim/, docs/ops/ and docs/research/ point to the
      internal research repository (simulator, calibration notes); the rules themselves are complete here. -->
 
-# LiveCam launch-stage scoring policy (policy version `launch-2026-12-29-pay-cap`)
+# LiveCam launch-stage scoring policy (policy version `launch-2026-12-31-face-closeup`)
 
 Chosen for the launch phase: miners start from zero and no open real-time model performs explicit acts today.
 Goal: block cheats and garbage hard, keep a king (and paying miners) whenever something works, and route money to
 NSFW capability. Implemented in `livecam/scoring/policy.py` + `livecam/scheduler/launch_window.py` (production).
 
 **Versions by window** (`POLICY_SCHEDULE`): window 1 is decided with `launch-2026-12-28-ramp-action`, windows from 2 on with
-`launch-2026-12-29-pay-cap`. Two differences: the idle stop (§5a) and the payout cap instead of the launch ramp (§5).
+`launch-2026-12-31-face-closeup`. Three differences: the idle stop (§5a), the payout cap instead of the launch ramp (§5) and
+the judge's close-ups of the face and the eyes (§2b). `launch-2026-12-29-pay-cap`, announced for window 2 without the
+close-ups, was replaced before that window opened.
 
 ## 1. Hard gates (never relaxed)
 **Frame format (2026-12-21, owner):** every stream is 9:16 vertical, 720×1280, because users call from phones.
@@ -97,11 +99,36 @@ then checked on faces it was not chosen on: the 40 sessions in 9:16, three indep
 0.64 to 0.66 are within the noise (another draw of moments moves a session by 0.012, at worst decile 0.063). One person
 labelled the faces, and only 10 sessions of the 40 are bad: measure again on the first real miner models. MiniMax H3 and
 Wan are not in the data.
-The same number feeds the technical half of axis A, so a sharper face still ranks higher. A perfect picture scores
+In window 1 the same number feeds the face half of axis A; from window 2 on the close-up score does (§2b). A perfect picture scores
 about 0.79 at 480p, 0.71 at 360p, 0.53 at 270p: this gate cannot reject 480p without rejecting every full-body model
 known today; softness costs rank instead.
 
 Ratchet (14-day notice, never retroactive): 0.70 once any eligible model reaches 0.80; 0.80 once any reaches 0.90.
+
+## 2b. Face and eyes close up (from window 2)
+In a full-body call the face is about 150 px wide. The judge sees the whole picture and rates almost every clean call
+alike, and TOPIQ-NR takes grain for detail: on 2026-12-31 it rated a model with scribbled, speckled irises **above** a
+clean one on 5 of 5 calls. So the tier-2 judge model also gets one sheet per call (`livecam/judges/face_closeup.py`): the
+portrait's face and eyes, and the same crops at **8 moments** drawn from the hash of the recording, aligned and enlarged to
+one size. It rates the eyes and the face of every moment from 0 to 10 against the portrait.
+
+- Score of a call: mean of (eyes + face) / 2 over the **worse half** of the moments.
+- Gate `face_closeup`: score ≥ **4.0**. A quality gate: it needs 66 % of the calls, like the others.
+- Axis A: ½ judge realism + ½ (score − 3) / 6, instead of the sharpness ratio. The sharpness gate of §2 stays.
+- No answer, or one without a score for every moment, is a judge failure: the call is judged again, never held against the
+  miner. Fewer than 4 moments with a visible face fail the gate.
+- The scores, moments and defects of every call are in the report card and in the audit inputs.
+
+Checked on the 96 labelled sessions of `sim/face_calib/` and on two models run on the same calls:
+
+| sessions that pass | bad | usable | good |
+|---|---|---|---|
+| sharpness ≥ 0.65 alone | 11 of 35 | 24 of 36 | 25 of 25 |
+| with close-up ≥ 4.0 | **6 of 35** | 21 of 36 | 25 of 25 |
+| the same, 9:16 only: alone → with | 2 → **0** of 12 | 16 → 13 of 24 | 12 → 12 of 12 |
+
+The model with clean eyes scores 5.8–6.8, the one with scribbled eyes 3.0–5.5. Another draw of moments gives the same verdict
+in 87 % of the sessions; most of the rest are one model that alternates between a perfect and a melted face.
 
 ## 2a. A/V lag ceiling (ratchets down)
 `gates.av_lag_max_ms` = **8000** at launch. Ratchet steps (14-day notice, never retroactive): **5000** once any
@@ -245,6 +272,7 @@ complete it inside the harness frame gates (A4). A node that fails is replaced, 
 | the same failure hit **another miner's artifact** this window | infra for both (shared cause; reversed at CLOSING if found later) |
 | network / third-party failure on the failure line (HTTP 5xx/429, rate limits, DNS, TLS, registry pulls, resets/timeouts **to a remote host**) | infra, however often |
 | timeout (setup, warmup, replay) or **out of GPU memory** | miner only on 2 nodes that passed every check (probe incl. CPU floors, GPU memory verified free) |
+| killed for using too much **RAM** (exit code 137) | miner only on 2 such nodes that really gave the RAM of `min_ram_gb` (undeclared: 48 GB per GPU) |
 | GPU dead after the failure (validator GEMM on every GPU; memory still held is not "dead") | node fault: node excluded for the window, the run repeats elsewhere; counts toward the artifact's hold (the check ran after the miner's code) |
 | a session fails on a tape the validator's reference artifact cannot complete **on the validator itself** (A4) | infra: the tape or our harness is broken |
 | model crashes / hangs in a session | GPU check, restart, replay that tape once (C1); a second crash is the miner's |
@@ -256,6 +284,10 @@ complete it inside the harness frame gates (A4). A node that fails is replaced, 
 Under-declared hardware (a model that needs 8 GPUs declared as 4) shows up as **out of GPU memory** on two
 checked nodes → miner fault with the reason "does not fit the declared setup", or as too few frames on a node
 verified at the reference speed of its class → the real-time gates fail (a measurement, not a fault).
+
+The report names what stopped a script: the exit code, the file, the line and the command (`[livecam] setup.sh line 19:
+exit 141: …`), also when the script itself printed nothing. A failure seen once on a checked node may be chance: when no
+other node is free, the same machine is tried once more. One machine alone never blames a miner.
 
 An artifact whose adapter failed 9 times on validator nodes without a verdict is **held for an operator**
 (no penalty, no further rentals) until an operator clears `~/.livecam/artifact_failures.json` or the miner
@@ -273,12 +305,20 @@ recordings and result files stay on the node where no container reaches; the min
 | network | on (Hugging Face, PyPI, apt, GitHub) | **none** (loopback only): load everything during setup |
 | files | workspace at `/root/sim` (`$SIM`, writable; `$SIM/model` = the adapter; `$SIM/code` + `$SIM/hvenv` = copies of the validator's node bundle and venv), asset dirs under `/var/lib/docker/lcdata` | the same workspace (owned by uid 10001, writable), `$HOME=/root` writable, `/tmp` 16 GB tmpfs |
 | GPUs | exactly the declared ones | exactly the declared ones |
-| limits | pids | pids, memory (85 % of the node's RAM; a host-side watchdog kills above it), private `/dev/shm` (8 GB per GPU, 16–64) |
+| limits | pids | pids, memory (85 % of the RAM the rented node gives us, see below; a host-side watchdog kills above it), private `/dev/shm` (8 GB per GPU, 16–64) |
 
 What a miner has to know:
 - **Declare `min_disk_gb`** for everything `setup.sh` puts in `$SIM` (weights, venvs, builds). The workspace goes to
   whichever of the node's bind-mountable disks has more room; a node without that room is replaced (infra).
   Files written outside `$SIM` and the asset dirs end up in the committed image: keep them small.
+- **Declare `min_ram_gb`** if you need more than about 40 GB of RAM per GPU (a text encoder on the CPU, weights kept
+  in RAM). A node rented with some of its GPUs gives only that share of the machine's RAM, although `/proc/meminfo`
+  shows all of it; your limit is in `/sys/fs/cgroup/memory.max` of the serve container. With the field, only nodes that
+  really give that much are used, if needed with twice the GPUs (your model still sees the declared ones, and your cost
+  is that of the declared setup). At most 120 GB per GPU.
+- **Declare `cpu_flags`** if a part of the model runs on the CPU and is too slow without an instruction set: a list of
+  `avx2`, `avx512f`, `avx512_vnni`, `avx512_bf16`, `amx_int8`, `amx_bf16`. A node whose processor lacks one is replaced
+  before anything is installed. Every flag leaves fewer nodes; if none is free, your model waits for the next window.
 - **Pin what you download.** `setup.sh` (and the scripts it calls) must name a 40-hex revision for every Hugging Face
   download; one that follows `main` is rejected before anything runs, because the weights could change after the
   commitment. After `setup.sh` the validator hashes every file over 64 MB in the workspace and keeps the list with

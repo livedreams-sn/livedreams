@@ -507,7 +507,7 @@ def _score(
         except ValueError as exc:
             typer.echo(f"Error: the judge needs its API keys in the environment or .env: {exc}", err=True)
             raise typer.Exit(code=1) from exc
-        judge_client = JudgeV3Adapter(cascade)
+        judge_client = JudgeV3Adapter(cascade, face_closeups=LAUNCH_POLICY.gates.face_closeup_min is not None)
         judge_name = f"validator cascade (rubric {cascade.config.rubric})"
 
     cand = CandidateSubmission(

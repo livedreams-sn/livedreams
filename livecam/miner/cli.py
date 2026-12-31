@@ -39,6 +39,7 @@ def pack_cmd(
     """Lint the adapter and print the manifest hash validators will recompute from your repository."""
     from livecam.miner.adapter_repo import (
         AdapterError,
+        adapter_advice,
         adapter_manifest,
         declared_hotkey,
         files_not_fetched,
@@ -65,6 +66,7 @@ def pack_cmd(
             "manifest_sha256": manifest_sha256(manifest),
             "ok": not problems,
             "problems": problems,
+            "advice": adapter_advice(files),
             "not_fetched": files_not_fetched(directory),
             "note": "validators do not fetch the files in not_fetched (weights, media, over 10 MB): download "
             "them in setup.sh",

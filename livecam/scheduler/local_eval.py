@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from livecam.common.hashing import sha256_bytes
 from livecam.common.schemas import PersonaPack, PixelFormat
+from livecam.judges.face_closeup import FaceCloseup
 from livecam.nodes import node_replay
 from livecam.scheduler.cached_eval import CachedRun, CachedRunEvaluator, recording_analyzer
 from livecam.scheduler.evaluation import EvalPhase, JudgeClient, SessionMeasurement, judge_with_retry
@@ -332,6 +333,8 @@ def _offline_verdict(tape: LoadedTape, *, ok: bool, overlay: bool, error: str) -
         ),
         action=0.0,
         realism=None,
+        # a passing middle score: the offline judge cannot see the face, `--judge venice` rates it
+        face_closeup=FaceCloseup(score=5.0, model=OfflineJudge.models[0]) if ok else None,
         models=OfflineJudge.models,
         error=error,
     )

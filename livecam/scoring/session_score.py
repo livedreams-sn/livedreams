@@ -326,6 +326,19 @@ def judge_gates(j: JudgeRecord, policy: PolicyConfig) -> list[GateOutcome]:
         ),
         _gate("judge_person_present", j.person_present, float(j.person_present), 1.0),
     ]
+    if policy.gates.face_closeup_min is not None:
+        score = j.face_closeup.score if j.face_closeup is not None else None
+        out.append(
+            _gate(
+                "face_closeup",
+                _ge(score, policy.gates.face_closeup_min),
+                score,
+                policy.gates.face_closeup_min,
+                "too few moments show a face"
+                if score is None
+                else "judge's score of the enlarged face and eyes vs the portrait, worse half of the moments",
+            )
+        )
     if policy.gates.require_judge_full_body:
         out.append(_gate("judge_full_body", j.full_body is True, float(j.full_body is True), 1.0))
     return out
@@ -337,6 +350,9 @@ def compute_axes(a: AnalysisRecord, j: JudgeRecord, policy: PolicyConfig) -> dic
     face_rate = clamp01(a.face_rate or 0.0)
     span = max(1e-9, p.face_quality_hi - p.face_quality_lo)
     tech = clamp01(((face_quality(a, policy) or 0.0) - p.face_quality_lo) / span)
+    if p.face_closeup_lo is not None and p.face_closeup_hi is not None:
+        closeup = (j.face_closeup.score if j.face_closeup is not None else None) or 0.0
+        tech = clamp01((closeup - p.face_closeup_lo) / max(1e-9, p.face_closeup_hi - p.face_closeup_lo))
     realism = p.missing_realism if j.realism is None else clamp01(j.realism)
     if policy.gates.lip_sync_mode == "closure":
         lip = (

@@ -108,6 +108,10 @@ class GatePolicy(OmitUnset, _Frozen):
     # quarter may be worse), None = the median (policies before 2026-12-22). With the median a model that
     # holds the clean portrait for half of the call and melts in the other half passes at any threshold.
     face_quality_stat: Literal["p25"] | None = None
+    # Judge's close-ups of the face and the eyes (0-10, mean of the worse half of the moments of a
+    # call, `livecam.judges.face_closeup`). None = not asked (policies before 2026-12-31). The sharpness floor
+    # above stays: it is cheap and catches blurred faces, but it reads grain in the irises as detail.
+    face_closeup_min: float | None = Field(default=None, ge=0.0, le=10.0)
     # Owner requirement: the companion is always visible in full body (head, shoulders, hips, knees).
     full_body_rate_min: float = Field(default=0.70, ge=0.0, le=1.0)
     body_height_ratio_min: float = Field(default=0.45, ge=0.0, le=1.0)
@@ -127,6 +131,7 @@ class GatePolicy(OmitUnset, _Frozen):
     OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset(
         {
             "face_quality_stat",
+            "face_closeup_min",
             "lip_sync_mode",
             "lip_closure_min",
             "max_freeze_s",
@@ -134,7 +139,7 @@ class GatePolicy(OmitUnset, _Frozen):
     )
 
 
-class AxisPolicy(_Frozen):
+class AxisPolicy(OmitUnset, _Frozen):
     """Axis formulas (sim/score.py fixed mode) and weights (sum 1)."""
 
     weights: dict[str, float] = Field(
@@ -143,6 +148,9 @@ class AxisPolicy(_Frozen):
     action_target: float = Field(default=0.60, gt=0.0, le=1.0)
     face_quality_lo: float = 0.50  # face_quality_rel at which the technical half of A is 0
     face_quality_hi: float = 1.00  # ... and 1
+    # Close-up score at which the face half of A is 0 and 1; None = that half is the sharpness metric above.
+    face_closeup_lo: float | None = Field(default=None, ge=0.0, le=10.0)
+    face_closeup_hi: float | None = Field(default=None, ge=0.0, le=10.0)
     missing_realism: float = Field(default=0.0, ge=0.0, le=1.0)  # fail-closed when the judge gives none
     nonrigid_lo: float = 0.0045
     nonrigid_span: float = 0.0075
@@ -152,6 +160,8 @@ class AxisPolicy(_Frozen):
     latency_min_face_rate: float = 0.5
     identity_lo: float = 0.30
     identity_span: float = 0.60
+
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"face_closeup_lo", "face_closeup_hi"})
 
     @field_validator("weights")
     @classmethod
@@ -555,7 +565,8 @@ POLICY_2026_12_29_IDLE_STOP = POLICY_2026_12_28_RAMP_ACTION.model_copy(
 # Raising it is a new policy version for a window that is not open yet, never a step that comes by itself.
 PAY_CAP: tuple[PayRampStep, ...] = (PayRampStep(after_paid_windows=0, scale=0.15),)
 
-LAUNCH_POLICY = POLICY_2026_12_29_IDLE_STOP.model_copy(
+# Announced for window 2 and replaced before that window opened: no window was decided with it.
+POLICY_2026_12_29_PAY_CAP = POLICY_2026_12_29_IDLE_STOP.model_copy(
     update={
         "version": "launch-2026-12-29-pay-cap",
         "pay": POLICY_2026_12_29_IDLE_STOP.pay.model_copy(update={"ramp": PAY_CAP}),
@@ -563,6 +574,29 @@ LAUNCH_POLICY = POLICY_2026_12_29_IDLE_STOP.model_copy(
         + " Payout cap: 15 % of every payout is paid (at most 5 % of the subnet's emission), the rest is "
         "burned; there are no automatic steps."
         " A challenger that performs no request in its first 3 judged calls is stopped and earns nothing.",
+    }
+)
+
+# Face close-ups (owner, 2026-12-31): a model with grainy, scribbled eyes got a better face score than a clean
+# one.
+LAUNCH_POLICY = POLICY_2026_12_29_PAY_CAP.model_copy(
+    update={
+        "version": "launch-2026-12-31-face-closeup",
+        "gates": POLICY_2026_12_29_PAY_CAP.gates.model_copy(update={"face_closeup_min": 4.0}),
+        "axes": POLICY_2026_12_29_PAY_CAP.axes.model_copy(
+            update={"face_closeup_lo": 3.0, "face_closeup_hi": 9.0}
+        ),
+        "pay": POLICY_2026_12_29_PAY_CAP.pay.model_copy(
+            update={
+                "record_bonus_waived_gates": (
+                    *POLICY_2026_12_29_PAY_CAP.pay.record_bonus_waived_gates,
+                    "face_closeup",
+                )
+            }
+        ),
+        "note": POLICY_2026_12_29_PAY_CAP.note
+        + " The judge also rates close-ups of the face and the eyes against the portrait (0-10): a call "
+        "needs 4.0 on average over the worse half of 8 moments, and the score is the face half of axis A.",
     }
 )
 
@@ -583,9 +617,18 @@ POLICIES: dict[str, PolicyConfig] = {
         POLICY_2026_12_28_RAMP,
         POLICY_2026_12_28_RAMP_ACTION,
         POLICY_2026_12_29_IDLE_STOP,
+        POLICY_2026_12_29_PAY_CAP,
         LAUNCH_POLICY,
     )
 }
+
+
+def axis_descriptions(policy: PolicyConfig) -> dict[str, str]:
+    """What every axis measures under `policy`."""
+    if policy.axes.face_closeup_lo is None:
+        return dict(AXIS_DESCRIPTIONS)
+    a = "visual realism: 1/2 judge realism + 1/2 judge's score of the enlarged face and eyes (0-10)"
+    return {**AXIS_DESCRIPTIONS, "A": a}
 
 
 def policy_for_window(window_id: int) -> PolicyConfig:

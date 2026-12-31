@@ -1,6 +1,6 @@
 {
   "format": "livecam-validator-manifest/1",
-  "updated": "2026-12-29",
+  "updated": "2026-12-31",
   "subnet": {
     "name": "LiveCam",
     "netuid": 136,
@@ -8,9 +8,10 @@
   },
   "principle": "A validator must run these MODELS with these versions, precisions and parameters, the pinned CV weights and the scoring policy below. WHERE they run is the operator's choice: our providers (Venice, ElevenLabs, Lium, Cloudflare R2) are only our implementation. Any provider serving the same model id/weights, or your own server, is equally valid. Models marked open_weights=false are available only as hosted APIs; the vendors that serve them are listed.",
   "policy": {
-    "version": "launch-2026-12-29-pay-cap",
-    "sha256": "098ea62439a16c45bca0ae265df278dbcdd0de8d85b547cb96420e6e0d546734",
+    "version": "launch-2026-12-31-face-closeup",
+    "sha256": "f9475a8fcd650f3cb95a83578d89dfc52335c2308e89d899ec176d43091fbf72",
     "accepted_sha256": [
+      "f9475a8fcd650f3cb95a83578d89dfc52335c2308e89d899ec176d43091fbf72",
       "098ea62439a16c45bca0ae265df278dbcdd0de8d85b547cb96420e6e0d546734",
       "cf5250e27dcd054eb71ea7d0bd6cfcf67bb11ff058fd17774cfffd931a94923a",
       "dc48b509f04bcf6014e4b940851fe8abc55ceb5bcead780b1ecbcd4dcb0eda99",
@@ -212,18 +213,20 @@
       "single_vendor": false,
       "weights_url": null,
       "precision": "n/a (closed API)",
-      "input_mode": "video (mp4 data URI, <= 39.5 s window) + text spec",
+      "input_mode": "video (mp4 data URI, <= 39.5 s window) + text spec; one image (jpeg data URI) + text for the face close-ups",
       "output": "JSON verdict (rubric v4: per-directive outcome-anchored score; action counts only scores >= 6; escalated windows take min(tier1, tier2))",
       "parameters": {
         "temperature": 0.0,
         "seed": 7,
         "response_format": "json_object",
-        "max_tokens": 16384
+        "max_tokens": 16384,
+        "face_closeup_moments": 8,
+        "face_closeup_prompt_sha256": "fbbeadd5529fc1f0227e590b00c31f7b1c9992220c5c444575fe1e9cb0c1d26b"
       },
       "api_style": "openai-chat-completions (content part type video_url)",
       "consensus": "must_match",
       "code_ref": "livecam.judges.v3:TIER2_MODEL",
-      "used_by": "livecam.judges.v3.JudgeV3Cascade",
+      "used_by": "livecam.judges.v3.JudgeV3Cascade (rubric escalations; every face close-up sheet, livecam.judges.face_closeup)",
       "key_env": "VENICE_API_KEY",
       "override_env": {
         "base_url": "LIVECAM_JUDGE_TIER2_BASE_URL",
@@ -387,6 +390,12 @@
           "allreduce_busbw_gbps": 21.25,
           "alltoall_busbw_gbps": 14.0
         }
+      },
+      "RTX 4090": {
+        "1": {
+          "matmul_tflops": 159.5,
+          "d2d_gbps": 460.0
+        }
       }
     },
     "net": {
@@ -474,7 +483,7 @@
     "doc": "docs/validators/node-providers.md",
     "sandbox": {
       "version": "sandbox-v1",
-      "note": "Miner code never runs on the rented node itself. setup.sh runs as root inside a setup container (network on) that sees only the miner's workspace (mounted at /root/sim), a copy of the validator's node bundle and harness venv ($SIM/code, $SIM/hvenv), its asset directories under /var/lib/docker/lcdata and its GPUs; the container is committed as the model image. serve.sh runs from that image as uid 10001 with --network none, --cap-drop ALL, no-new-privileges, the default seccomp profile, its own pid and IPC namespaces, a pids limit, a memory limit plus a host-side watchdog, and exactly the declared GPUs. Tapes, portraits, recordings and result files stay where no container reaches, so the harness's fault labels are the validator's own.",
+      "note": "Miner code never runs on the rented node itself. setup.sh runs as root inside a setup container (network on) that sees only the miner's workspace (mounted at /root/sim), a copy of the validator's node bundle and harness venv ($SIM/code, $SIM/hvenv), its asset directories under /var/lib/docker/lcdata and its GPUs; the container is committed as the model image. serve.sh runs from that image as uid 10001 with --network none, --cap-drop ALL, no-new-privileges, the default seccomp profile, its own pid and IPC namespaces, a pids limit, a memory limit (a share of the pod's cgroup limit, not of the machine's RAM) plus a host-side watchdog, and exactly the declared GPUs. Tapes, portraits, recordings and result files stay where no container reaches, so the harness's fault labels are the validator's own.",
       "base_image": "the node's root file system (docker import) unless the adapter declares its own image (model.json image: a mirrored docker-save tar, else a pinned pull)",
       "serve_user": "10001:10001",
       "serve_network": "none",
@@ -507,7 +516,7 @@
   },
   "costs": {
     "full_window_usd": "about 10 per 10-candidate window on rented RTX 5090 nodes (about 2 with warm nodes)",
-    "judge_usd": "about 0.0027 per judged clip, 0.08-0.15 per window",
+    "judge_usd": "about 0.0027 per judged clip + 0.007 per face close-up sheet, 0.2-0.4 per window",
     "tts_usd": "a few cents per window",
     "signer_usd": "about 5 per month (small VPS)"
   }

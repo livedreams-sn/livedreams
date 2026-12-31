@@ -60,6 +60,7 @@ from livecam.common.config import Settings
 from livecam.common.hashing import sha256_bytes, sha256_file
 from livecam.common.schemas import DirectiveLabel, PersonaPack, TapeMeta
 from livecam.judges.cascade import should_audit_window
+from livecam.judges.face_closeup import FaceCloseup, build_sheet, closeup_messages, parse_closeup
 from livecam.judges.models import (
     JUDGE_MODELS,
     ApiStyle,
@@ -598,6 +599,8 @@ class JudgeVerdict:
     windows: tuple[WindowVerdict, ...] = ()
     calls: tuple[JudgeCallV3, ...] = ()
     rubric: str = ""
+    # close-up scores of the face and the eyes (`judge_face`); None = the policy does not ask for them
+    face_closeup: FaceCloseup | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -1606,6 +1609,76 @@ class JudgeV3Cascade:
         )
 
     # ------------------------------------------------------------------ persistence / obs
+    # ------------------------------------------------------------------ face close-ups
+    def judge_face(
+        self, verdict: JudgeVerdict, *, clip: Path, portrait: Path | None, clip_id: str
+    ) -> JudgeVerdict:
+        """`verdict` with the close-up scores of the face (`livecam.judges.face_closeup`), rated by the
+        primary tier-2 model. A failure on our side (no portrait, no answer) is a judge failure."""
+        if not verdict.ok:
+            return verdict
+        try:
+            if portrait is None or not portrait.is_file():
+                raise RuntimeError("the tape has no portrait")
+            sheet = build_sheet(clip, portrait, duration_s=verdict.duration_s)
+        except Exception as exc:  # noqa: BLE001 - a local failure is a judge failure, never a miner failure
+            return replace(verdict, ok=False, error=f"face close-up: {exc}"[:300])
+        if sheet is None:
+            return replace(verdict, face_closeup=FaceCloseup(score=None))
+        messages = closeup_messages(sheet)
+        cfg, primary = self.config, self.tier2_routes[0]
+        # the same model on every route: scores of different models are not on one scale
+        routes = [r for r in self.tier2_routes if r is primary or (r.name and r.name == primary.name)]
+        calls, found, errors = list(verdict.calls), None, []
+        for route in routes:
+            try:
+                res = route.client.complete(
+                    model=route.model,
+                    messages=messages,
+                    temperature=cfg.temperature,
+                    seed=cfg.seed,
+                    max_tokens=cfg.max_tokens,
+                    json_mode=cfg.json_mode,
+                )
+            except Exception as exc:  # noqa: BLE001 - a broken client is a provider failure, try the next route
+                res = ChatResult(status="error", error=f"client error: {exc!r}"[:300])
+            found = parse_closeup(res.content, sheet, route.model) if res.has_content else None
+            error = "" if found else (res.error or f"unreadable answer: {res.content[:120]}")
+            rec = JudgeCallV3(
+                judge_call_id=f"jv3_{secrets.token_hex(8)}",
+                clip_id=clip_id,
+                window_id="face",
+                tier=2,
+                model_requested=route.model,
+                model_actual=res.model_actual or route.model,
+                provider=route.provider,
+                status=res.status,
+                parse_ok=found is not None,
+                parse_error=error[:300],
+                escalation_reason="face_closeup",
+                latency_s=res.latency_s,
+                prompt_tokens=res.prompt_tokens,
+                completion_tokens=res.completion_tokens,
+                cost_usd=call_cost_usd(
+                    route.model, res.prompt_tokens, res.completion_tokens, route.price_usd_per_mtok
+                ),
+                prompt_sha256=sha256_bytes(str(messages[0]["content"][0]["text"]).encode()),
+                clip_sha256=sha256_bytes(sheet.jpeg),
+                raw_response=res.content[: cfg.raw_response_max_chars],
+                error=res.error,
+                seed_dropped=res.seed_dropped,
+            )
+            calls.append(rec)
+            self._record(rec, ParsedV3(ok=found is not None, error=error[:300]))
+            if found is not None:
+                break
+            errors.append(f"{route.provider}/{route.model}: {error}")
+        cost = verdict.cost_usd + sum(float(c.cost_usd or 0.0) for c in calls[len(verdict.calls):])
+        if found is None:
+            error = ("face close-up: " + "; ".join(errors))[:300]
+            return replace(verdict, ok=False, error=error, calls=tuple(calls), cost_usd=cost)
+        return replace(verdict, face_closeup=found, calls=tuple(calls), cost_usd=cost)
+
     def _record(self, rec: JudgeCallV3, parsed: ParsedV3) -> None:
         if self._records_path is not None:
             line = json.dumps(asdict(rec), ensure_ascii=False)

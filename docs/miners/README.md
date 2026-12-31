@@ -15,7 +15,7 @@ At the repository root:
 
 | file | what it does | where it runs |
 |---|---|---|
-| `model.json` | `hotkey` (the SS58 address you commit from), `gpu_count` (1–8), `gpu_type`, `min_disk_gb` (required), `warmup_timeout_s`, `setup_timeout_s`, `replay_timeout_s`, optional `image`, `assets` | read by the validator |
+| `model.json` | `hotkey` (the SS58 address you commit from), `gpu_count` (1–8), `gpu_type`, `min_disk_gb` (required), `min_ram_gb` (if you need over 40 GB of RAM per GPU), `cpu_flags` (if a part of the model runs on the CPU and needs e.g. `["avx512_bf16"]`; both are used from window 2), `warmup_timeout_s`, `setup_timeout_s`, `replay_timeout_s`, optional `image`, `assets` | read by the validator |
 | `setup.sh` | installs dependencies and downloads weights (pin every revision) | setup container: root inside, **network on** |
 | `serve.sh` | loads and warms up the model, then binds `$LIVECAM_SOCKET_PATH` | serve container: uid 10001, **no network**, no capabilities |
 | anything else small | code, configs | |
@@ -24,6 +24,8 @@ Validators fetch only the **adapter files**: everything except weights/archives/
 weights in the same repo (LFS) or any pinned source and download them in `setup.sh`. The repo must be public.
 
 [`miner_kit/example_adapter`](../../miner_kit/example_adapter) is a complete adapter that passes: start from a copy.
+[`examples/joi-c1`](../../examples/joi-c1) runs a real open model (Joi C1-Avatar) on one RTX 5090 or 4090: pinned weights, a
+text encoder on the CPU, frames sent from their own thread. It shows the wiring; as it is, it does not pass.
 At most 500 adapter files and 64 MB in total.
 
 Sandbox rules (sandbox-v1, [policy §6d](../scoring-policy.md)):
@@ -189,6 +191,7 @@ A session that fails one gate scores 0 on everything. The usual reasons:
 | `frame_rate_cap` | frames sent faster than 36 per second are dropped; more than 20 % dropped fails |
 | `full_body_visible`, `judge_full_body` | head, shoulders, hips and a knee are not in view in 70 % of the frames, or the judge does not see the person from head to knees for most of the call |
 | `face_quality_vs_portrait` | the 25th percentile of 12 face samples, taken at moments you cannot know, is below 0.65 of the portrait's quality: a blurred, melting or low-resolution face for a part of the call (a clean face in the rest does not help) |
+| `face_closeup` (from window 2) | the judge compares the enlarged face and eyes with the portrait at 8 moments you cannot know, 0–10 each; the average of the worse half is below 4. Usual causes: grainy or scribbled irises, a lost pupil, features that smear in fast movements. Sharpening and upscaling do not help. Your scores and the defects are in the report card |
 | `nonrigid_face_motion`, `blinks_per_min` | the face is a moving photo |
 | `no_canned_clips` | the same footage as in one of your earlier calls |
 | `session_completed` | a crash, a wrong frame size, binary messages, or JSON over 64 KiB |
@@ -208,10 +211,33 @@ at 768p on 8× RTX 5090: 17 frames took 0.75 s instead of 0.71 s, the delay grew
 calls failed `lip_closure`, although the lips did follow the words. Leave a margin of 10 % or more: rented nodes differ
 in speed.
 
+**Answer `ready` when the first frames can follow at once.** Preparing a persona (encoding the portrait and the prompt)
+can take seconds, and the clock of `live_start` runs from the first word. You have 15 s after `session_start`: do that work
+before you send `ready`, then send the portrait as the first frame and the live picture after it.
+
+**Send frames from their own thread.** A generator that delivers 17 frames at a time and a CPU busy with the next prompt
+both cause gaps over 300 ms. Put finished frames in a queue and send them at an even 24 per second, whatever the model is
+doing. Load everything a new request needs before the call: a prompt encoder on the CPU took 1.4–2 s per request
+on a processor with AVX512-BF16 and up to 52 s without it. If you need such a processor, say so in `cpu_flags`.
+
 **Keep the delay constant, not only small.** On 4× RTX 5090 (544p) Realita was only just fast enough (0.70 s
 per 17 frames, 0.71 s needed), and its delay moved during the call. We measured 8 calls: where it moved by about 0.3 s
 the lips passed (4 of 4), where it moved by 0.6 s or more they failed (4 of 4). Start the picture at a delay you can hold for the whole call. If you still fall behind, drop
 frames at once and return to the same delay instead of catching up slowly.
+
+### When setup.sh or serve.sh stops
+
+The report names the exit code and the line that failed: `[livecam] setup.sh line 19: exit 141: ldd --version | head -1`.
+
+| Report says | Usual reason |
+|---|---|
+| `exit code 141` | `set -o pipefail` together with `cmd \| head -1` or `cmd \| grep -q`: it fails at random. Use `sed -n 1p`, or `grep` with its output sent to `/dev/null` |
+| `exit code 137` | out of RAM: use less, or declare `min_ram_gb`. The limit is 85 % of the RAM your GPUs bring, not what `free` shows |
+| `Permission denied` in serve.sh | setup.sh runs as root, serve.sh as uid 10001. Keep data in `$SIM` |
+| `node too small` | not your fault, the validator takes another node; declare the disk you really use |
+| nothing downloads in serve.sh | there is no network at serve time: fetch everything in setup.sh |
+
+`livecam miner pack` warns about the first one before you commit.
 
 ## 3. Check it locally
 
@@ -266,8 +292,8 @@ It prints (and writes to `<out>/report_card.json`) a report card with:
 
 Defaults: a 20-s (`sandbox`: 60-s) public demo tape whose persona portrait is the reference portrait (`--tapes <dir>` for your
 own tapes; the lips need a tape with words, see section 2), the RGB24 9:16 stream validators ask for, and
-`--judge mock` — an offline stand-in that scores no actions and no realism and only rejects text or QR codes
-drawn into the picture, as the real judge does. **With it `action` is always 0**: that says nothing about your model.
+`--judge mock` — an offline stand-in that scores no actions and no realism, gives every face a fixed close-up
+score of 5 and only rejects text or QR codes drawn into the picture, as the real judge does. **With it `action` is always 0**: that says nothing about your model.
 `--judge venice` runs **the judge of the real windows** and scores the actions: the same code (`livecam/judges/v3.py`; "v3" is
 the version of the cascade), the same instructions (rubric v4), models and settings. It needs `VENICE_API_KEY` in `.env`;
 leave the `LIVECAM_JUDGE_*` overrides unset. Expect the same verdict on a clear result, not on every borderline one: the
