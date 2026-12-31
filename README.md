@@ -8,9 +8,9 @@ asks for — on GPUs anyone can rent. Validators call every submitted
 model with secret scripted calls, measure the recordings and pay the best one. The winning model is what
 [LiveDreams](https://livedreams.ai) can host for its users.
 
-> **Status: mining is open.** Window 1 takes commitments until block 9,842,799, about 2026-12-31 11:54 UTC;
-> every later window closes 21,600 blocks (about 72 h) after the one before. While no model wins, the miner
-> share of emissions is burned.
+> **Status: mining is open.** Window 1 takes commitments until block 9,842,799, about 2026-12-31 15:40 UTC (the
+> block is unchanged; the chain halt of 30 December moved the time). Every later window closes 21,600 blocks
+> (about 72 h) after the one before. While no model wins, the miner share of emissions is burned.
 
 | | |
 |---|---|
