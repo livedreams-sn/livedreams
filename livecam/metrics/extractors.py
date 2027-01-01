@@ -10,7 +10,13 @@ from dataclasses import dataclass
 from livecam.common.schemas import PixelFormat
 
 BLACK_LUMA_THRESHOLD = 4.0  # mean luma <= 4/255 -> black frame
-DUP_MAE_THRESHOLD = 0.5  # mean abs pixel diff <= 0.5/255 -> near-duplicate (SSIM > 0.995 proxy)
+DUP_MAE_THRESHOLD = 0.5  # mean abs pixel diff <= 0.5/255: a repeat, unless something in the picture moved
+# A calm full-body call changes little on average (still room, small movements), and the less the higher the
+# frame rate, so the mean alone called up to 78 % of new frames repeats (window 1: two models failed for it).
+# A held frame changes nowhere: fewer than 0.02 % of the sampled points (3 of 14,400 at 720x1280) by 4 levels.
+# Live frames of the same calls change 100 points and more.
+MOVED_LEVEL = 4
+MOVED_SHARE = 0.0002
 BLEND_RESIDUAL_THRESHOLD = 0.75  # residual to linear midpoint of neighbors <= 0.75 -> interpolated
 
 
@@ -40,6 +46,14 @@ def _sample_luma(frame: bytes, width: int, height: int, pixfmt: PixelFormat, str
         (frame[i] * 77 + frame[i + 1] * 150 + frame[i + 2] * 29) >> 8
         for i in range(0, limit - 2, stride * 3)
     ]
+
+
+def _is_repeat(cur: Sequence[int], prev: Sequence[int], mean_diff: float) -> bool:
+    """Is `cur` the frame `prev` again (bit-identical or with invisible noise), not a small movement?"""
+    if mean_diff > DUP_MAE_THRESHOLD:
+        return False
+    moved = sum(1 for a, b in zip(cur, prev, strict=True) if abs(a - b) >= MOVED_LEVEL)
+    return moved < max(1, round(MOVED_SHARE * len(cur)))
 
 
 class FrameStatsAccumulator:
@@ -78,7 +92,7 @@ class FrameStatsAccumulator:
                 diff = sum(abs(a - b) for a, b in zip(cur, prev, strict=True)) / len(cur)
                 self._mae_sum += diff
                 self._mae_n += 1
-                if diff <= DUP_MAE_THRESHOLD:
+                if _is_repeat(cur, prev, diff):
                     self._dup += 1
                     self._cur_dup_run += 1
                     self._max_dup_run = max(self._max_dup_run, self._cur_dup_run)

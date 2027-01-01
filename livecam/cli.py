@@ -729,6 +729,57 @@ def window_auto(
         raise typer.Exit(code=1)
 
 
+@window_app.command("publish-calls")
+def window_publish_calls(
+    window: Annotated[int, typer.Option("--window", help="Published window.")],
+    out: Annotated[
+        Path | None, typer.Option("--out", help="Write the files here instead of the public bucket.")
+    ] = None,
+    card: Annotated[
+        list[Path] | None, typer.Option("--card", help="Report card file (default: the published ones).")
+    ] = None,
+    run_dir: Annotated[
+        Path | None, typer.Option("--run-dir", help="The window's working directory (default: <state>).")
+    ] = None,
+    tapes: Annotated[
+        list[Path] | None, typer.Option("--tapes", help="Directories with the window's calls.")
+    ] = None,
+    bundle_sha256: Annotated[str, typer.Option("--bundle-sha256", help="Default: of latest.json.")] = "",
+    namespace: Annotated[str | None, typer.Option("--namespace", help="Non-production namespace.")] = None,
+) -> None:
+    """Publish the recorded calls of a window for the miners' page (`window auto` does it by itself)."""
+    from livecam.publish.calls import publish_calls, published_cards
+    from livecam.publish.report_cards import MinerReportCard
+    from livecam.scheduler.chain_loop import latest_key
+    from livecam.storage.store import LocalFSStore, ObjectStore, make_object_store
+
+    settings = load_settings()
+    base = settings.state_dir / "windows"
+    work = run_dir or base / f"w{window}-out"
+    if not work.is_dir():
+        raise typer.BadParameter(f"no working files of window {window}: {work}")
+    public = None if out is not None and card else make_object_store(
+        settings, bucket_kind="public", backend_override="r2"
+    )  # fmt: skip
+    store: ObjectStore | None = LocalFSStore(out) if out is not None else public
+    assert store is not None
+    if card:
+        cards = [MinerReportCard.model_validate_json(p.read_text(encoding="utf-8")) for p in card]
+    else:
+        assert public is not None
+        cards = published_cards(public, window, namespace)
+        latest = json.loads(public.get_bytes(latest_key(namespace)))
+        if not bundle_sha256 and latest.get("window_id") == window:
+            bundle_sha256 = str(latest.get("bundle_sha256", ""))
+    done = publish_calls(
+        store, cards, window_id=window, run_dir=work, bundle_sha256=bundle_sha256, namespace=namespace,
+        tape_roots=[*(tapes or ()), base / f"w{window}", work / "work"],
+    )  # fmt: skip
+    typer.echo(json.dumps({"window_id": window, **done.as_dict()}, indent=2))
+    if done.errors:
+        raise typer.Exit(code=1)
+
+
 @window_app.command("queue")
 def window_queue(
     validator_hotkey: Annotated[str, typer.Option("--validator-hotkey", envvar="LIVECAM_PRIMARY_HOTKEY")],
@@ -764,6 +815,31 @@ def window_queue(
         body = publish_queue(cfg, chain=chain, store=store)
     counts = {k: len(body[k]) for k in ("commitments", "invalid_commitments")}
     typer.echo(json.dumps({k: body[k] for k in ("updated_at", "block", "open_window")} | counts))
+
+
+@window_app.command("requeue")
+def window_requeue(
+    hotkey: Annotated[str, typer.Argument(help="Hotkey of the model to evaluate again.")],
+    reason: Annotated[str, typer.Option("--reason", help="Public, in English: what went wrong on our side.")],
+    validator_hotkey: Annotated[str, typer.Option("--validator-hotkey", envvar="LIVECAM_PRIMARY_HOTKEY")],
+    first: Annotated[bool, typer.Option("--first", help="It would have won: meets the king first.")] = False,
+    execute: Annotated[bool, typer.Option("--execute", help="Write the state (default: dry run).")] = False,
+    netuid: Annotated[int | None, typer.Option("--netuid")] = None,
+) -> None:
+    """Undo a verdict that was our own mistake: the model is evaluated again in the next window."""
+    from livecam.scheduler.chain_loop import LoopConfig, requeue
+
+    settings = load_settings()
+    state = settings.state_dir
+    cfg = LoopConfig(
+        state_dir=state / "chain_loop", runs_root=state / "windows", models_root=state / "models",
+        netuid=netuid if netuid is not None else settings.netuid, validator_hotkey=validator_hotkey,
+    )  # fmt: skip
+    try:
+        done = requeue(cfg, hotkey, reason=reason, first=first, execute=execute)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(json.dumps(done, indent=2))
 
 
 @window_app.command("run")

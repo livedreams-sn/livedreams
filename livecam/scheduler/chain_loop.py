@@ -22,7 +22,8 @@ One pass (`run_once`, run hourly by `livecam window auto` / livecam-chainloop.ti
 6. the window runs (`run_window_from_config`: sandboxed Lium evaluation, judge, decision, audit, publish);
 7. the state takes the decision: the new ladder, record, payout, duel cooldowns; evaluated challengers are
    done for good (one artifact per hotkey), challengers the window could not run or judge stay pending;
-   `windows/W/intake.json` publishes who was considered, rejected or carried over and why. A failed upload of
+   `windows/W/intake.json` publishes who was considered, rejected or carried over and why, and
+   `windows/W/calls/` the recorded calls (`livecam.publish.calls`). A failed upload of
    the intake or of `windows/latest.json` is repeated by the next pass.
 
 A window with nobody to evaluate publishes an empty bundle (everything burned) when the last one still pays
@@ -66,6 +67,7 @@ from livecam.miner.adapter_repo import (
 )
 from livecam.obs.indexer import IndexedCommitment, IndexedNeuron
 from livecam.publish.bundle import BundleVerificationResult, derive_window_seed, make_seed_commitment
+from livecam.publish.calls import calls_complete, publish_calls, published_cards
 from livecam.publish.launch_bundle import (
     build_launch_bundle,
     publish_launch_window,
@@ -382,6 +384,39 @@ def take_commitments(
         rec = _record_from_commit(c, coldkeys[c.hotkey])
         if rec is not None:
             state.candidates[c.hotkey] = rec
+
+
+def requeue(cfg: LoopConfig, hotkey: str, *, reason: str, first: bool, execute: bool) -> dict[str, Any]:
+    """Put a model back in the queue after a verdict that was our own mistake, without a new commitment.
+
+    The published window stays as it is (its hash is on chain); the model is evaluated again in the next
+    one. `first`: it would have won, so it meets the king before the new commitments (`priority`). The reason
+    is public (`windows/queue.json`)."""
+    if not reason.strip():
+        raise ValueError("a reason is needed: the miner reads it in the public queue")
+    with _lock(cfg.state_dir / "chain_loop.lock"):
+        state = LoopState.load(
+            cfg.state_path, netuid=cfg.netuid, window_blocks=cfg.window_blocks,
+            first_block=cfg.first_window_block,
+        )  # fmt: skip
+        rec = state.candidates.get(hotkey)
+        if rec is None:
+            raise ValueError(f"{hotkey} is not in the validator's state")
+        if hotkey in (state.ladder.king, state.ladder.prev_king, state.ladder.prev_prev_king):
+            raise ValueError(f"{hotkey} holds a paid place and is evaluated anyway")
+        if rec.status not in ("evaluated", "held", "rejected"):
+            raise ValueError(f"{hotkey} is {rec.status}: nothing to undo")
+        before = {"status": rec.status, "outcome": rec.outcome, "reason": rec.reason}
+        rec.status, rec.priority, rec.reason = "pending", first, reason.strip()[:300]
+        rec.attempts = rec.judge_failures = rec.fetch_failures = 0
+        if execute:
+            state.save(cfg.state_path)
+    return {
+        "hotkey": hotkey,
+        "before": before,
+        "after": {"status": rec.status, "priority": rec.priority, "reason": rec.reason},
+        "saved": execute,
+    }
 
 
 def _under_fair_rules(rec: CandidateRecord, cfg: LoopConfig) -> bool:
@@ -898,6 +933,29 @@ def publish_pointers(cfg: LoopConfig, state: LoopState, store: ObjectStore) -> N
         state.save(cfg.state_path)
 
 
+def publish_window_calls(cfg: LoopConfig, state: LoopState, store: ObjectStore) -> dict[str, Any]:
+    """Publish the call videos of finished windows whose working files are still here (`publish.calls`). What
+    is missing is read from the bucket, not from the state: a failed upload is repeated by the next pass."""
+    out: dict[str, Any] = {}
+    for key, rec in sorted(state.windows.items(), key=lambda kv: int(kv[0])):
+        run_dir = cfg.runs_root / f"w{key}-out"
+        if rec.status != "done" or not rec.bundle_sha256 or not run_dir.is_dir():
+            continue
+        if calls_complete(store, int(key), rec.bundle_sha256, cfg.namespace):
+            continue
+        done = publish_calls(
+            store,
+            published_cards(store, int(key), cfg.namespace),
+            window_id=int(key),
+            run_dir=run_dir,
+            tape_roots=[cfg.runs_root / f"w{key}", run_dir / "work"],
+            bundle_sha256=rec.bundle_sha256,
+            namespace=cfg.namespace,
+        )
+        out[key] = done.as_dict()
+    return out
+
+
 @dataclass(frozen=True)
 class EmptyWindowResult:
     """A window without candidates: same fields as an orchestrated one, nothing evaluated."""
@@ -969,6 +1027,7 @@ def run_once(
         block = chain.current_block()
         w = target_window(block, cfg)
         warnings: list[str] = []
+        calls: dict[str, Any] = {}
         if execute and public_store is not None:
             for what, publish in (
                 ("window pointers", lambda: publish_pointers(cfg, state, public_store)),
@@ -983,7 +1042,10 @@ def run_once(
                     publish()
                 except Exception as exc:  # the next pass repeats it; never a reason to skip a window
                     warnings.append(f"{what} not published: {type(exc).__name__}: {exc}"[:300])
+            calls = _publish_calls(cfg, state, public_store, warnings)
         extra: dict[str, Any] = {"warnings": warnings} if warnings else {}
+        if calls:
+            extra["calls"] = calls
         if w < cfg.first_window or (state.last_window_done is not None and w <= state.last_window_done):
             return PassSummary(
                 "up_to_date", w, {"block": block, "last_window_done": state.last_window_done, **extra}
@@ -1133,6 +1195,17 @@ def prune_runs(cfg: LoopConfig, state: LoopState) -> list[str]:
     return removed
 
 
+def _publish_calls(
+    cfg: LoopConfig, state: LoopState, store: ObjectStore, warnings: list[str]
+) -> dict[str, Any]:
+    """The videos explain a decision, they are no part of it: a failure is a warning and tried again."""
+    try:
+        return publish_window_calls(cfg, state, store)
+    except Exception as exc:
+        warnings.append(f"call videos not published: {type(exc).__name__}: {exc}"[:300])
+        return {}
+
+
 def _finish(
     cfg: LoopConfig, state: LoopState, store: ObjectStore | None, summary: PassSummary
 ) -> PassSummary:
@@ -1143,6 +1216,11 @@ def _finish(
             summary.detail.setdefault("warnings", []).append(
                 f"window pointers not published: {type(exc).__name__}: {exc}"[:300]
             )
+        warnings: list[str] = []
+        if calls := _publish_calls(cfg, state, store, warnings):
+            summary.detail["calls"] = {**summary.detail.get("calls", {}), **calls}
+        if warnings:
+            summary.detail.setdefault("warnings", []).extend(warnings)
         if removed := prune_runs(cfg, state):
             summary.detail["pruned"] = removed
     return summary

@@ -13,7 +13,10 @@ Chosen by the judge bench (`sim/judge_bench/REPORT.md`, 2026-12-19; prototype `s
   0 not attempted) with category rules (undress / caress / masturbate / pose), each directive judged only
   in its own window (its start -> the next directive's start), and the action axis credits a directive only
   when its outcome was achieved: action = mean(score if score >= 6 else 0) / 10. On an escalated window a
-  directive's final score is min(tier 1, tier 2): a credited outcome must be seen by both judges.
+  directive's final score is min(tier 1, tier 2) when both judges credit it or both do not; when one credits
+  it and the other does not, the next tier-2 route votes and the middle of the three scores counts (2 of 3).
+  Window 1 (2026-12-31): tier 1 alone denied the credit for 19 outcomes tier 2 saw, 11 of them plain
+  gestures (three fingers, a nod, a kiss).
 * Escalation to tier 2 (per judged window): tier-1 error / unparsed answer, any directive act_score >= 3,
   tier-1 visual accept (positive outcomes for the miner are confirmed by the closed tier-2 model, so a
   white-box attack on the open-weight tier 1 alone cannot pass a clip), king/challenger disagreement, a
@@ -99,7 +102,13 @@ from livecam.judges.rubric_v4 import (
 from livecam.judges.venice import OPENROUTER_CHAT_URL, VENICE_CHAT_URL
 from livecam.obs.logger import ObsLogger
 
+# Added to the note of a request the second judge credited and the first one did not; miners read it.
+BOTH_JUDGES = "(The first judge gave {:g} of 10: a request counts only when both judges see it.)"
+THREE_JUDGES = "(The judges gave {:g}, {:g} and {:g} of 10: the middle score counts.)"
+
 __all__ = [
+    "BOTH_JUDGES",
+    "THREE_JUDGES",
     "MAX_JUDGE_CLIP_S",
     "TIER1_MODEL",
     "TIER2_FALLBACK_MODEL",
@@ -563,6 +572,7 @@ class WindowVerdict:
     tiebreak_visual_accept: bool | None = None
     final_model: str = ""
     final: ParsedV3 | None = None
+    credit_tiebreak_model: str = ""  # third judge asked because tier 1 and tier 2 disagreed on a credit
 
 
 @dataclass(frozen=True)
@@ -635,6 +645,10 @@ class JudgeV3Config:
     # of each directive is min(tier-1 score, tier-2 score) when tier 1 answered (w9301 re-judge: Gemini
     # credited 3 outcomes that tier 1 and a frame review did not see). An unparsed tier 1 leaves tier 2 alone.
     credit_requires_agreement: bool = True
+    # ...except that when one of them credits a directive (>= performed_min) and the other does not, the next
+    # tier-2 route votes and the middle score counts: a credit still needs two judges, but the weaker open
+    # tier 1 alone can no longer deny an outcome two closed judges saw (window 1: 19 such denials)
+    tiebreak_on_credit_disagreement: bool = True
     performed_min: float = 6.0
     anatomy_min: float = 4.0
     artifacts_min: float = 3.0
@@ -829,6 +843,52 @@ def _merge_tiebreak_gates(scores_src: ParsedV3, gates_src: ParsedV3) -> ParsedV3
     )
 
 
+def _credit_disputed(final: ParsedV3, tier1: ParsedV3, performed_min: float) -> bool:
+    """True when tier 1 and the final tier-2 answer disagree on whether any directive earns credit."""
+    t1 = {x.id: x.score for x in tier1.directives}
+    for x in final.directives:
+        other = t1.get(x.id)
+        if other is None or x.score is None:
+            continue
+        if (other >= performed_min) != (x.score >= performed_min):
+            return True
+    return False
+
+
+def _majority_scores(final: ParsedV3, tier1: ParsedV3, third: ParsedV3, performed_min: float) -> ParsedV3:
+    """min(tier 1, tier 2) where they agree on the credit; where they do not, the middle of the three scores
+    with the note of the judge that gave it (gates are untouched)."""
+    t1 = {x.id: x for x in tier1.directives}
+    t3 = {x.id: x for x in third.directives}
+    agreed = {x.id: x for x in _agreed_scores(final, tier1, performed_min).directives}
+    out: list[DirectiveScore] = []
+    for x in final.directives:
+        a, c = t1.get(x.id), t3.get(x.id)
+        if (
+            a is None
+            or c is None
+            or a.score is None
+            or c.score is None
+            or x.score is None
+            or (a.score >= performed_min) == (x.score >= performed_min)
+        ):
+            out.append(agreed[x.id])
+            continue
+        mid = sorted((a.score, x.score, c.score))[1]
+        src = x if x.score == mid else (c if c.score == mid else a)
+        out.append(
+            replace(
+                x,
+                score=mid,
+                performed=mid >= performed_min,
+                outcome_visible=mid >= performed_min,
+                t_observed=src.t_observed,
+                note=f"{src.note} {THREE_JUDGES.format(a.score, x.score, c.score)}"[:400],
+            )
+        )
+    return replace(final, directives=tuple(out))
+
+
 def _agreed_scores(final: ParsedV3, tier1: ParsedV3, performed_min: float) -> ParsedV3:
     """Directive scores that both judges support: min(final, tier 1) per directive (gates are untouched)."""
     t1 = {x.id: x for x in tier1.directives}
@@ -846,7 +906,7 @@ def _agreed_scores(final: ParsedV3, tier1: ParsedV3, performed_min: float) -> Pa
                 outcome_visible=bool(x.outcome_visible) and bool(other.outcome_visible)
                 if x.outcome_visible is not None
                 else other.outcome_visible,
-                note=f"{x.note} [tier 1 scored {other.score:g}: credit needs both judges]"[:400],
+                note=f"{x.note} {BOTH_JUDGES.format(other.score)}"[:400],
             )
         )
     return replace(final, directives=tuple(out))
@@ -1391,6 +1451,8 @@ class JudgeV3Cascade:
             t2_va = va(p2)
             final, final_model = p2, route.model
             tb_model, tb_va = "", None
+            third: ParsedV3 | None = None
+            credit_tb = ""
             if cfg.tiebreak_on_gate_disagreement and t1_va is not None and t1_va != t2_va:
                 # single-model gate errors happen (bench validation: a false overlay flag, a missed thigh-up
                 # crop): a third judge breaks the tie on the visual gate (2-of-3 majority), while directive
@@ -1400,13 +1462,29 @@ class JudgeV3Cascade:
                         continue  # the same model on another provider is not a third opinion
                     p3 = self._call(st, tb_route, 2, f"{reason}+tiebreak", clip_id)
                     if p3.ok:
+                        third = p3
                         tb_model, tb_va = tb_route.model, va(p3)
                         if tb_va == t1_va:
                             final = _merge_tiebreak_gates(p2, p3)
                             final_model = tb_route.model
                         break
             if cfg.credit_requires_agreement and p1.ok:
-                final = _agreed_scores(final, p1, cfg.performed_min)
+                if cfg.tiebreak_on_credit_disagreement and _credit_disputed(final, p1, cfg.performed_min):
+                    if third is None:
+                        for tb_route in self.tier2_routes[idx + 1 :]:
+                            if tb_route.name and tb_route.name == route.name:
+                                continue  # the same model on another provider is not a third opinion
+                            p3 = self._call(st, tb_route, 2, f"{reason}+credit_tiebreak", clip_id)
+                            if p3.ok:
+                                third, credit_tb = p3, tb_route.model
+                            break
+                    else:
+                        credit_tb = tb_model
+                final = (
+                    _majority_scores(final, p1, third, cfg.performed_min)
+                    if credit_tb and third is not None
+                    else _agreed_scores(final, p1, cfg.performed_min)
+                )
             self._log_escalation(clip_id, window, reason, t1_va, t2_va, route.model)
             return (
                 WindowVerdict(
@@ -1424,6 +1502,7 @@ class JudgeV3Cascade:
                     tiebreak_visual_accept=tb_va,
                     final_model=final_model,
                     final=final,
+                    credit_tiebreak_model=credit_tb,
                 ),
                 st.calls,
             )

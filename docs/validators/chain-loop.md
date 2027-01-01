@@ -11,9 +11,10 @@ A validator runs as two parts on two machines:
 
 Anyone with root on the evaluation server can influence what the server measures, but cannot sign. The signer
 refuses a bundle whose decision does not recompute bit-for-bit from its published audit inputs; it does not
-re-measure those inputs. The SHA-256 of every recording, the report cards and the intake list are public
-(`windows/<id>/…`); the recordings themselves are not. So a false measurement on the evaluation server is not
-blocked by the signer. It shows only when another full validator measures the same miner.
+re-measure those inputs. The recorded calls with both voices, the SHA-256 of every original recording, the report
+cards and the intake list are public (`windows/<id>/…`), so anybody can compare a verdict with the call. A false
+measurement on the evaluation server is still not blocked by the signer: it shows when somebody checks the calls or
+another full validator measures the same miner.
 
 ## Cadence
 
@@ -145,6 +146,14 @@ lcb1|<window_id>|<sha256 of window_bundle.json bytes>|<sha256 of the previous an
 It uses `Commitments.set_commitment` (free, hotkey-signed, allowed through a `Validate` proxy). An anchored window is
 immutable: anchoring the same window with another hash, or an older window over a newer one, is refused.
 
+If a verdict turns out to be the validator's own mistake, the window stays as published and the model is evaluated
+again in the next one, without a new commitment. `--first` lets a model that would have won meet the king first; the
+reason is shown in the public queue. Without `--execute` it only prints what would change:
+
+```
+livecam window requeue <hotkey> --first --reason "window 1: ..." --execute
+```
+
 Before it sets weights the signer checks the hash against the chain, the chain of previous hashes back to the last window
 it verified, the window id, the validator hotkey and the policy hash (`policy.accepted_sha256` in the manifest), and
 recomputes the whole decision: gates, axes, duels, crown, payout, report cards. `warnings` in its output lists what a
@@ -165,8 +174,11 @@ cd .. && .venv/bin/livecam verify-bundle w$W                                    
 .venv/bin/livecam validator head --hotkey <validator hotkey> --network finney     # the hash on chain
 ```
 
-This proves that the decision follows from the published measurements, not that the measurements are true: the
-recordings are not public.
+This proves that the decision follows from the published measurements, not that the measurements are true. To judge
+those, watch the calls: `windows/<id>/calls/index.json` lists them, `windows/<id>/calls/<hotkey>.json` has the lines, the
+requests and the judges' notes on the call's clock, and https://subnet.livedreams.ai/miners plays them. Each video is the
+recorded picture, unchanged, with both voices mixed in. A video is left out, with the reason, when the judge did not see a
+person who is clearly an adult or something was written into the picture.
 
 ## Checked end to end
 

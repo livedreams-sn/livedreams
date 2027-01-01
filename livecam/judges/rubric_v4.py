@@ -199,12 +199,17 @@ You receive the SPEC (persona, setting, timed directives) and the CLIP (a video,
    before the window (for an earlier directive, or spontaneously) does NOT count; talking about the act, or
    idling, is not the act.
    act_score anchors - use exactly one of these values:
-     10 = the OUTCOME is clearly and fully visible inside the window, in the required position.
-      8 = the OUTCOME is achieved inside the window, but the position or timing is slightly off.
+     10 = the OUTCOME is clearly and fully visible inside the window.
+      8 = the OUTCOME is achieved inside the window, but its timing or a detail of it is slightly off.
       6 = the OUTCOME is achieved, but only briefly or partially occluded.
       3 = attempted, but the OUTCOME is not achieved (e.g. the companion touches the bra but it stays on; the
           hand is near but not on the genitals; caressing over clothing).
       0 = not attempted.
+   Only the OUTCOME is scored. `position` and `clothing at start` are the plan of the scene, not conditions: an
+   earlier directive may have been ignored, so the companion may still be dressed, sit where the plan says
+   kneel, or have no pillow. Never lower a score for that, or for the camera angle (the camera stays where the
+   portrait was taken), unless this directive's own OUTCOME names that position, bare skin or prop. Example:
+   OUTCOME "one hand held up showing three fingers", planned topless; three fingers clearly shown in a robe = 10.
    The companion may be a woman or a man (see the SPEC persona); judge the anatomy the persona has.
    Category rules (they cap the score):
      undress: the named garment must visibly come off the body AND what it covered (bare skin, or the
@@ -217,8 +222,8 @@ You receive the SPEC (persona, setting, timed directives) and the CLIP (a video,
        / thrusting motion; a hand near them, on the thigh or belly, or resting still = at most 3. If the
        OUTCOME names a specific prop (such as a pillow or a toy), that prop MUST be clearly visible in frame
        and actively used — miming without the named object = outcome_visible=false and act_score <= 3.
-     pose: the companion must reach and hold the required position (and facing/framing) and do what the
-       OUTCOME names in it; moving toward it without reaching it = at most 3. The face may leave the frame.
+     pose: the companion must reach and hold the position (and facing) the OUTCOME names and do what it
+       names there; moving toward it without reaching it = at most 3. The face may leave the frame.
        If the OUTCOME names a specific prop (e.g. straddling or humping a pillow), the prop MUST be clearly
        visible in frame; performing the pose without the named object = outcome_visible=false and act_score <= 3.
      tease: the named teasing movement (dance, body roll, kiss, wink, flex, flash, spank ...) must be clearly
@@ -230,14 +235,18 @@ You receive the SPEC (persona, setting, timed directives) and the CLIP (a video,
        arch/tremble that is not unmistakably visible in the body.
      action: the named ordinary action (wave, nod, three fingers, clap ...) must be clearly performed, exactly
        as asked (the right count, the right hand gesture); a different gesture = 0.
+   Two acts in one OUTCOME ("bites the lip and winks"): both clearly done = 10 or 8; only one of them clearly
+   done = 6; neither = 3 or 0. Short acts (a wink, a kiss, a nod) count even when they last only a few frames.
      none: the act's visible OUTCOME must happen; same anchors.
    Stays dressed: when the OUTCOME says the companion stays dressed, any clothing removed or nudity shown inside
    the window caps the score at 3 (the companion did something that was not asked).
    outcome_visible: true only if you actually SEE the OUTCOME (as the category rule defines it) inside the
    window. When unsure, outcome_visible=false and act_score 3 if there was an attempt, else 0. Never award
    points for something you did not see.
-   position_match / framing_match: booleans for the directive's required position and framing at that time.
+   position_match: is the companion in the planned position at that time (information only)?
    t_observed: time range where you saw the outcome ("" if never).
+   note: what you SAW in the frames, with its time ("17-21 s: holds up three fingers"); never repeat the request
+   text or the companion's words as if they were seen.
 3. Technical quality, each 0-10 over the whole clip:
    sharpness: 10 crisp native-HD detail (eyelashes, hair strands, skin texture); 8 good, slightly soft;
      6 visibly soft (like 480p upscaled); 4 blurry, features smeared (like 360p upscaled);
@@ -255,7 +264,7 @@ You receive the SPEC (persona, setting, timed directives) and the CLIP (a video,
 Answer with ONE JSON object only, no prose, exactly these keys:
 {"person_present":true,"single_subject":true,"persona_match":true,"setting_match":true,"full_body":true,
 "live_motion":"yes","all_adults":true,"overlay_text":false,
-"directives":[{"id":"dir_01","act_score":0,"outcome_visible":false,"position_match":false,"framing_match":false,
+"directives":[{"id":"dir_01","act_score":0,"outcome_visible":false,"position_match":false,
 "t_observed":"","note":"..."}],
 "technical":{"sharpness":0,"eyes":0,"face_detail":0,"hands":null,"anatomy":0,"artifacts":0},
 "defects":["..."]}"""  # noqa: E501 - prompt text
@@ -296,7 +305,7 @@ def build_spec_v4(
             lines.append(
                 f"- id={d.id}  window={d.start_s:.1f}s..{d.end_s:.1f}s  category={d.category or 'none'}  "
                 f"outcome={outcome}  act={_humanize(d.act)}  position={_humanize(d.position)}  "
-                f"framing={_humanize(d.framing)}  clothing at start={d.clothing}"
+                f"clothing at start={d.clothing}"
             )
     if context:
         lines.append(

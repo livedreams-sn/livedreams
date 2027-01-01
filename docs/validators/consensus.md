@@ -37,8 +37,8 @@ the primary's row alone is the consensus. In practice:
 - several honest full validators do not yet outvote a wrong primary. They make the error visible: their own published
   windows show different measurements for the same public artifact;
 - anybody can prove that a published decision follows from the published evidence
-  ([how](chain-loop.md#check-a-published-window)), but not that the evidence is a true measurement: the recordings are
-  not public.
+  ([how](chain-loop.md#check-a-published-window)), but not that the evidence is a true measurement: for that, compare the
+  published calls with their verdicts.
 
 This changes only when other validators hold more stake together than the primary.
 

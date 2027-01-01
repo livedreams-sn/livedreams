@@ -1,6 +1,7 @@
 """Download the big files in parallel to where turbo_assets.download() looks for them (same repo, revision, hash
 checks happen in the installer afterwards)."""
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -27,6 +28,15 @@ for key in [*t.groups("upload", profile), "gguf"]:
             jobs.append((t.H3_REPO, t.H3_REV, t.SHARD if name == t.VISION else "text_encoder/" + Path(name).name))
 jobs = sorted(set(jobs))
 print("prefetch", len(jobs), "files", flush=True)
+
+
+def fetch(job):
+    """One line per finished file with its speed: a slow node or a hung download shows in the setup log."""
+    began = time.monotonic()
+    path = t.download(*job)
+    took, mb = max(time.monotonic() - began, 0.1), path.stat().st_size / 1e6
+    print(f"{time.strftime('%H:%M:%S')} have {path.name}: {mb:.0f} MB in {took:.0f} s, {mb / took:.0f} MB/s", flush=True)
+
+
 with ThreadPoolExecutor(5) as ex:
-    for r in ex.map(lambda j: t.download(*j), jobs):
-        print("have", r.name, flush=True)
+    list(ex.map(fetch, jobs))

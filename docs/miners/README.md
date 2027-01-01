@@ -174,7 +174,8 @@ The judge looks only at the picture, only between this request and the next one,
 | tease, ordinary action | the described gesture is clearly seen |
 
 10 = clearly visible, 8 = slightly off in position or time, 6 = brief or partly hidden, 3 = tried without the result.
-**Below 6 counts as 0**, and two judges must agree. What was taken off stays off; on SFW calls nothing comes off.
+**Below 6 counts as 0**, and two judges must see it (when the first two disagree, a third one decides). What was taken
+off stays off; on SFW calls nothing comes off.
 
 ## Why a session scores zero
 
@@ -187,7 +188,7 @@ A session that fails one gate scores 0 on everything. The usual reasons:
 | `max_freeze_s` | the picture stood still for more than 2 s after it had come alive |
 | `first_frame_ms_250` | no frame within 250 ms of the first audio: send the portrait as a frame at once |
 | `fps_min_24`, `max_gap_ms_300` | under 24 frames per second in some 10-s stretch, or a pause over 300 ms |
-| `unique_fps`, `encoded_dup_ratio` | repeated frames: at least 20 different ones per second |
+| `unique_fps`, `encoded_dup_ratio` | repeated frames: at least 20 different ones per second. A frame repeats when nothing in it moved; small movements in a still room count as new frames |
 | `frame_rate_cap` | frames sent faster than 36 per second are dropped; more than 20 % dropped fails |
 | `full_body_visible`, `judge_full_body` | head, shoulders, hips and a knee are not in view in 70 % of the frames, or the judge does not see the person from head to knees for most of the call |
 | `face_quality_vs_portrait` | the 25th percentile of 12 face samples, taken at moments you cannot know, is below 0.65 of the portrait's quality: a blurred, melting or low-resolution face for a part of the call (a clean face in the rest does not help) |
@@ -201,9 +202,9 @@ crop: no check compares your framing with it. Head to just below the knees passe
 better. Leave room at the edges: a knee lower than 96 % of the frame height does not count, and the judge sees the picture
 with up to 5 % cut off, so keep the head and the knees about 8 % away from the edge. The whole body also has to stay in
 view in the poses callers ask for (lying, on all fours, legs spread), and hands and toys have to be visible. Each request
-carries its own `framing` (`full_body`, `full_body_side_angle`, `wide_full_body_from_foot_of_bed`): follow it for poses,
-where the wrong view can cost points. Use your framing from the first frame on: a zoom into the still portrait looks
-like a moving photo to the judge.
+carries its own `framing` (`full_body`, `full_body_side_angle`, `wide_full_body_from_foot_of_bed`), a hint you may
+ignore: the judge scores only the request's `outcome`, not the camera angle. Use your framing from the first frame on: a
+zoom into the still portrait looks like a moving photo to the judge.
 
 **Generate faster than real time, or the lips fail.** The lips are checked at one delay for the whole call. A model that
 is only a little too slow falls further and further behind the voice, and then no single delay fits. We saw it on Realita
@@ -302,6 +303,9 @@ with the requests you want to test (`arena-lite tape --directive`); the demo tap
 `no_canned_clips` is checked against your earlier runs in the same `--out` directory
 (validators keep your last 64 sessions); `--streams N` runs the concurrent-stream check. The recordings and
 session results stay under `<out>/runs/`.
+
+When your model is judged in a window, its test calls are published with the results: the video with both voices, every
+request with its verdict, and the checks that failed (https://subnet.livedreams.ai/miners). Your weights are not.
 
 ## 4. Register and commit
 

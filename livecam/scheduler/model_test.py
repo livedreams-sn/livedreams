@@ -324,6 +324,10 @@ def run_model_test(
         raise AdapterError("; ".join(src.problems))
     if (need := MinerAdapter.from_dir(src.directory).reserve_usd(pinned=bool(nodes))) > budget_usd:
         raise ModelTestError(f"one run may cost up to ${need:.2f} (its time limits): raise --budget-usd")
+    if 2 * need > budget_usd:  # each run reserves its worst case, so a repeat may be refused
+        src.advice.append(
+            f"--budget-usd {budget_usd:g} may not cover a repeat on another machine: {2 * need:.0f} does"
+        )
     if not list(tapes.glob("*/tape.json")):
         raise ModelTestError(f"no test calls in {tapes} (livecam tapes generate, or --tapes)")
     os.environ.update(dev_buckets(os.environ))

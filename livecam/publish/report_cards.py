@@ -21,7 +21,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from livecam.scoring.inputs import FaceCloseupRecord
+from livecam.scoring.inputs import AnalysisRecord, FaceCloseupRecord
 from livecam.scoring.launch import (
     Aggregate,
     CandidateRecord,
@@ -417,7 +417,7 @@ def session_report_lines(
                 face_closeup=j.face_closeup if j is not None else None,
                 full_body_rate=a.full_body_rate if a else None,
                 body_height_ratio=a.body_height_ratio if a else None,
-                av_lag_ms=a.av_lag_ms if a else None,
+                av_lag_ms=scored_lag_ms(a, ctx.policy) if a else None,
                 unique_fps=a.unique_fps if a else None,
                 dup_ratio=a.dup_ratio if a else None,
                 lip_sync_corr=a.lip_sync_corr if a else None,
@@ -453,6 +453,12 @@ def _cell(text: str) -> str:
     return " ".join(text.split()).replace("|", "/").replace("<", "(").replace(">", ")")
 
 
+def scored_lag_ms(a: AnalysisRecord, policy: PolicyConfig) -> float | None:
+    """The speech-to-lips delay the gate and the latency axis use. The other estimate (`av_lag_ms` in closure
+    mode) jumps to seconds that nobody sees on calls whose lips are fine, so it must not reach a miner."""
+    return a.lip_closure_lag_ms if policy.gates.lip_sync_mode == "closure" else a.av_lag_ms
+
+
 def build_report_card(
     *,
     ctx: DecisionContext,
@@ -467,7 +473,7 @@ def build_report_card(
     every = ctx.aggregate(rec, {"screen", "duel", "confirm", "replica"}, 0.0)
     analyses = [ev.analysis for ev in rec.sessions if ev.analysis is not None]
     closeups = [ev.judge.face_closeup for ev in rec.sessions if ev.judge and ev.judge.face_closeup]
-    lags = [x.av_lag_ms for x in analyses if x.av_lag_ms is not None]
+    lags = [lag for x in analyses if (lag := scored_lag_ms(x, policy)) is not None]
     setup: SetupQuote = st.setup
     is_king = decision.king == rec.hotkey
     return MinerReportCard(

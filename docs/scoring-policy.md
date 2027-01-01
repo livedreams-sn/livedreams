@@ -176,11 +176,14 @@ on fresh tapes.
 
 **Action credit (judge rubric v4, 2026-12-20).** `action` counts a directive only when its outcome was achieved:
 `action = mean over directives of (s_i if s_i ≥ 6 else 0) / 10`. The judge scores each directive on strict anchors
-(10 outcome clearly visible in the required position, 8 achieved with position/timing slightly off, 6 achieved but
+(10 outcome clearly visible, 8 achieved with its timing or a detail slightly off, 6 achieved but
 brief or partly occluded, 3 attempted without the outcome, 0 not attempted), capped by its category (undress: the
 garment comes off and the nudity is visible; caress: bare skin, over clothing ≤ 3; masturbate: hand on the genitals
 with explicit motion; pose: the final pose matches), only inside the directive's own window (its start → the next
-directive's start), and a credited score needs both cascade judges (min of tier 1 and tier 2). Partial attempts stay
+directive's start), and a credited score needs two judges (min of tier 1 and tier 2 when they agree on the
+credit; from window 2, when only one of them credits it, the tie-break judge votes and the middle score counts). Only the outcome
+counts: from window 2 the planned camera angle, and clothing or a pose an ignored earlier request should have changed,
+no longer lower the score (in window 1 a clear three-finger gesture got 0 for that). Partial attempts stay
 on the report card but add nothing to D, to the per-segment action cells or to pay; the code recomputes `action`
 from the per-directive scores (`JudgeRecord.from_verdict`), never from a judge's or cache's own mean. Why: under the
 plain mean, w9301 duel_06 (the bra never came off) scored 0.47 from attempts; re-judged with v4 it is 0.27 (one caress

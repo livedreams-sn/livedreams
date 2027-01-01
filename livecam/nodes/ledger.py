@@ -75,7 +75,12 @@ def owner_alive(pid: int, started_at: float | None) -> bool:
 
 
 class BudgetExceeded(RuntimeError):
-    """A reservation would push today's spend + open reservations over the daily cap."""
+    """A reservation would push today's spend + open reservations over the daily cap. `may_free`: only other
+    open reservations stand in the way, so it fits once one of them is settled."""
+
+    def __init__(self, message: str, *, may_free: bool = False) -> None:
+        super().__init__(message)
+        self.may_free = may_free
 
 
 @dataclass(frozen=True)
@@ -272,7 +277,8 @@ class SpendLedger:
                     con.execute("ROLLBACK")
                     raise BudgetExceeded(
                         f"reserve ${usd:.2f} for {key!r} refused: spent ${spent:.2f} + open ${open_res:.2f} "
-                        f"> daily cap ${self.daily_cap_usd:.2f}"
+                        f"> daily cap ${self.daily_cap_usd:.2f}",
+                        may_free=spent + usd <= self.daily_cap_usd + 1e-9,
                     )
                 con.execute(
                     "INSERT INTO spend (reservation_id, key, provider, day, reserved_usd, actual_usd, "
@@ -301,6 +307,15 @@ class SpendLedger:
         return Reservation(
             reservation_id=rid, key=key, provider=provider, usd=float(usd), day=day, created_at=now
         )
+
+    def reduce(self, reservation_id: str, usd: float) -> None:
+        """Lower an open reservation once the real price is known: it holds no more than the run can cost."""
+        with self._lock, self._connect() as con:
+            con.execute(
+                "UPDATE spend SET reserved_usd = MIN(reserved_usd, ?) "
+                "WHERE reservation_id = ? AND status = 'reserved'",
+                (max(0.0, float(usd)), reservation_id),
+            )
 
     def settle(self, reservation_id: str, *, actual_usd: float | None, note: str = "") -> None:
         """Close a reservation with the actual cost; None = unknown → the reserved amount is booked."""

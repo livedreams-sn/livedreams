@@ -63,7 +63,7 @@ from livecam.nodes.asset_mirror import (
     parse_assets,
     parse_done,
 )
-from livecam.nodes.ledger import BudgetExceeded, SpendLedger
+from livecam.nodes.ledger import BudgetExceeded, Reservation, SpendLedger
 from livecam.nodes.lium import LiumApiError, LiumClient, LiumPod, RentSpec, SshTarget
 from livecam.nodes.probe import (
     CPU_FLOOR_METRICS,
@@ -813,6 +813,10 @@ class RemoteEvalConfig(BaseModel):
     latch_path: str = "~/.livecam/watchdog.latch"
     keep_pods: bool = False
     wait_running_s: float = 900.0
+    # The daily budget is full only because other runs still hold their reservations: wait for one to end
+    # (each gives back what it did not spend) instead of leaving the miner for the next window.
+    budget_wait_s: float = Field(default=10_800.0, ge=0.0)
+    budget_poll_s: float = Field(default=60.0, gt=0.0)
     min_stream_fps: float = 20.0
     max_stream_overlap: float = 0.05
     node_probe: NodeProbeConfig = Field(default_factory=NodeProbeConfig)
@@ -1545,6 +1549,24 @@ class LiumRemoteEvaluator:
             f"no {setup.gpu_count}x {setup.gpu_model} <= ${adapter.max_price_per_gpu_hour}/GPU-h: {last}"
         )
 
+    def _reserve(self, pod_name: str, hotkey: str, *, usd: float, ttl_s: float) -> Reservation:
+        """Reserve the most this run may cost. When only other open runs stand in the way, wait for them."""
+        give_up = time.monotonic() + self.cfg.budget_wait_s
+        waiting = False
+        while True:
+            try:
+                return self.ledger.reserve(
+                    key=f"pod:{pod_name}", provider="lium", usd=usd, note=hotkey, ttl_s=ttl_s
+                )
+            except BudgetExceeded as exc:
+                if not exc.may_free or time.monotonic() >= give_up:
+                    raise NoCapacity(f"daily GPU budget exhausted: {exc}") from exc
+                if not waiting:
+                    self._log("daily budget held by other runs: waiting", hotkey=hotkey, error=str(exc))
+                waiting = True
+            touch_heartbeat(Path(self.cfg.heartbeat_path).expanduser())
+            time.sleep(self.cfg.budget_poll_s)
+
     def _run_pod(
         self,
         cand: CandidateSubmission,
@@ -1572,23 +1594,22 @@ class LiumRemoteEvaluator:
         touch_heartbeat(Path(self.cfg.heartbeat_path).expanduser())
         name = self._pod_name(cand, replica)
         hours_budget = max(1.0, adapter.run_budget_s() / 3600.0)
-        try:
-            reservation = self.ledger.reserve(
-                key=f"pod:{name}",
-                provider="lium",
-                usd=adapter.reserve_usd(pinned=bool(self.cfg.only_nodes)),
-                note=cand.hotkey,
-                # a run never outlives twice its budget + 1 h: past that, reconcile() frees it
-                ttl_s=2.0 * hours_budget * 3600.0 + 3600.0,
-            )
-        except BudgetExceeded as exc:
-            raise NoCapacity(f"daily GPU budget exhausted: {exc}") from exc
+        reservation = self._reserve(
+            name,
+            cand.hotkey,
+            usd=adapter.reserve_usd(pinned=bool(self.cfg.only_nodes)),
+            # a run never outlives twice its budget + 1 h: past that, reconcile() frees it
+            ttl_s=2.0 * hours_budget * 3600.0 + 3600.0,
+        )
         pod: LiumPod | None = None
         client = self._lium_factory()
         settled = False
         try:
             t0 = time.monotonic()
             pod, country = self._rent(client, adapter, cand, name, replica=replica)
+            if pod.price_per_gpu_hour:  # the real price is usually far below the adapter's limit
+                gpus = max(adapter.rent_counts(pinned=bool(self.cfg.only_nodes)))
+                self.ledger.reduce(reservation.reservation_id, gpus * pod.price_per_gpu_hour * hours_budget)
             rec.pod_id, rec.pod_name, rec.country = pod.pod_id, name, country
             rec.executor_id = self._quoted_executor.pop(cand.hotkey, "")
             (run_dir / "pod.json").write_text(

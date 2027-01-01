@@ -38,7 +38,9 @@ windows and passed through the anti-adversarial preprocessing (secret crop, colo
 The cascade (`livecam.judges.v3.JudgeV3Cascade`): tier 1 answers every judged window; tier 2 confirms every
 positive outcome for the miner (so a white-box attack on the open tier-1 weights alone cannot pass a clip), every
 directive scored ≥ 3, disagreements and a seeded 10 % audit; when tier 1 and tier 2 disagree on the visual gate,
-the tie-break model votes (2 of 3). A judge API error is a judge failure (the session is re-judged or excluded),
+the tie-break model votes (2 of 3). A request earns credit (score ≥ 6) only when two judges see it: tier 1 and
+tier 2 take the lower score when they agree; when only one of them credits the request, the tie-break model votes
+and the middle of the three scores counts (from window 2; in window 1 the weaker tier 1 alone denied 19 credits). A judge API error is a judge failure (the session is re-judged or excluded),
 never a miner failure.
 
 ### Self-hosting judge tier 1 (`Qwen/Qwen4-35B-A3B-FP8`)

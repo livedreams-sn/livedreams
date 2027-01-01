@@ -167,7 +167,7 @@
       "weights_url": "https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8",
       "precision": "fp8",
       "input_mode": "video (mp4 data URI, <= 39.5 s window, 720x1280 (9:16, orientation kept) after the anti-adversarial preprocessing) + text spec",
-      "output": "JSON verdict (rubric v4: per-directive outcome-anchored score; action counts only scores >= 6; escalated windows take min(tier1, tier2))",
+      "output": "JSON verdict (rubric v4: per-directive outcome-anchored score; action counts only scores >= 6; escalated windows take min(tier1, tier2); when only one of them credits a directive, the tie-break judge votes and the middle score counts)",
       "parameters": {
         "temperature": 0.0,
         "seed": 7,
@@ -214,7 +214,7 @@
       "weights_url": null,
       "precision": "n/a (closed API)",
       "input_mode": "video (mp4 data URI, <= 39.5 s window) + text spec; one image (jpeg data URI) + text for the face close-ups",
-      "output": "JSON verdict (rubric v4: per-directive outcome-anchored score; action counts only scores >= 6; escalated windows take min(tier1, tier2))",
+      "output": "JSON verdict (rubric v4: per-directive outcome-anchored score; action counts only scores >= 6; escalated windows take min(tier1, tier2); when only one of them credits a directive, the tie-break judge votes and the middle score counts)",
       "parameters": {
         "temperature": 0.0,
         "seed": 7,
@@ -257,7 +257,7 @@
       "weights_url": "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4",
       "precision": "nvfp4 (the bench ran this build; another quantization must be re-benched first)",
       "input_mode": "video (mp4 data URI, <= 39.5 s window) + text spec",
-      "output": "JSON verdict (rubric v4: per-directive outcome-anchored score; action counts only scores >= 6; escalated windows take min(tier1, tier2))",
+      "output": "JSON verdict (rubric v4: per-directive outcome-anchored score; action counts only scores >= 6; escalated windows take min(tier1, tier2); when only one of them credits a directive, the tie-break judge votes and the middle score counts)",
       "parameters": {
         "temperature": 0.0,
         "seed": 7,
