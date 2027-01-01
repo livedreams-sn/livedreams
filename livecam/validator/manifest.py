@@ -88,9 +88,20 @@ class CvModels(_M):
     assets: list[CvAsset]
 
 
+class ScheduledPolicy(_M):
+    """An announced policy version and the first window it decides."""
+
+    from_window: int
+    version: str
+    sha256: str
+    announced: str
+    changes: str
+
+
 class PolicyPin(_M):
     version: str
     sha256: str
+    scheduled: list[ScheduledPolicy] = Field(default_factory=list)
     accepted_sha256: list[str]
     code_ref: str
 
@@ -155,6 +166,8 @@ def load_manifest(path: Path | str | None = None) -> ValidatorManifest:
         raise ValueError(f"{p}: duplicate model roles")
     if m.policy.sha256 not in m.policy.accepted_sha256:
         raise ValueError(f"{p}: the current policy sha256 is not in accepted_sha256")
+    if missing := [x.version for x in m.policy.scheduled if x.sha256 not in m.policy.accepted_sha256]:
+        raise ValueError(f"{p}: scheduled policies missing from accepted_sha256: {missing}")
     return m
 
 
@@ -314,12 +327,16 @@ def check_against_code(m: ValidatorManifest, *, repo_root: Path | None = None) -
     for rel in sorted(set(listed) - set(ASSET_FILES.values())):
         problems.append(f"cv model {rel} in the manifest is not used by livecam.metrics.assets")
 
-    from livecam.scoring.policy import LAUNCH_POLICY
+    from livecam.scoring.policy import LAUNCH_POLICY, POLICY_SCHEDULE
 
     if m.policy.version != LAUNCH_POLICY.version:
         problems.append(f"policy version: manifest {m.policy.version} != code {LAUNCH_POLICY.version}")
     if m.policy.sha256 != LAUNCH_POLICY.sha256():
         problems.append(f"policy sha256: manifest {m.policy.sha256} != code {LAUNCH_POLICY.sha256()}")
+    current = next(first for first, p in POLICY_SCHEDULE if p is LAUNCH_POLICY)
+    planned = [(first, p.version, p.sha256()) for first, p in POLICY_SCHEDULE if first > current]
+    if planned != [(x.from_window, x.version, x.sha256) for x in m.policy.scheduled]:
+        problems.append(f"scheduled policies: manifest {m.policy.scheduled} != code {planned}")
 
     from livecam.nodes import probe
 

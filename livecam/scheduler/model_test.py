@@ -116,7 +116,7 @@ def test_config(
     nodes: Sequence[str] = (),
 ) -> dict[str, Any]:
     """The `WindowRunConfig` of the test. All state files live under `root`."""
-    from livecam.scoring.policy import POLICY_SCHEDULE
+    from livecam.scoring.policy import LAUNCH_POLICY
 
     state = root / "state"
     return {
@@ -130,7 +130,7 @@ def test_config(
         "evaluator": "lium",
         "namespace": f"{NAMESPACE}-{src.name}",
         "policy": {
-            "base": POLICY_SCHEDULE[-1][1].version,
+            "base": LAUNCH_POLICY.version,
             "suffix": "modeltest",
             "overrides": {  # record and score every call, also of a model that fails the screening
                 "gates.screen_min_clean_session_share": 0.0,

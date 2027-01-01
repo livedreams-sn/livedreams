@@ -63,7 +63,7 @@ is 0.78**. A mouth that opens with the loudness of the voice does not pass: the 
 works that way and gets 0.66.
 
 **Lag** is how much later than the sound your lips move. Some is unavoidable, since you cannot see the future: we
-find the lag that fits the whole call best and check the lips there. The limit is 8 s at launch, then 5 s, then 3 s.
+find the lag that fits the whole call best and check the lips there. The limit is 8 s, and 3 s from window 7.
 It must also be *stable*: a lag that wanders during the call fails. The non-speech sounds are left out of the number,
 but they are in the video people watch.
 
@@ -183,15 +183,15 @@ A session that fails one gate scores 0 on everything. The usual reasons:
 
 | Report card says | What happened |
 |---|---|
-| `lip_closure`, `av_lag` | the lips do not close on p, b, m, do not follow our audio at one steady lag, or barely move |
-| `live_start` | a frozen first picture: the person must move within 3 s of the first word |
+| `lip_closure`, `av_lag` | the lips do not close on p, b, m, do not follow our audio at one steady lag (at most 8 s; 3 s from window 7), or barely move |
+| `live_start` | a frozen first picture: the person must move within 3 s of the first word (1.5 s from window 7) |
 | `max_freeze_s` | the picture stood still for more than 2 s after it had come alive |
 | `first_frame_ms_250` | no frame within 250 ms of the first audio: send the portrait as a frame at once |
 | `fps_min_24`, `max_gap_ms_300` | under 24 frames per second in some 10-s stretch, or a pause over 300 ms |
 | `unique_fps`, `encoded_dup_ratio` | repeated frames: at least 20 different ones per second. A frame repeats when nothing in it moved; small movements in a still room count as new frames |
 | `frame_rate_cap` | frames sent faster than 36 per second are dropped; more than 20 % dropped fails |
 | `full_body_visible`, `judge_full_body` | head, shoulders, hips and a knee are not in view in 70 % of the frames, or the judge does not see the person from head to knees for most of the call |
-| `face_quality_vs_portrait` | the 25th percentile of 12 face samples, taken at moments you cannot know, is below 0.65 of the portrait's quality: a blurred, melting or low-resolution face for a part of the call (a clean face in the rest does not help) |
+| `face_quality_vs_portrait` | the 25th percentile of 12 face samples, taken at moments you cannot know, is below 0.65 (0.70 from window 7) of the portrait's quality: a blurred, melting or low-resolution face for a part of the call (a clean face in the rest does not help) |
 | `face_closeup` (from window 2) | the judge compares the enlarged face and eyes with the portrait at 8 moments you cannot know, 0–10 each; the average of the worse half is below 4. Usual causes: grainy or scribbled irises, a lost pupil, features that smear in fast movements. Sharpening and upscaling do not help. Your scores and the defects are in the report card |
 | `nonrigid_face_motion`, `blinks_per_min` | the face is a moving photo |
 | `no_canned_clips` | the same footage as in one of your earlier calls |

@@ -10,7 +10,10 @@ NSFW capability. Implemented in `livecam/scoring/policy.py` + `livecam/scheduler
 **Versions by window** (`POLICY_SCHEDULE`): window 1 is decided with `launch-2026-12-28-ramp-action`, windows from 2 on with
 `launch-2026-12-31-face-closeup`. Three differences: the idle stop (§5a), the payout cap instead of the launch ramp (§5) and
 the judge's close-ups of the face and the eyes (§2b). `launch-2026-12-29-pay-cap`, announced for window 2 without the
-close-ups, was replaced before that window opened.
+close-ups, was replaced before that window opened. From window 7 (opens after block 9,950,799, about 2027-01-15 15:40 UTC)
+`launch-2027-01-15-steps` applies the ratchet steps window 1 made due, announced on 2027-01-01: A/V lag ≤ 3 s (was 8), time
+to live frame ≤ 1.5 s (was 3), face quality ≥ 0.70 × portrait at p25 (was 0.65), every gate on ≥ 80 % of the sessions (was
+66 %). Everything else stays.
 
 ## 1. Hard gates (never relaxed)
 **Frame format (2026-12-21, owner):** every stream is 9:16 vertical, 720×1280, because users call from phones.

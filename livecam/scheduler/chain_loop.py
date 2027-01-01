@@ -800,8 +800,12 @@ def note_ratchets(state: LoopState, window_id: int, cards: Sequence[MinerReportC
     if king is not None:
         upd["best_king_action"] = max(seen.best_king_action, king.action_capability or 0.0)
         starts = [s.live_start_ms for s in king.sessions if s.live_start_ms is not None]
+        # The delay the `av_lag` gate judged (lips closing on p/b/m). `latency_ms_median` is the lag of the
+        # mouth/speech correlation, which finds false peaks: 4.5 s for the king of window 1, whose lips were
+        # 1.2 s behind in all 12 calls, so the published lag steps never came due.
+        lags = [g.value for g in king.gates if g.name == "av_lag" and g.value is not None]
         for name, value in (
-            ("best_king_median_lag_ms", king.latency_ms_median),
+            ("best_king_median_lag_ms", statistics.median(lags) if lags else king.latency_ms_median),
             ("best_king_median_live_start_ms", statistics.median(starts) if starts else None),
         ):
             known = [v for v in (getattr(seen, name), value) if v is not None]

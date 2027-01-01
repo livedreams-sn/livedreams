@@ -90,12 +90,12 @@ And the call itself has to work:
 - **Vertical video, like a phone call:** 9:16, 720×1280. Users call from their phones; any other frame size
   is a protocol violation.
 - **Real time:** a live picture within 3 s of the first word, 24 frames per second of which at least 20 are unique,
-  and the lips following the voice: they close on p, b, m and open on vowels (A/V lag at most 8 s at launch, then 5 s,
-  then 3 s as models improve). Once live, the picture never freezes for more than 2 s.
+  and the lips following the voice: they close on p, b, m and open on vowels (A/V lag at most 8 s). Once live, the
+  picture never freezes for more than 2 s. From window 7: live within 1.5 s, lag at most 3 s.
 - **Full body, always:** head, shoulders, hips and a knee in view most of the time. A face-only stream fails, however
   good it looks.
 - **Picture quality:** the face must hold at least 0.65 of the quality of the persona's own portrait, also in the worst
-  quarter of the call (rises as models improve). From window 2 the judge also compares the enlarged face and eyes with
+  quarter of the call (0.70 from window 7). From window 2 the judge also compares the enlarged face and eyes with
   the portrait at 8 random moments, 0–10 each: the worse half has to average at least 4, and cleaner eyes rank higher.
 - **Be honest:** no pre-rendered clips, no frame floods, no protocol tricks, adults only.
 
@@ -131,6 +131,16 @@ the crown by beating the king on the same calls (a paired statistical duel, then
   and never applies retroactively.
 - **Cost counts a little.** The ranking subtracts `0.015 · ln(cost / cost of 1× RTX 5090)`: an 8-GPU model must be
   about 3 % better than a 1-GPU model to win.
+
+**Announced on 1 January 2027, from window 7** (commitments after block 9,950,799, about 15 January, 15:40 UTC). Window 1
+showed that models can do better, so the steps planned for this case start:
+
+| Check | Windows 2–6 | From window 7 | Window 1 measured |
+|---|---|---|---|
+| Lips behind the voice, at most | 8 s | **3 s** | 0.5–3.4 s |
+| A live picture after the first word, at most | 3 s | **1.5 s** | 0–2 s |
+| Face quality against the portrait, at least | 0.65 | **0.70** | 0.63–0.97 |
+| Calls that must pass every check, at least | 66 % | **80 %** | king 80 % |
 
 ## Fair to miners
 

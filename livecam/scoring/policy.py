@@ -600,10 +600,36 @@ LAUNCH_POLICY = POLICY_2026_12_29_PAY_CAP.model_copy(
     }
 )
 
+# The steps of the ratchet schedule that window 1 made due, announced on 2027-01-01 for the first window that
+# opens 14 days later (2027-01-15). The king's lips were 1.2 s behind and it was alive at once, an eligible
+# model had a face at 0.86 of the portrait, and there is a first king. The 5 s step is skipped: 3 s is due.
+# No floor on the face similarity (axis F): measured on window 1, portraits of different people reach 0.65,
+# while good models get 0.3-0.5 against their own portrait.
+STEPS_2027_01_FROM_WINDOW = 7
+STEPS_2027_01 = ("av-lag-3s", "live-start-1.5s", "tech-floor-0.70", "clean-share-0.80")
+POLICY_2027_01_15_STEPS = LAUNCH_POLICY.model_copy(
+    update={
+        "version": "launch-2027-01-15-steps",
+        "gates": LAUNCH_POLICY.gates.model_copy(
+            update={
+                "av_lag_max_ms": 3000.0,
+                "live_start_max_ms": 1500.0,
+                "face_quality_rel_min": 0.70,
+                "min_clean_session_share": 0.80,
+            }
+        ),
+        "note": LAUNCH_POLICY.note.replace("A/V lag <= 8 s", "A/V lag <= 3 s")
+        .replace("time to live frame <= 3 s", "time to live frame <= 1.5 s")
+        .replace("face IQA >= 0.65", "face IQA >= 0.70")
+        .replace("other gates on >= 66 %", "other gates on >= 80 %"),
+    }
+)
+
 # First window of every policy version used in production: a rule never changes for a window that is open.
 POLICY_SCHEDULE: tuple[tuple[int, PolicyConfig], ...] = (
     (0, POLICY_2026_12_28_RAMP_ACTION),
     (FAIR_QUEUE_FROM_WINDOW, LAUNCH_POLICY),
+    (STEPS_2027_01_FROM_WINDOW, POLICY_2027_01_15_STEPS),
 )
 
 POLICIES: dict[str, PolicyConfig] = {
@@ -619,6 +645,7 @@ POLICIES: dict[str, PolicyConfig] = {
         POLICY_2026_12_29_IDLE_STOP,
         POLICY_2026_12_29_PAY_CAP,
         LAUNCH_POLICY,
+        POLICY_2027_01_15_STEPS,
     )
 }
 
