@@ -132,6 +132,9 @@ the crown by beating the king on the same calls (a paired statistical duel, then
 - **Cost counts a little.** The ranking subtracts `0.015 · ln(cost / cost of 1× RTX 5090)`: an 8-GPU model must be
   about 3 % better than a 1-GPU model to win.
 
+**From window 3** (commitments after block 9,864,399, about 3 January, 15:40 UTC) the caller says every request aloud, and a
+requested wink is also measured on the eyes ([details](docs/miners/README.md#what-a-tape-looks-like)).
+
 **Announced on 1 January 2027, from window 7** (commitments after block 9,950,799, about 15 January, 15:40 UTC). Window 1
 showed that models can do better, so the steps planned for this case start:
 

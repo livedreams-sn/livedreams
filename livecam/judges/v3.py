@@ -64,6 +64,7 @@ from livecam.common.hashing import sha256_bytes, sha256_file
 from livecam.common.schemas import DirectiveLabel, PersonaPack, TapeMeta
 from livecam.judges.cascade import should_audit_window
 from livecam.judges.face_closeup import FaceCloseup, build_sheet, closeup_messages, parse_closeup
+from livecam.judges.mimic import WINK_ACTS, find_winks
 from livecam.judges.models import (
     JUDGE_MODELS,
     ApiStyle,
@@ -1757,6 +1758,40 @@ class JudgeV3Cascade:
             error = ("face close-up: " + "; ".join(errors))[:300]
             return replace(verdict, ok=False, error=error, calls=tuple(calls), cost_usd=cost)
         return replace(verdict, face_closeup=found, calls=tuple(calls), cost_usd=cost)
+
+    def credit_winks(self, verdict: JudgeVerdict, *, clip: Path, spec: ClipSpecV3) -> JudgeVerdict:
+        """`verdict` with requested winks the judges did not credit looked for in the recording itself
+        (`livecam.judges.mimic`). It can only raise a score; a failure on our side leaves it as it was."""
+        acts = {d.id: WINK_ACTS[d.act] for d in spec.directives if d.act in WINK_ACTS}
+        todo = [x for x in verdict.directives if x.id in acts and (x.score or 0.0) < acts[x.id]]
+        if not verdict.ok or not todo:
+            return verdict
+        scale = spec.resolve_time_scale(verdict.duration_s)
+        spans = {s.directive_id: s for s in spec.scoring_spans(scale, verdict.duration_s)}
+        raised: dict[str, DirectiveScore] = {}
+        for x in todo:
+            try:
+                winks = find_winks(clip, spans[x.id].start_s, spans[x.id].deadline_done_s)
+            except Exception as exc:  # noqa: BLE001 - the judges' score stands
+                if self._logger is not None:
+                    self._logger.log("judges", "judges.winks.failed", level="warning", reason=repr(exc)[:200])
+                continue
+            if winks:
+                w = max(winks, key=lambda k: k.length_s)
+                raised[x.id] = replace(
+                    x, score=acts[x.id], performed=True, outcome_visible=True,
+                    t_observed=f"{w.start_s:.1f}-{w.end_s:.1f}",
+                    note=f"A wink at {w.start_s:.1f} s ({w.length_s:.1f} s long), measured on the eyes: the "
+                    "judges, who see about one frame a second, had missed it.",
+                )  # fmt: skip
+        if not raised:
+            return verdict
+        out = tuple(raised.get(x.id, x) for x in verdict.directives)
+        return replace(
+            verdict,
+            directives=out,
+            action=credited_action([x.score for x in out], self.config.action_credit_min),
+        )
 
     def _record(self, rec: JudgeCallV3, parsed: ParsedV3) -> None:
         if self._records_path is not None:

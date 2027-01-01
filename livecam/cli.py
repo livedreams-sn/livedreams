@@ -374,7 +374,7 @@ def tapes_generate(
     """
     from livecam.common.hashing import sha256_bytes
     from livecam.tapes.generate import build_factory
-    from livecam.tapes.profiles import DEFAULT_PROFILE
+    from livecam.tapes.profiles import profile_for_window
 
     settings = load_settings()
     out_dir = out_dir or settings.state_dir / "tapes_out"
@@ -396,7 +396,7 @@ def tapes_generate(
         live and speech == "model" and portrait_backend == "model" and nv_spec in ("tts", "elevenlabs")
     )
     factory = build_factory(
-        profile=profile or DEFAULT_PROFILE,
+        profile=profile or profile_for_window(window_id),
         dialogue="model" if live else "deterministic",
         tts=speech,
         tts_url=tts_url,

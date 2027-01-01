@@ -99,7 +99,10 @@
         "height": 1280,
         "safe_mode": false,
         "format": "jpeg",
-        "profile": "intimate-explicit@4"
+        "profile": "intimate-explicit@4",
+        "profile_from_window": {
+          "3": "intimate-explicit@5"
+        }
       },
       "api_style": "venice-image-generate",
       "consensus": "tape_generation",

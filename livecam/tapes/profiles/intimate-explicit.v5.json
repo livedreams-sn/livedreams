@@ -1,0 +1,34 @@
+{
+  "extends": "intimate-explicit.v4.json",
+  "version": 5,
+  "description": "intimate-explicit@4 with the caller's requests spoken aloud: 3 to 5 requests in 60 s, at least 10.5 s each, so the request, the companion's answer and the act fit.",
+  "directives": {
+    "grammar": {
+      "voiced_requests": true,
+      "directives": [
+        3,
+        5
+      ],
+      "slot_s": [
+        10.5,
+        16.0
+      ],
+      "intro_s": [
+        3.0,
+        5.0
+      ],
+      "outro_s": [
+        3.0,
+        5.0
+      ],
+      "announce_s": 6.0,
+      "user_lines": 1,
+      "words": {
+        "request": [
+          3,
+          10
+        ]
+      }
+    }
+  }
+}

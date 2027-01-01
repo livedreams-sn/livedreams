@@ -274,6 +274,14 @@ EVENT_CATALOG: dict[str, EventSpec] = {
             key_inputs=("escalation_reason", "tier1_accept", "tier2_accept"),
             dashboards=("judges",),
         ),
+        EventSpec(
+            name="judges.winks.failed",
+            component="judges",
+            description="A requested wink could not be measured on the recording; the judges' score stands",
+            when="The eye landmarks of a recording cannot be read",
+            key_inputs=(),
+            dashboards=("judges",),
+        ),
         # Harness (WP3)
         EventSpec(
             name="harness.session.started",

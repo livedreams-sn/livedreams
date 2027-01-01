@@ -47,7 +47,7 @@ from livecam.tapes.models import (
 from livecam.tapes.nonverbal import NonverbalLibrary, NonverbalSource, SyntheticNonverbalSource
 from livecam.tapes.nonverbal_engines import QualityGate
 from livecam.tapes.portrait import ImageModelPortraitBackend, PortraitBackend, SyntheticPortraitBackend
-from livecam.tapes.profiles import DEFAULT_PROFILE, load_profile
+from livecam.tapes.profiles import DEFAULT_PROFILE, load_profile, profile_for_window
 
 # Option values. "model" = the configured model of that role; the older names are kept as aliases for
 # existing call sites (livecam/cli.py): dialogue/portraits "venice", tts/nonverbal "elevenlabs".
@@ -227,7 +227,7 @@ def _nonverbal_source(
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m livecam.tapes.generate", description=__doc__.split("\n")[0])
-    ap.add_argument("--profile", default=DEFAULT_PROFILE)
+    ap.add_argument("--profile", default=None, help="default: the profile of this window")
     ap.add_argument("--window-id", type=int, required=True)
     ap.add_argument(
         "--window-seed",
@@ -278,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
         pose = resolve_cv_assets().pose_landmarker
         check = pose if pose.is_file() else None
     factory = build_factory(
-        profile=a.profile,
+        profile=a.profile or profile_for_window(a.window_id),
         dialogue=a.dialogue or ("model" if scoring else "deterministic"),
         tts=a.tts or ("model" if scoring else "synthetic"),
         tts_url=a.tts_url,

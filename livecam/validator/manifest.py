@@ -287,13 +287,16 @@ def check_against_code(m: ValidatorManifest, *, repo_root: Path | None = None) -
     tts = m.model("tts").parameters
     voices = _locate(str(tts.get("voices_file", "")), repo_root)
     try:  # the pinned voices file must be the one the tape factory loads
-        from livecam.tapes.profiles import DEFAULT_PROFILE, DEFAULT_VOICES
+        from livecam.tapes.profiles import DEFAULT_PROFILE, DEFAULT_VOICES, PROFILE_SCHEDULE
 
         if Path(str(tts.get("voices_file", ""))).name != DEFAULT_VOICES:
             problems.append(f"tts voices file: manifest {tts.get('voices_file')!r} != code {DEFAULT_VOICES}")
         profile = m.model("portrait_image").parameters.get("profile")
         if profile is not None and profile != DEFAULT_PROFILE:
             problems.append(f"tape profile: manifest {profile!r} != code DEFAULT_PROFILE {DEFAULT_PROFILE!r}")
+        later = m.model("portrait_image").parameters.get("profile_from_window", {})
+        if later != {str(first): name for first, name in PROFILE_SCHEDULE if first > 0}:
+            problems.append(f"tape profiles by window: manifest {later!r} != code {PROFILE_SCHEDULE!r}")
     except Exception as exc:
         problems.append(f"tape profile / voices: cannot read livecam.tapes.profiles: {exc}")
     if voices.is_file():

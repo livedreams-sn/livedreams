@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from livecam.common.hashing import sha256_file
 from livecam.judges.v3 import BOTH_JUDGES
+from livecam.metrics.jumps import picture_jumps
 from livecam.publish.launch_bundle import window_prefix
 from livecam.publish.report_cards import MinerReportCard, SessionLine
 from livecam.storage.store import ObjectStore
@@ -166,13 +167,15 @@ def call_lines(tape_dir: Path) -> list[CallLine]:
     def times(name: str) -> list[int]:
         return [int(e["t_ms"]) for e in events if e.get("type") == "event" and e.get("name") == name]
 
+    # a request the caller says aloud is shown as the request itself, not once more as a line
+    asked = {str(e["text"]) for e in events if e.get("type") == "directive" and e.get("text")}
     starts, stops = times("user_speaking_start"), times("user_speaking_stop")
     said = [str(x) for x in _json(tape_dir / "dialogue.json").get("user_lines", [])]
     for i, start in enumerate(starts):
         end = stops[i] if i < len(stops) else start + 2000
         # the caller's last turn may hold several sentences
         text = " ".join(said[i:] if i == len(starts) - 1 else said[i : i + 1])
-        if text:
+        if text and text not in asked:
             out.append(CallLine(who="caller", start_ms=start, end_ms=end, text=text))
     return sorted(out, key=lambda x: (x.start_ms, x.who))
 
@@ -270,6 +273,20 @@ def mix_voices(recording: Path, caller_wav: Path | None, dst: Path) -> None:
         raise RuntimeError(f"ffmpeg exit {done.returncode}: {done.stderr.strip()[-200:]}")
 
 
+def jump_note(recording: Path, session: SessionLine) -> list[str]:
+    """A line about sudden changes of the picture, for the miner; never a reason to hold a call back. The
+    change from a frozen first picture to the live one is reported by `live_start`."""
+    try:
+        alive = (session.live_start_ms or 0.0) / 1000.0
+        times = [t for t in picture_jumps(recording) if not alive or t > alive + 1.0]
+    except Exception:  # noqa: BLE001 - only a hint
+        return []
+    if not times:
+        return []
+    at = ", ".join(f"{t:.1f} s" for t in times[:8]) + (" and later" if len(times) > 8 else "")
+    return [f"Measured, not scored: the whole picture jumps within one frame at {at}."]
+
+
 def _upload(store: ObjectStore, key: str, path: Path) -> None:
     upload = getattr(store, "upload_file", None)
     if upload is not None:
@@ -358,7 +375,10 @@ def publish_calls(
                     lines=call_lines(tape_dir) if tape_dir is not None else [],
                     requests=_requests(s, tape),
                     gates=gates,
-                    defects=s.notes.defects if s.notes is not None else [],
+                    defects=[
+                        *(jump_note(recordings[sha], s) if key is not None else []),
+                        *(s.notes.defects if s.notes is not None else []),
+                    ],
                 )
             )
         body = MinerCalls(window_id=window_id, hotkey=card.hotkey, calls=calls).model_dump(mode="json")

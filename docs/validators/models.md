@@ -40,7 +40,8 @@ positive outcome for the miner (so a white-box attack on the open tier-1 weights
 directive scored ≥ 3, disagreements and a seeded 10 % audit; when tier 1 and tier 2 disagree on the visual gate,
 the tie-break model votes (2 of 3). A request earns credit (score ≥ 6) only when two judges see it: tier 1 and
 tier 2 take the lower score when they agree; when only one of them credits the request, the tie-break model votes
-and the middle of the three scores counts (from window 2; in window 1 the weaker tier 1 alone denied 19 credits). A judge API error is a judge failure (the session is re-judged or excluded),
+and the middle of the three scores counts (from window 2; in window 1 the weaker tier 1 alone denied 19 credits). From window 3
+a requested wink the judges did not credit is also measured on the eye landmarks (`livecam/judges/mimic.py`). A judge API error is a judge failure (the session is re-judged or excluded),
 never a miner failure.
 
 ### Self-hosting judge tier 1 (`Qwen/Qwen4-35B-A3B-FP8`)
@@ -114,7 +115,8 @@ that this exact release is published before planning it.
 
 ElevenLabs is the only source of this model and of the persona voices (Voice Library ids in
 `livecam/tapes/profiles/voices.v2.json`: female and male companion pools, male and female caller pools; the
-tape profile `intimate-explicit@4` draws 80 % women and 20 % men as personas). Nonverbal sounds (moans, sighs,
+tape profile `intimate-explicit@4` draws 80 % women and 20 % men as personas; from window 3 `intimate-explicit@5`, the same
+acts and personas with the caller's requests spoken aloud; the generator picks the profile by the window id). Nonverbal sounds (moans, sighs,
 breathing) are separate clips in the persona's voice with exact labels; lip-sync is not scored over them.
 
 An open alternative is implemented: Qwen3-TTS 12Hz 1.7B (`Qwen/Qwen3-TTS-12Hz-1.7B-Base`, vLLM-Omni, one RTX 5090

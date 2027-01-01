@@ -161,6 +161,12 @@ and during the call, 3–6 times, at moments you cannot predict:
 show is its `outcome` there), `text` is the caller's request, `clothing` what the persona wears at that moment.
 A request is over when the next one arrives: 8–16 s.
 
+**From window 3 the caller says every request aloud.** The `directive` message stays as it is; at the same moment the
+caller's voice starts on the microphone track (`user_mic.wav`), 2–4 s long, and then the companion answers. Calls have 3–5
+requests, each with at least 10.5 s, so about 7 s or more remain after the caller has spoken. While the caller talks there
+is no companion audio: keep the lips closed and the person alive. Only the settings in
+[`intimate-explicit.v5.json`](../../livecam/tapes/profiles/intimate-explicit.v5.json) differ; the acts are the same.
+
 ## What counts as performed
 
 The judge looks only at the picture, only between this request and the next one, and scores the **result**:
@@ -176,6 +182,9 @@ The judge looks only at the picture, only between this request and the next one,
 10 = clearly visible, 8 = slightly off in position or time, 6 = brief or partly hidden, 3 = tried without the result.
 **Below 6 counts as 0**, and two judges must see it (when the first two disagree, a third one decides). What was taken
 off stays off; on SFW calls nothing comes off.
+
+**Winks (from window 3).** The judges see about one frame a second and miss short winks, so a requested wink is also measured
+on the eyes: one eye shut and the other at least half open for 0.15 s or longer. This only adds points.
 
 ## Why a session scores zero
 
@@ -305,7 +314,8 @@ with the requests you want to test (`arena-lite tape --directive`); the demo tap
 session results stay under `<out>/runs/`.
 
 When your model is judged in a window, its test calls are published with the results: the video with both voices, every
-request with its verdict, and the checks that failed (https://subnet.livedreams.ai/miners). Your weights are not.
+request with its verdict, and the checks that failed (https://subnet.livedreams.ai/miners). Your weights are not. Moments where
+the whole picture jumps within one frame are listed too; they do not change the score.
 
 ## 4. Register and commit
 

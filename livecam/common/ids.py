@@ -11,6 +11,9 @@ FIRST_WINDOW_BLOCK = 9_821_200  # window 1 opens with mining: 2026-12-28, about 
 # idle stop (owner, 2026-12-29) and the judge's close-ups of the face (owner, 2026-12-31). Window 1
 # keeps the rules its commitments were made under.
 FAIR_QUEUE_FROM_WINDOW = 2
+# From this window on a requested wink is also measured on the eyes, and the caller says the requests aloud
+# (`livecam.tapes.profiles.PROFILE_SCHEDULE`) (owner, 2027-01-01).
+WINKS_FROM_WINDOW = 3
 
 
 def window_id_for_block(

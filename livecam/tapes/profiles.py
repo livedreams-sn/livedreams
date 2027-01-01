@@ -37,6 +37,16 @@ PROFILES_DIR = Path(__file__).resolve().parent / "profiles"
 # The production switch: scoring windows (for_scoring) accept only this profile. "intimate-explicit@3" = the
 # fixed four-step ladder (female only); "intimate-explicit@4" = the v4 catalog + random grammar.
 DEFAULT_PROFILE = "intimate-explicit@4"
+# First window of every profile: calls of an open window never change. From window 3 (owner, 2027-01-01) the
+# caller says every request aloud; in window 1 requests were text only, and 7 of 12 calls had no caller's
+# voice at all.
+PROFILE_SCHEDULE: tuple[tuple[int, str], ...] = ((0, DEFAULT_PROFILE), (3, "intimate-explicit@5"))
+
+
+def profile_for_window(window_id: int) -> str:
+    """The profile the calls of a production window are made with."""
+    return next(name for first, name in reversed(PROFILE_SCHEDULE) if window_id >= first)
+
 DEFAULT_VOICES = "voices.v2.json"
 
 GENDERS: tuple[str, ...] = ("woman", "man")
@@ -264,6 +274,9 @@ class GrammarSpec(_Strict):
     intro_sounds: tuple[str, ...] = ()
     final_sounds: tuple[str, ...] = ()
     user_lines: int = Field(default=2, ge=0, le=6)  # caller reactions, each at the end of a sampled slot
+    # The caller says every request aloud at the start of its slot (the text message still goes out at the
+    # same moment), then the companion answers. Its second line is dropped when the slot is too short.
+    voiced_requests: bool = False
     # spoken words per line role: intro, announce, describe, outro, user, request -> (min, max)
     words: dict[str, tuple[int, int]] = Field(default_factory=dict)
     text_prefixes: tuple[str, ...] = ("",)  # offline paraphrase of a request: prefix + ask + suffix
@@ -604,9 +617,24 @@ def profile_path(name: str) -> Path:
     return versions[-1][1]
 
 
+def _merged(base: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base)
+    for key, value in changes.items():
+        old = out.get(key)
+        out[key] = _merged(old, value) if isinstance(old, dict) and isinstance(value, dict) else value
+    return out
+
+
+def _read(path: Path) -> dict[str, Any]:
+    """A profile file; `extends` names a file next to it whose values it keeps except for the ones it sets."""
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    base = data.pop("extends", None)
+    return data if base is None else _merged(_read(path.parent / str(base)), data)
+
+
 @lru_cache(maxsize=32)
 def _load(path: str) -> TapeProfile:
-    return TapeProfile.model_validate(json.loads(Path(path).read_text(encoding="utf-8")))
+    return TapeProfile.model_validate(_read(Path(path)))
 
 
 def load_profile(name: str = DEFAULT_PROFILE) -> TapeProfile:

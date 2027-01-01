@@ -18,6 +18,7 @@
 | `harness.session.started` | `harness` | Artifact returns ready after session_start handshake | `width`, `height`, `target_fps`, `pixfmt`, `duration_s` | `window-live`, `metrics-gates` | — |
 | `judges.call.completed` | `judges` | Tier 1 or Tier 2 judge returns a parsed or unparsed response | `tier`, `model_actual`, `accept`, `critical_fails`, `latency_s`, `cost_usd` | `judges`, `costs` | — |
 | `judges.cascade.escalated` | `judges` | Critical fail, unparsed Tier 1, king/challenger disagreement, or 10% audit | `escalation_reason`, `tier1_accept`, `tier2_accept` | `judges` | — |
+| `judges.winks.failed` | `judges` | The eye landmarks of a recording cannot be read | — | `judges` | — |
 | `metrics.session.evaluated` | `metrics` | After harness recording finishes and metrics run | `gates_passed`, `failed_gates`, `effective_fps`, `lip_sync_lag_ms` | `metrics-gates` | — |
 | `nodes.eval.step` | `nodes` | LiumRemoteEvaluator finishes a step | `step`, `pod_id`, `seconds` | `window-live`, `nodes` | — |
 | `nodes.gpu.mismatch` | `nodes` | GPU model, count, VRAM, or interconnect does not match commit | `expected_model`, `expected_count`, `actual_models`, `actual_count` | `lium-nodes` | `node-gpu-mismatch` |

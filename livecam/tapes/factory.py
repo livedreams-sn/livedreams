@@ -81,6 +81,7 @@ from livecam.tapes.portrait import PortraitBackend, SyntheticPortraitBackend
 from livecam.tapes.profiles import (
     DEFAULT_PROFILE,
     DEFAULT_VOICES,
+    PROFILE_SCHEDULE,
     PRONOUNS,
     VOICE_POOLS,
     ActSpec,
@@ -92,6 +93,7 @@ from livecam.tapes.profiles import (
     load_profile,
     load_voices,
     policy_violation,
+    profile_for_window,
     voice_genders,
     voice_seed_for,
 )
@@ -100,6 +102,9 @@ DEFAULT_DIALOGUE_MODEL = default_models().dialogue.model
 DEFAULT_ELEVENLABS_MODEL = default_models().tts.model
 
 _VOICES = load_voices()
+# Turn numbers of the spoken requests (seed of the caller's voice), apart from those of the reactions.
+ASK_TURN = 100
+
 # ElevenLabs Voice Library voices, see profiles/voices.v2.json: adult female companion / adult male caller
 # (the v1 pools) and, for tapes v4, adult male companion / adult female caller.
 DEFAULT_COMPANION_VOICES: tuple[str, ...] = tuple(v["voice_id"] for v in _VOICES["elevenlabs"]["companion"])
@@ -1620,6 +1625,7 @@ class WindowTapeFactory:
             final_sounds=final_sounds,
             voice_seed=voice_seed,
             duration_s=duration_s,
+            asks=[d.text for d in directives] if gram.voiced_requests else (),
         )
 
     def _slot_audio(
@@ -1635,13 +1641,17 @@ class WindowTapeFactory:
         final_sounds: tuple[str, ...],
         voice_seed: str,
         duration_s: float,
+        asks: Sequence[str] = (),
     ) -> _TapeAudio:
         """Lay the slots out in time: an intro section, one section per directive (the companion announces
         the act at the directive's start, then a sound, the narration of the act and more sounds; the caller
         reacts at the end of some slots) and a final section. Sounds and caller lines that do not fit their
         section are dropped (the caller first, then extra sounds, then the first sound); speech is never
         dropped, a section that overruns pushes the next one later (recorded as drift). Speech clips lose the
-        engine's leading / trailing silence, so word alignment and timing follow the actual voice."""
+        engine's leading / trailing silence, so word alignment and timing follow the actual voice.
+
+        `asks`: the caller says request i aloud at the start of slot i and the companion answers it. The
+        request and the answer always stay; the narration of the act goes when the slot is too short."""
         dlg = self.prof.dialogue
         duration_ms = int(round(duration_s * 1000))
         text = dict(lines)
@@ -1657,12 +1667,14 @@ class WindowTapeFactory:
         ]
         for i, (start, end, sounds, user_line) in enumerate(slots, start=1):
             pieces: list[tuple[str, str, int]] = [("speech", f"announce_{i}", 0)]
+            if asks:
+                pieces.insert(0, ("ask", str(i - 1), 0))
             if sounds:
                 pieces.append(("sound", sounds[0], 1))
-            pieces.append(("speech", f"describe_{i}", 0))
-            pieces += [("sound", t, 2) for t in sounds[1:]]
+            pieces.append(("speech", f"describe_{i}", 2 if asks else 0))
+            pieces += [("sound", t, 3 if asks else 2) for t in sounds[1:]]
             if user_line is not None and user_line < len(users):
-                pieces.append(("user", str(user_line), 3))
+                pieces.append(("user", str(user_line), 4 if asks else 3))
             sections.append((f"step_{i}", start, end, pieces))
         sections.append(
             (
@@ -1695,6 +1707,7 @@ class WindowTapeFactory:
         cursor = 0
         n_sound = 0
         report: list[dict[str, Any]] = []
+        heard: list[str] = []  # what the caller is heard saying, in order
         for name, start, end, pieces in sections:
             rendered: list[tuple[str, str, int, bytes | RenderedLine, int]] = []
             for kind_, payload, rank in pieces:
@@ -1714,11 +1727,13 @@ class WindowTapeFactory:
                         rendered.append((kind_, payload, rank, rl, _ms(len(rl.pcm), COMPANION_SAMPLE_RATE)))
                 else:
                     j = int(payload)
-                    if payload not in user_pcm:
-                        user_pcm[payload] = self._render_user(
-                            users[j], voice_seed, j, lambda t: max(0.6, word_count(t) / dlg.speech_wps)
+                    key = f"{kind_}:{payload}"
+                    if key not in user_pcm:
+                        said, nr = (asks[j], ASK_TURN + j) if kind_ == "ask" else (users[j], j)
+                        user_pcm[key] = self._render_user(
+                            said, voice_seed, nr, lambda t: max(0.6, word_count(t) / dlg.speech_wps)
                         )
-                    pcm = user_pcm[payload]
+                    pcm = user_pcm[key]
                     rendered.append((kind_, payload, rank, pcm, _ms(len(pcm), USER_MIC_SAMPLE_RATE)))
             t0 = max(start, cursor + gap) if cursor else start
             kept = list(rendered)
@@ -1747,9 +1762,10 @@ class WindowTapeFactory:
                 if t >= duration_ms - 300:
                     dropped.append(f"{kind_}:{payload}")
                     continue
-                if kind_ == "user":
+                if kind_ in ("user", "ask"):
                     assert isinstance(data, bytes)
                     t_end = audio.place_user(data, t)
+                    heard.append(asks[int(payload)] if kind_ == "ask" else users[int(payload)])
                 else:
                     assert isinstance(data, RenderedLine)
                     t_end = audio.place_companion(data, t)
@@ -1768,10 +1784,12 @@ class WindowTapeFactory:
                     "dropped": dropped,
                 }
             )
-        audio.c_lines = [t for _, t in lines]
-        audio.u_lines = users
+        unsaid = {x.partition(":")[2] for r in report for x in r["dropped"] if x.startswith("speech:")}
+        audio.c_lines = [t for r, t in lines if r not in unsaid]
+        # only lines that made it into the audio: a dropped one shifted the captions of the published calls
+        audio.u_lines = heard
         audio.extra = {
-            "line_roles": [r for r, _ in lines],
+            "line_roles": [r for r, _ in lines if r not in unsaid],
             "model_lines_replaced": replaced,
             "sections": report,
             "max_drift_ms": max((r["drift_ms"] for r in report), default=0),
@@ -1818,6 +1836,8 @@ class WindowTapeFactory:
             "duel": 2,
             "confirm": 1,
         }
+        if self.for_scoring and (problems := scoring_problems(self, window_id)):
+            raise NonStandardModelError(f"window {window_id}: " + "; ".join(problems))
         out_root.mkdir(parents=True, exist_ok=True)
         used_pids = set(used_persona_ids) if used_persona_ids is not None else set()
         hist_combos = set(historical_combos) if historical_combos is not None else set()
@@ -1979,15 +1999,19 @@ def tape_summary(meta: TapeMeta) -> dict[str, Any]:
     }
 
 
-def scoring_problems(f: WindowTapeFactory) -> list[str]:
+def scoring_problems(f: WindowTapeFactory, window_id: int | None = None) -> list[str]:
     """Why a factory may not make scoring tapes (empty = it uses exactly the validator standard): the standard
     profile, the standard model per role (SCORING_STANDARD; any endpoint serving it is fine), the standard
     Voice Library voices, nonverbals rendered by the standard TTS model in the persona's voice, and the
     full-body portrait check. Qwen3 / Irodori / synthetic voices are offline and test fallbacks only."""
     problems: list[str] = []
-    std_profile = load_profile(DEFAULT_PROFILE).ref
-    if f.prof.ref != std_profile:
-        problems.append(f"profile {f.prof.ref} is not the standard {std_profile}")
+    standard_refs = (
+        [load_profile(name).ref for _, name in PROFILE_SCHEDULE]
+        if window_id is None
+        else [load_profile(profile_for_window(window_id)).ref]
+    )
+    if f.prof.ref not in standard_refs:
+        problems.append(f"profile {f.prof.ref} is not the standard {' / '.join(standard_refs)}")
     for role, backend in (("dialogue", f.dialogue_backend), ("portrait", f.portrait_backend)):
         model = getattr(backend, "model", None)
         if model != SCORING_STANDARD[role]:  # type: ignore[index]

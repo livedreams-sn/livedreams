@@ -30,12 +30,14 @@ class JudgeV3Adapter:
         king_artifact: str = "",
         require_full_body: bool = True,
         face_closeups: bool = False,
+        winks: bool = False,
     ) -> None:
         self.cascade = cascade
         self.tracker = tracker or EscalationAnomalyTracker()
         self.king_artifact = king_artifact
         self.require_full_body = require_full_body
         self.face_closeups = face_closeups  # policy `gates.face_closeup_min`
+        self.winks = winks  # requested winks are also measured on the eyes (WINKS_FROM_WINDOW)
         self.spent_usd = 0.0
 
     def judge_session(
@@ -66,6 +68,8 @@ class JudgeV3Adapter:
             king_verdict=king_verdict if isinstance(king_verdict, JudgeVerdict) else None,
             force_tier2=force,
         )
+        if self.winks:
+            verdict = self.cascade.credit_winks(verdict, clip=clip, spec=spec)
         if self.face_closeups:
             verdict = self.cascade.judge_face(verdict, clip=clip, portrait=_portrait(tape), clip_id=clip_id)
         self.spent_usd += float(verdict.cost_usd or 0.0)

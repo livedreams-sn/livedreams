@@ -16,6 +16,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from livecam.common.hashing import sha256_bytes
+from livecam.common.ids import WINKS_FROM_WINDOW
 from livecam.common.schemas import GpuSetup
 from livecam.obs.logger import ObsLogger
 from livecam.scoring.crown import LadderState
@@ -254,6 +255,7 @@ def run_window_from_config(
             JudgeV3Cascade.from_settings(load_settings(), work_dir=out_dir / "judge_work"),
             king_artifact=king.artifact_hash if king is not None else "",
             face_closeups=window_policy(cfg).gates.face_closeup_min is not None,
+            winks=cfg.window_id >= WINKS_FROM_WINDOW,
         )
 
     ladder = (
