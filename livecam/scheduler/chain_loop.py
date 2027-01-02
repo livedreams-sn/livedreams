@@ -86,6 +86,7 @@ from livecam.scheduler.fair_queue import (
     measured_rank,
     miner_keys,
     note_progress,
+    rank_spread,
     resumes_in,
 )
 from livecam.scheduler.orchestrator import build_default_price_table
@@ -775,9 +776,10 @@ def apply_result(state: LoopState, plan: WindowPlan, result: Any, tracker: Coldk
         # a winner's second turn is the same model again: only the first measurement says anything new
         if plan.fair and not void and not rec.priority and measured is not None:
             won = outcome in ("crowned", "won_not_crowned")
+            rules = policy_for_window(plan.window_id)
             note_progress(
                 state.progress, _keys(state, rec, proven=rec.names_hotkey), window_id=plan.window_id,
-                rank=measured, won=won, scale=policy_for_window(plan.window_id).axes.w_action,
+                rank=measured, won=won, scale=rules.axes.w_action, spread=rank_spread(card, rules),
             )  # fmt: skip
         confirm = getattr(card, "confirm", None)
         vacant = getattr(confirm, "mode", "") == "vacant_crown"

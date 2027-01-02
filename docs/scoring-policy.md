@@ -184,6 +184,25 @@ earliest candidate within 0.10 of the best one. A slightly changed copy committe
 not win on noise. A candidate with the better rank that lost such a tie challenges the new king in the next window,
 on fresh tapes.
 
+**A miner's next model against the miner's best one** (the pause rule, `livecam/scheduler/fair_queue.py`) needs a step of
+`min(0.10, sqrt(s₁² + s₂²))`, `s` = jackknife standard error of a model's rank over its deciding calls. The two were measured
+on different calls, so the chance spread of their difference is the natural yardstick; 0.10 stays as the upper bound that was
+announced first. Simulated with ten calls, spread as measured in window 1, "same model passes / a real step passes" (the
+real step closes a quarter of the distance to a perfect model):
+
+| True rank | one standard error | fixed 0.10 | a third of the rest to 1 |
+|---|---|---|---|
+| 0.35 | 16 % / 92 % | 8 % / 93 % | 8 % / 93 % |
+| 0.60 | 16 % / 72 % | 21 % / 77 % | 21 % / 78 % |
+| 0.83 | 18 % / 49 % | 20 % / 45 % | 30 % / 69 % |
+| 0.93 | 7 % / 23 % | 6 % / 11 % | 28 % / 54 % |
+| 0.96 | 9 % / 36 % | 3 % / 3 % | 15 % / 36 % |
+| 0.98 | 16 % / 35 % | 0 % / 0 % | 11 % / 33 % |
+
+The factor in front (1) is a choice: 0.5–1 separate the two cases about equally well (44–42 points between them on average),
+1.28 and 1.645 worse (38 and 32). 1 lets the fewest unchanged models through of the good ones. Table without the 0.10 bound,
+which only matters for ranks of about 0.45–0.85.
+
 **Action credit (judge rubric v4, 2026-12-20).** `action` counts a directive only when its outcome was achieved:
 `action = mean over directives of (s_i if s_i ≥ 6 else 0) / 10`. The judge scores each directive on strict anchors
 (10 outcome clearly visible, 8 achieved with its timing or a detail slightly off, 6 achieved but

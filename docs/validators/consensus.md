@@ -78,7 +78,8 @@ Scores come from three places, and all three must be identical across validators
 - **Policy** (`must_match`): gate thresholds, axis weights, eligibility, ranking, pay and the ratchet schedule are
   one versioned config whose SHA-256 is in every bundle. The signer only accepts the hashes in its manifest. Tighter
   thresholds are announced at least 14 days ahead, changes of the ranking weights and of pay before the window they apply
-  to opens, always with a new manifest: update before that window closes.
+  to opens, always with a new manifest: update before that window closes. Changes no miner could prepare a model for (fixes
+  of the measurement, queue and pause rules) apply at once.
 - **Node class** (`must_match`): the node-probe reference decides which rented GPU nodes are fast enough to score
   on. A validator that scored real-time models on slower nodes would fail miners that pass elsewhere.
 

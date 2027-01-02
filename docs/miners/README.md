@@ -355,8 +355,10 @@ instead of several variants:
   they get the places that are left. Use the account you already have.
 - **Idle stop:** a model that performs no request at all in its first 3 judged calls is stopped there (outcome
   `no_action`) and earns nothing, the consolation prize included.
-- **Pause without progress:** your next model has to rank at least 0.10 above your best one so far (or win a duel). If it
-  does not, you skip 1 window, then 2, then 4 each time. Your first model never costs you a pause, and neither does
+- **Pause without progress:** your next model has to rank above your best one so far by more than chance (or win a duel).
+  The step comes from the calls themselves: `sqrt(s₁² + s₂²)`, where `s` is the standard error of each model's rank over its
+  calls, and it is never more than 0.10 (until 2 January 2027 it was always 0.10). For the window 1 models it is 0.07–0.10, near the top 0.01–0.07. If your model
+  falls short, you skip 1 window, then 2, then 4 each time. Your first model never costs you a pause, and neither does
   anything we failed to measure. `queue.json` shows the window you are due in (`first_window`).
 
 ## 5. Pay, capacity and fairness in short

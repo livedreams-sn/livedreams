@@ -117,8 +117,11 @@ king gets up to 855. The rate does not rise by itself. Until 2026-12-29 we plann
 and 9 counted windows; we withdrew them, because our pool is too small to absorb that much alpha.
 
 The cap follows our buybacks: for now we expect to buy back about $3,500 of alpha a week, and we don't want miner
-emission to go above that. A new rate is announced before the window it applies to opens; an open window never changes
-its rules.
+emission to go above that. A new rate is announced before the window it applies to opens.
+
+**When rules change.** Anything you could prepare a model for (ranking weights, pay, new kinds of requests) starts with the
+next window or later, never in the open one, and tighter thresholds are announced 14 days ahead. What no miner could
+prepare for, such as a fix of our own measurement or a softer pause rule, applies at once.
 
 `action` is the share of the requests the model actually performed: all of them in windows 1 and 2, the explicit ones from
 window 3. **Explicit capability is where the money is:** a king that cannot do the requested acts at all earns nothing and
@@ -175,8 +178,9 @@ showed that models can do better, so the steps planned for this case start:
   newest commitment counts, so submit your best model once instead of ten variants. Your `model.json` has to name your
   hotkey. Repositories without it and accounts younger than 30 days are last in line.
 - **No free rides on our GPUs** (from window 2). A model that performs no request in its first 3 judged calls is stopped
-  and earns nothing. A new model that does not rank at least 0.10 above your best one costs you 1 window of waiting,
-  then 2, then 4; when the ranking weights change, the comparison starts anew. Details: [miner guide](docs/miners/README.md).
+  and earns nothing. A new model that does not rank above your best one by more than chance (0.10 at most; until 2 January
+  2027 always 0.10) costs you 1 window of waiting, then 2, then 4; when the ranking weights change, the comparison starts anew. Details:
+  [miner guide](docs/miners/README.md).
 - **Copies do not pay.** Of two models that measure alike, the one committed first wins; a later one must clearly beat
   it. You can keep your repository private until shortly before the window closes. Weights must be downloaded from a
   pinned revision, and the validator hashes them.
