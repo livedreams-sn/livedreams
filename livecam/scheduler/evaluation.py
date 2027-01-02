@@ -24,6 +24,7 @@ from livecam.metrics.cv_extractors import PrivateMetricCalibration
 from livecam.scheduler.faults import FaultKind, MinerFault
 from livecam.scoring.inputs import JudgeRecord, JudgeVerdictLike, RecordingAnalysisLike, judge_failure
 from livecam.tapes.demo_builder import LoadedTape
+from livecam.tapes.profiles import explicit_requests
 
 if TYPE_CHECKING:
     from livecam.scheduler.orchestrator import ArtifactEvaluator, CandidateSubmission
@@ -125,7 +126,7 @@ def judge_with_retry(
         except Exception as exc:  # judge backend error: judge failure, not a miner failure
             last = f"{type(exc).__name__}: {exc}"
             continue
-        rec = JudgeRecord.from_verdict(verdict, attempts=attempt)
+        rec = JudgeRecord.from_verdict(verdict, attempts=attempt, explicit=explicit_requests(tape.meta))
         if rec.ok:
             return rec, verdict
         last = rec.error or "judge returned ok=False"

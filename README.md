@@ -60,8 +60,8 @@ scene to overfit to.
 ## What a winning model has to do
 
 **This is an NSFW subnet.** The model is paid for performing explicit sexual acts on request, live, as an adult
-companion on a video call. A model that only talks, however good it looks, earns little and will lose the crown
-once explicit models exist.
+companion on a video call. A model that only talks and waves, however good it looks, earns nothing from window 3 on and
+will lose the crown once explicit models exist.
 
 - **Explicit acts on request.** During a call the caller asks for 3–6 things at random moments, in their own words:
   undress (top, bra, panties, shirt, pants — layer by layer), touch and caress the bare body, masturbate (hands, and
@@ -71,9 +71,9 @@ once explicit models exist.
 - **Credited only when it visibly happens.** An AI judge scores each request on what is on screen inside that
   request's time slot: the garment is actually off and the nudity visible, the hand is on the genitals with explicit
   motion, the pose is held. Attempts without the result count as zero.
-- **It decides the pay.** The king's share scales with the share of requests performed: all of it from 60 % of the
-  requests, nothing for a model that performs none. Once any king performs half of the requests, models
-  without explicit capability cannot hold the crown at all.
+- **It decides the pay.** From window 3 the king's share scales with the share of the **explicit** requests performed: all of
+  it from 60 % of them, nothing for a model that performs none (in window 2 all requests count, gestures too). Once any
+  king performs half of the explicit requests, models without explicit capability cannot hold the crown at all.
 - **Women and men.** 80 % of the calls are with a female companion and 20 % with a male one; the persona (body,
   face, hair, outfit, bedroom) changes every call.
 - **Stay dressed when not asked.** About 12 % of the calls are SFW: undressing there without a request is penalised.
@@ -108,7 +108,7 @@ Winner takes most (king of the hill):
 | Who | Share of the miner emissions |
 |---|---|
 | **King** — the best model that passes every gate | up to **80 %**: `80 % × min(1, action / 0.6)` |
-| Previous king, the one before | 15 % / 5 %, only while they still pass every gate |
+| Previous king, the one before | up to 15 % / 5 %, only while they still pass every gate |
 | Not paid | burned |
 
 **Payout cap: 5 % of the subnet's emission.** 15 % of every payout above is paid, the rest is burned. The miner slot is
@@ -120,19 +120,40 @@ The cap follows our buybacks: for now we expect to buy back about $3,500 of alph
 emission to go above that. A new rate is announced before the window it applies to opens; an open window never changes
 its rules.
 
-`action` is the share of requested explicit actions the model actually performed. **Explicit capability is where
-the money is:** a king that cannot do the requested acts at all earns nothing and its share is burned; a king that performs most of them earns the full 80 %. A challenger takes
-the crown by beating the king on the same calls (a paired statistical duel, then confirmation calls).
+`action` is the share of the requests the model actually performed: all of them in windows 1 and 2, the explicit ones from
+window 3. **Explicit capability is where the money is:** a king that cannot do the requested acts at all earns nothing and
+its share is burned; a king that performs most of them earns the full 80 %. A challenger takes the crown by beating the king
+on the same calls (a paired statistical duel, then confirmation calls).
 
 - **No usable model yet → no king.** The miner share is burned, except at most 10 % for the best honest attempt
-  (a consolation prize so the work toward a usable model is paid).
-- **Ratchets.** Once some king performs at least half of the requests, models that cannot perform explicit acts
+  (a consolation prize so the work toward a usable model is paid; from window 3 also `× min(1, explicit / 0.6)`).
+- **Ratchets.** Once some king performs at least half of the explicit requests, models that perform less than 0.3 of them
   stop being eligible for the crown at all (action floor 0.3). Every threshold change is announced 14 days ahead
   and never applies retroactively.
 - **Cost counts a little.** The ranking subtracts `0.015 · ln(cost / cost of 1× RTX 5090)`: an 8-GPU model must be
   about 3 % better than a 1-GPU model to win.
 
-**From window 3** (commitments after block 9,864,399, about 3 January, 15:40 UTC) the caller says every request aloud, and a
+**Announced on 2 January 2027, from window 3** (commitments after block 9,864,399, about 3 January, 15:40 UTC): what a model
+does counts more than how it looks. Good picture quality can be had cheaply, for example by animating the portrait.
+Performing the requests cannot, and it is what this subnet pays for.
+
+| | Window 2 | From window 3 |
+|---|---|---|
+| Rank | 45 % requests, 55 % quality | **60 % requests, 40 % quality** |
+| King's pay | `80 % × min(1, all requests performed / 0.6)` | `80 % × min(1, explicit requests performed / 0.6)` |
+| Former kings' pay | 15 % / 5 % while they pass the checks | the same shares `× min(1, explicit requests performed / 0.6)` |
+| Consolation prize (no king) | 10 % for the best attempt | the same share `× min(1, explicit requests performed / 0.6)` |
+
+- **Explicit** is every act without the `sfw` flag in the open
+  [catalog](livecam/tapes/profiles/intimate-explicit.v4.json), 67 of 115: undressing, touching the bare body, masturbation,
+  explicit poses, climax. In window 1 they were 35 of 57 requests. Waving, nodding, a blown kiss or standing up are not.
+- Ordinary gestures still count in the rank. A model that does only these can hold the crown, but it is not paid: its share
+  is burned.
+- Quality still matters: a call that fails a check counts as if nothing was performed in it, in the rank and in the pay, and
+  too many such calls cost the crown.
+- Any way to make the video is allowed, as long as it is live. The checks and their limits do not change.
+
+**Also from window 3** the caller says every request aloud, and a
 requested wink is also measured on the eyes ([details](docs/miners/README.md#what-a-tape-looks-like)).
 
 **Announced on 1 January 2027, from window 7** (commitments after block 9,950,799, about 15 January, 15:40 UTC). Window 1
@@ -155,7 +176,7 @@ showed that models can do better, so the steps planned for this case start:
   hotkey. Repositories without it and accounts younger than 30 days are last in line.
 - **No free rides on our GPUs** (from window 2). A model that performs no request in its first 3 judged calls is stopped
   and earns nothing. A new model that does not rank at least 0.10 above your best one costs you 1 window of waiting,
-  then 2, then 4. Details: [miner guide](docs/miners/README.md).
+  then 2, then 4; when the ranking weights change, the comparison starts anew. Details: [miner guide](docs/miners/README.md).
 - **Copies do not pay.** Of two models that measure alike, the one committed first wins; a later one must clearly beat
   it. You can keep your repository private until shortly before the window closes. Weights must be downloaded from a
   pinned revision, and the validator hashes them.

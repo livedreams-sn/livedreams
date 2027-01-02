@@ -10,7 +10,7 @@ threshold, a judge score on a different directive. The launch policy is built to
 - gates other than safety need ≥ 2/3 clean sessions, not all of them (a borderline session does not flip the king);
 - the ranking uses one value with a fixed duel margin; the crown changes only when a challenger beats the king by
   that margin on the duel and confirmation tapes;
-- the payout is a fixed ladder (king 80 % × min(1, action / 0.6), former kings up to 15 % and 5 %, the rest
+- the payout is a fixed ladder (king 80 %, former kings 15 % and 5 %, each × min(1, explicit requests / 0.6), the rest
   burned, all of it times the 15 % payout cap), so small score differences change little unless they change the king.
 
 Validators may still disagree on close calls (for example one crowns a challenger that another keeps below the
@@ -76,8 +76,9 @@ Scores come from three places, and all three must be identical across validators
   calibrated on the exact MediaPipe / YuNet / SFace / TOPIQ / MUSIQ files, pinned by SHA-256. Another file version
   moves gate values across thresholds.
 - **Policy** (`must_match`): gate thresholds, axis weights, eligibility, ranking, pay and the ratchet schedule are
-  one versioned config whose SHA-256 is in every bundle. The signer only accepts the hashes in its manifest; policy
-  changes are announced at least 14 days ahead with a new manifest.
+  one versioned config whose SHA-256 is in every bundle. The signer only accepts the hashes in its manifest. Tighter
+  thresholds are announced at least 14 days ahead, changes of the ranking weights and of pay before the window they apply
+  to opens, always with a new manifest: update before that window closes.
 - **Node class** (`must_match`): the node-probe reference decides which rented GPU nodes are fast enough to score
   on. A validator that scored real-time models on slower nodes would fail miners that pass elsewhere.
 

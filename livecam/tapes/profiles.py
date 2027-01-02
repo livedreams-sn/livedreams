@@ -33,6 +33,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from livecam.common.schemas import TapeMeta
+
 PROFILES_DIR = Path(__file__).resolve().parent / "profiles"
 # The production switch: scoring windows (for_scoring) accept only this profile. "intimate-explicit@3" = the
 # fixed four-step ladder (female only); "intimate-explicit@4" = the v4 catalog + random grammar.
@@ -630,6 +632,25 @@ def _read(path: Path) -> dict[str, Any]:
     data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     base = data.pop("extends", None)
     return data if base is None else _merged(_read(path.parent / str(base)), data)
+
+
+@lru_cache(maxsize=32)
+def _explicit_acts(ref: str) -> frozenset[str] | None:
+    try:
+        return frozenset(a.id for a in load_profile(ref).directives.acts if not a.sfw)
+    except (OSError, ValueError):
+        return None  # a test call of an unknown profile
+
+
+def explicit_requests(meta: TapeMeta) -> frozenset[str]:
+    """Ids of the requests of a call that ask for something explicit: the acts its catalog does not allow in a
+    dressed call (`sfw`). Waving, nodding, a blown kiss or standing up are not."""
+    acts = _explicit_acts(meta.profile)
+    return frozenset(
+        d.id
+        for d in meta.directive_labels
+        if (d.act in acts if acts is not None else d.category in EXPLICIT_CATEGORIES)
+    )
 
 
 @lru_cache(maxsize=32)

@@ -777,7 +777,7 @@ def apply_result(state: LoopState, plan: WindowPlan, result: Any, tracker: Coldk
             won = outcome in ("crowned", "won_not_crowned")
             note_progress(
                 state.progress, _keys(state, rec, proven=rec.names_hotkey), window_id=plan.window_id,
-                rank=measured, won=won,
+                rank=measured, won=won, scale=policy_for_window(plan.window_id).axes.w_action,
             )  # fmt: skip
         confirm = getattr(card, "confirm", None)
         vacant = getattr(confirm, "mode", "") == "vacant_crown"
@@ -806,7 +806,8 @@ def note_ratchets(state: LoopState, window_id: int, cards: Sequence[MinerReportC
     upd["best_face_quality_rel"] = max([seen.best_face_quality_rel, *faces])
     king = next((c for c in cards if c.hotkey == state.ladder.king and c.eligible), None)
     if king is not None:
-        upd["best_king_action"] = max(seen.best_king_action, king.action_capability or 0.0)
+        done = king.action_capability if king.explicit_capability is None else king.explicit_capability
+        upd["best_king_action"] = max(seen.best_king_action, done or 0.0)
         starts = [s.live_start_ms for s in king.sessions if s.live_start_ms is not None]
         # The delay the `av_lag` gate judged (lips closing on p/b/m). `latency_ms_median` is the lag of the
         # mouth/speech correlation, which finds false peaks: 4.5 s for the king of window 1, whose lips were
@@ -889,7 +890,9 @@ def publish_queue(cfg: LoopConfig, *, chain: ChainView, store: ObjectStore | Non
     state = LoopState.load(cfg.state_path, netuid=cfg.netuid, window_blocks=n, first_block=first)
     commits = chain.accepted_commitments(cfg.netuid)
     open_window = max(cfg.first_window, window_id_for_block(block, first_block=first, window_blocks=n))
-    take_commitments(state, chain.neurons(cfg.netuid), commits)
+    neurons = chain.neurons(cfg.netuid)
+    uids = {n.hotkey: n.uid for n in neurons}
+    take_commitments(state, neurons, commits)
     pending = [r for r in state.candidates.values() if r.status == "pending"]
     later = {r.hotkey for g in _newest_first(pending).values() for r in g[1:]}
     rows = []
@@ -913,6 +916,7 @@ def publish_queue(cfg: LoopConfig, *, chain: ChainView, store: ObjectStore | Non
             "outcome": rec.outcome if rec is not None else "",
             "note": note,
         })  # fmt: skip
+    invalid = chain.invalid_commitments()
     body = {
         "block": block,
         "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -920,7 +924,9 @@ def publish_queue(cfg: LoopConfig, *, chain: ChainView, store: ObjectStore | Non
         "cutoff_block": cutoff_block(open_window, cfg),
         "last_window_done": state.last_window_done,
         "commitments": rows,
-        "invalid_commitments": chain.invalid_commitments(),
+        "invalid_commitments": invalid,
+        # the miners' numbers now: a hotkey that left the subnet has none, its UID can go to somebody else
+        "uids": {h: uids[h] for h in dict.fromkeys([*(r["hotkey"] for r in rows), *invalid]) if h in uids},
     }
     if store is not None:
         store.put_bytes(

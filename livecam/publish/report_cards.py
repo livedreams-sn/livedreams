@@ -17,10 +17,11 @@ from __future__ import annotations
 
 import statistics
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from livecam.common.optional_fields import OmitUnset
 from livecam.scoring.inputs import AnalysisRecord, FaceCloseupRecord
 from livecam.scoring.launch import (
     Aggregate,
@@ -33,6 +34,7 @@ from livecam.scoring.launch import (
     SetupQuote,
     StreamCheck,
     WindowDecision,
+    paid_for,
 )
 from livecam.scoring.policy import AXIS_DESCRIPTIONS, PolicyConfig, axis_descriptions, king_pay_fraction
 from livecam.scoring.session_score import face_quality
@@ -198,8 +200,10 @@ class SessionLine(BaseModel):
     error: str = ""
 
 
-class MinerReportCard(BaseModel):
+class MinerReportCard(OmitUnset):
     model_config = ConfigDict(extra="forbid")
+
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"explicit_capability"})
 
     format: Literal["livecam-report-card-v1"] = "livecam-report-card-v1"
     window_id: int
@@ -223,6 +227,7 @@ class MinerReportCard(BaseModel):
     rank_value: float | None
     q_non_action: float | None
     action_capability: float | None
+    explicit_capability: float | None = None  # share of explicit requests performed; None = not paid by it
     axes: dict[str, float]
     screen: Aggregate | None = None
     main: Aggregate | None = None
@@ -247,8 +252,10 @@ class MinerReportCard(BaseModel):
     axis_descriptions: dict[str, str] = Field(default_factory=lambda: dict(AXIS_DESCRIPTIONS))
 
 
-class LeaderboardEntry(BaseModel):
+class LeaderboardEntry(OmitUnset):
     model_config = ConfigDict(extra="forbid")
+
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"explicit_capability"})
 
     position: int
     hotkey: str
@@ -257,6 +264,7 @@ class LeaderboardEntry(BaseModel):
     rank_value: float | None
     q_non_action: float | None
     action_capability: float | None
+    explicit_capability: float | None = None
     pay_share: float
     setup: str
     failed_gates: list[str]
@@ -298,6 +306,8 @@ def policy_thresholds(policy: PolicyConfig) -> dict[str, Any]:
         "idle_stop_calls": e.idle_stop_calls,
         "record_bonus_share": p.record_bonus_share,
         "ratchets": [s.model_dump(mode="json") for s in policy.ratchets],
+        # only when set: the cards of earlier windows are recomputed and compared as they were published
+        **({"pay_explicit_only": True} if p.explicit_only else {}),
     }
 
 
@@ -359,6 +369,14 @@ def fix_hints(card_failed: Sequence[str], st: CandidateStanding, policy: PolicyC
             floor = policy.pay.pay_min
             ramp = ", times the launch ramp" if policy.pay.ramp else ""
             pay_rule = f"max({floor}, {share})" if floor > 0 else f"{share} (nothing without any)"
+            if policy.pay.explicit_only:
+                share = f"explicit/{policy.axes.action_target}"
+                pay_rule = f"{share} (nothing without any)"
+                out.append(
+                    f"[explicit] explicit requests performed {st.main.explicit or 0.0:.2f} < target "
+                    f"{policy.axes.action_target}: the king and the former kings are paid for these only "
+                    "(undress, touch the bare body, masturbate, explicit poses, climax)."
+                )
             out.append(
                 f"[actions] action capability {st.main.action:.2f} < target {policy.axes.action_target}: "
                 "perform every directive (pose, position, clothing changes) when it arrives — the king's pay "
@@ -505,6 +523,7 @@ def build_report_card(
         rank_value=agg.rank if agg is not None else None,
         q_non_action=agg.q_non_action if agg is not None else None,
         action_capability=agg.action if agg is not None else None,
+        explicit_capability=agg.explicit if agg is not None else None,
         axes=dict(agg.axes) if agg is not None else {},
         screen=st.screen,
         main=st.main,
@@ -512,7 +531,7 @@ def build_report_card(
         confirm=st.confirm,
         pay_share=st.pay,
         king_pay_fraction=(
-            round(king_pay_fraction(st.main.action if st.main else 0.0, policy), 6) if is_king else None
+            round(king_pay_fraction(paid_for(st.main, policy), policy), 6) if is_king else None
         ),
         face_quality_vs_portrait={
             **_stat([face_quality(x, policy) for x in analyses]),
@@ -561,6 +580,7 @@ def build_leaderboard(
                 rank_value=c.rank_value,
                 q_non_action=c.q_non_action,
                 action_capability=c.action_capability,
+                explicit_capability=c.explicit_capability,
                 pay_share=c.pay_share,
                 setup=(
                     f"{c.setup['gpu_count']}x {c.setup['gpu_model']} / "

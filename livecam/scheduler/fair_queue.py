@@ -50,6 +50,7 @@ class MinerProgress(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     best_rank: float
+    scale: float | None = None  # weight of the requests in that rank; other weights are not comparable
     without_progress: int = Field(default=0, ge=0)
     resumes_in: int = 0  # first window in which this miner is evaluated again
 
@@ -142,18 +143,23 @@ def measured_rank(card: Any) -> float | None:
 
 
 def note_progress(
-    progress: dict[str, MinerProgress], keys: Iterable[str], *, window_id: int, rank: float, won: bool
-) -> MinerProgress:
-    """Take a measured model into the miner's record; the same record goes under every key of the miner."""
+    progress: dict[str, MinerProgress], keys: Iterable[str], *, window_id: int, rank: float, won: bool,
+    scale: float | None = None,
+) -> MinerProgress:  # fmt: skip
+    """Take a measured model into the miner's record; the same record goes under every key of the miner.
+
+    `scale`: the weight of the requests in this rank. When it has changed since the miner's last model, the
+    record starts anew: a better model must not look worse because the formula changed."""
     keys = tuple(keys)
-    before = [progress[k] for k in keys if k in progress]
+    before = [progress[k] for k in keys if k in progress and progress[k].scale == scale]
     best = max((p.best_rank for p in before), default=None)
     if best is None or won or rank + 1e-9 >= best + MIN_PROGRESS:
-        now = MinerProgress(best_rank=max(rank, best or 0.0))
+        now = MinerProgress(best_rank=max(rank, best or 0.0), scale=scale)
     else:
         n = max(p.without_progress for p in before) + 1
         now = MinerProgress(
             best_rank=max(best, rank),
+            scale=scale,
             without_progress=n,
             resumes_in=window_id + 1 + PAUSES[min(n, len(PAUSES)) - 1],
         )

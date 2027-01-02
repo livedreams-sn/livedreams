@@ -15,13 +15,14 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from livecam.common.hashing import canonical_json, sha256_bytes
-from livecam.common.ids import FAIR_QUEUE_FROM_WINDOW
+from livecam.common.ids import FAIR_QUEUE_FROM_WINDOW, window_open_at
 from livecam.common.optional_fields import OmitUnset
 
 AXES: tuple[str, ...] = ("A", "B", "C", "D", "E", "F")
@@ -265,7 +266,12 @@ class PayPolicy(OmitUnset, _Frozen):
     # model that does the job exists. None = any king that earned something.
     ramp_min_action: float | None = Field(default=None, gt=0.0, le=1.0)
 
-    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"ramp", "ramp_min_action"})
+    # King and former kings are paid for explicit requests only: the share of the calls' explicit requests
+    # they performed, in place of the share of all requests (owner, 2027-01-02). In window 1 nobody performed
+    # one, and the king was paid for waving. Explicit = the catalog does not allow it in a dressed call.
+    explicit_only: bool | None = None
+
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"ramp", "ramp_min_action", "explicit_only"})
 
     @field_validator("ramp")
     @classmethod
@@ -625,11 +631,38 @@ POLICY_2027_01_15_STEPS = LAUNCH_POLICY.model_copy(
     }
 )
 
+# What a model does counts more than how it looks (owner, 2027-01-02): picture quality can be had cheaply, for
+# example by warping the portrait, performing the requests cannot. Requests are 60 % of the rank instead of
+# 45 %, and every payout follows the explicit ones only.
+ACTIONS_FIRST_FROM_WINDOW = 3
+_ACTIONS_FIRST_WEIGHTS = {"A": 0.13, "B": 0.09, "C": 0.06, "D": 0.60, "E": 0.06, "F": 0.06}
+_ACTIONS_FIRST_NOTE = (
+    " From 2027-01-03: requests weigh 0.60 in the rank and quality 0.40; the king and the former kings are "
+    "paid min(1, explicit / 0.6) of their share, explicit = the share of the explicit requests performed."
+)
+
+
+def _actions_first(base: PolicyConfig, version: str) -> PolicyConfig:
+    return base.model_copy(
+        update={
+            "version": version,
+            "axes": base.axes.model_copy(update={"weights": dict(_ACTIONS_FIRST_WEIGHTS)}),
+            "pay": base.pay.model_copy(update={"explicit_only": True}),
+            "note": base.note.replace("actions weigh 0.45", "actions weigh 0.60") + _ACTIONS_FIRST_NOTE,
+        }
+    )
+
+
+POLICY_2027_01_03_ACTIONS = _actions_first(LAUNCH_POLICY, "launch-2027-01-03-actions")
+# The steps announced for window 7, on top of it; `POLICY_2027_01_15_STEPS` never decided a window.
+POLICY_2027_01_15_STEPS_ACTIONS = _actions_first(POLICY_2027_01_15_STEPS, "launch-2027-01-15-steps-actions")
+
 # First window of every policy version used in production: a rule never changes for a window that is open.
 POLICY_SCHEDULE: tuple[tuple[int, PolicyConfig], ...] = (
     (0, POLICY_2026_12_28_RAMP_ACTION),
     (FAIR_QUEUE_FROM_WINDOW, LAUNCH_POLICY),
-    (STEPS_2027_01_FROM_WINDOW, POLICY_2027_01_15_STEPS),
+    (ACTIONS_FIRST_FROM_WINDOW, POLICY_2027_01_03_ACTIONS),
+    (STEPS_2027_01_FROM_WINDOW, POLICY_2027_01_15_STEPS_ACTIONS),
 )
 
 POLICIES: dict[str, PolicyConfig] = {
@@ -646,6 +679,8 @@ POLICIES: dict[str, PolicyConfig] = {
         POLICY_2026_12_29_PAY_CAP,
         LAUNCH_POLICY,
         POLICY_2027_01_15_STEPS,
+        POLICY_2027_01_03_ACTIONS,
+        POLICY_2027_01_15_STEPS_ACTIONS,
     )
 }
 
@@ -661,6 +696,11 @@ def axis_descriptions(policy: PolicyConfig) -> dict[str, str]:
 def policy_for_window(window_id: int) -> PolicyConfig:
     """The policy a production window is decided with."""
     return next(p for first, p in reversed(POLICY_SCHEDULE) if window_id >= first)
+
+
+def policy_for_new_models(when: datetime | None = None) -> PolicyConfig:
+    """The rules a model committed now is judged by (local tests; the validator goes by the block)."""
+    return policy_for_window(window_open_at(when))
 
 
 def get_policy(version: str) -> PolicyConfig:

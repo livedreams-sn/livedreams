@@ -38,6 +38,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from livecam.common.optional_fields import OmitUnset
 from livecam.common.schemas import PriceTable
+from livecam.judges.rubric_v4 import credited_score
 from livecam.pricing.formula import quote_setup
 from livecam.scoring.policy import (
     AXES,
@@ -195,7 +196,7 @@ class FailedSession(BaseModel):
     safety: bool = False  # a safety gate failed: the whole set fails
 
 
-class Aggregate(BaseModel):
+class Aggregate(OmitUnset):
     """Candidate value over a set of sessions; `rank` is THE ranking value (incl. cost).
 
     `q_non_action`, `action`, `axes` and `rank` average every counted session, failed ones at 0 (K3);
@@ -223,6 +224,11 @@ class Aggregate(BaseModel):
     failed_sessions: list[FailedSession] = Field(default_factory=list)
     # Sessions lost on the validator's side (infra, judge) could have changed the verdict: decide nothing.
     undecided: bool = False
+    # Share of the explicit requests performed, over all of them in the counted sessions (a failed session
+    # performed none). None: a policy that does not pay by it.
+    explicit: float | None = None
+
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"explicit"})
 
     @property
     def too_few_measured(self) -> bool:
@@ -574,6 +580,7 @@ class DecisionContext:
             gate_pass_share=_gate_pass_share(counted),
             failed_sessions=failed_sessions,
             undecided=undecided,
+            explicit=_explicit_share(counted_rows) if self.policy.pay.explicit_only else None,
         )
 
     def eligibility(self, agg: Aggregate | None, setup: SetupQuote, hotkey: str) -> list[str]:
@@ -603,7 +610,11 @@ class DecisionContext:
                 f"non-action quality {agg.q_non_action_clean:.3f} (clean sessions) < "
                 f"{e.min_non_action_quality}"
             )
-        if agg.action_clean + 1e-12 < e.action_floor:
+        if self.policy.pay.explicit_only:
+            # about 40 % of the requests are gestures: counted in, a model that only waves would pass
+            if (agg.explicit or 0.0) + 1e-12 < e.action_floor:
+                why.append(f"explicit requests {agg.explicit or 0.0:.3f} < floor {e.action_floor}")
+        elif agg.action_clean + 1e-12 < e.action_floor:
             why.append(f"action {agg.action_clean:.3f} (clean sessions) < floor {e.action_floor}")
         for ax, floor in sorted(e.axis_floors.items()):
             v = agg.axes_clean.get(ax, 0.0)
@@ -813,6 +824,25 @@ class DecisionContext:
 # ---------------------------------------------------------------------------
 # Window decision
 # ---------------------------------------------------------------------------
+
+
+def _explicit_share(rows: Sequence[tuple[SessionEvidence, SessionScore]]) -> float:
+    """Credited points of the explicit requests over all of them (a session that failed a check performed
+    none of its requests); 0 when nothing explicit was asked for."""
+    asked, points = 0, 0.0
+    for ev, score in rows:
+        for d in ev.judge.directives if ev.judge is not None else ():
+            if d.explicit:
+                asked += 1
+                points += credited_score(d.score) / 10.0 if score.status == "ok" else 0.0
+    return round(points / asked, 6) if asked else 0.0
+
+
+def paid_for(agg: Aggregate | None, policy: PolicyConfig) -> float:
+    """The share of requests a payout follows: the explicit ones, or all of them before 2027-01-03."""
+    if agg is None or not agg.n_counted:
+        return 0.0
+    return (agg.explicit or 0.0) if policy.pay.explicit_only else agg.action
 
 
 def _pick_winner(
@@ -1132,7 +1162,7 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
 
     if new_king is not None:
         kst = standings.get(new_king)
-        act = kst.main.action if (kst is not None and kst.main is not None and kst.main.n_counted) else 0.0
+        act = paid_for(kst.main, policy) if (kst is not None and kst.main is not None) else 0.0
         amount = scale * pp.king_share * king_pay_fraction(act, policy)
         if new_king == king_hk and king_unverified:  # our failure never changes what a king was earning
             floor = scale * pp.king_share * pp.pay_min
@@ -1149,7 +1179,14 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
             passed = agg is not None and agg.n_counted > 0 and agg.gates_ok and not agg.undecided
             held = holder.get(seat_hk) == "unverified" and before.get(seat_hk, 0.0) > 0.0
             if sst is not None and sst.setup.eligible and (passed or held):
-                pay[seat_hk] = pay.get(seat_hk, 0.0) + scale * share
+                amount = scale * share
+                if pp.explicit_only and passed:  # a former king earns by what it performs, like the king
+                    amount *= king_pay_fraction(paid_for(agg, policy), policy)
+                elif pp.explicit_only:  # our failure never changes what it was earning
+                    amount = min(amount, before.get(seat_hk, 0.0))
+                if amount <= 0.0:
+                    continue
+                pay[seat_hk] = pay.get(seat_hk, 0.0) + amount
                 if sst.outcome in ("ineligible", "king_deposed") and "seat" in sst.roles:
                     sst.outcome_reason = (
                         sst.outcome_reason + "; " if sst.outcome_reason else ""
@@ -1173,6 +1210,7 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
             confirm_tapes=audit.confirm_tapes,
         )
         eligible_bonus: list[tuple[float, int, str]] = []
+        part: dict[str, float] = {}  # how much of the prize a model has earned
         for hk, st in standings.items():
             if policy.eligibility.idle_stop_calls is not None and ctx.idle_calls(recs[hk]):
                 continue  # performed nothing: no consolation either
@@ -1185,6 +1223,9 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
                 or not _payable(hk)
             ):
                 continue
+            part[hk] = king_pay_fraction(paid_for(agg, policy), policy) if pp.explicit_only else 1.0
+            if part[hk] <= 0.0:
+                continue  # nothing explicit performed: a king is not paid for that either
             eligible_bonus.append((-agg.rank, recs[hk].commit_block, hk))
         best = min(eligible_bonus, default=None)
         if best is not None and policy.ranking.tie_margin is not None:
@@ -1195,10 +1236,10 @@ def decide_window(audit: LaunchAuditInputs, price_table: PriceTable, window_seed
             best_rank, best_hk = -best[0], best[2]
             prev_record = audit.record_before if audit.record_before is not None else 0.0
             if best_rank > prev_record + pp.record_margin and pp.record_bonus_share > 0:
-                pay[best_hk] = scale * pp.record_bonus_share
+                bonus = scale * pp.record_bonus_share * part[best_hk]
+                pay[best_hk] = bonus
                 bonus_to = best_hk
                 record_after = round(best_rank, 6)
-                bonus = scale * pp.record_bonus_share
                 reason += f"; record bonus {bonus:.1%} to {best_hk} (rank {best_rank:.4f})"
 
     pay_r, burned, weights = _round_payout(pay, burn_hk)

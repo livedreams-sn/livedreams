@@ -20,7 +20,7 @@ per-directive scores in code (never trusting a verdict's or a cache's own mean),
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import asdict, dataclass, field
 from typing import Any, ClassVar, Protocol
 
@@ -319,12 +319,16 @@ class AnalysisRecord(OmitUnset):
         )
 
 
-class DirectiveRecord(BaseModel):
+class DirectiveRecord(OmitUnset):
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    OMIT_IF_NONE: ClassVar[frozenset[str]] = frozenset({"explicit"})
 
     id: str
     score: float | None = Field(default=None, ge=0.0, le=10.0)
     performed: StrictBool | None = None
+    # an explicit request (`livecam.tapes.profiles.explicit_requests`); None: recorded before 2027-01-02
+    explicit: StrictBool | None = None
 
 
 class FaceCloseupRecord(BaseModel):
@@ -369,11 +373,17 @@ class JudgeRecord(OmitUnset):
     face_closeup: FaceCloseupRecord | None = None
 
     @classmethod
-    def from_verdict(cls, v: JudgeVerdictLike, *, attempts: int = 1) -> JudgeRecord:
+    def from_verdict(
+        cls, v: JudgeVerdictLike, *, attempts: int = 1, explicit: Collection[str] | None = None
+    ) -> JudgeRecord:
+        """`explicit`: ids of the call's explicit requests."""
         closeup = getattr(v, "face_closeup", None)
         try:
             directives = tuple(
-                DirectiveRecord(id=str(d.id), score=_clamped(d.score, 0.0, 10.0), performed=d.performed)
+                DirectiveRecord(
+                    id=str(d.id), score=_clamped(d.score, 0.0, 10.0), performed=d.performed,
+                    explicit=None if explicit is None else str(d.id) in explicit,
+                )  # fmt: skip
                 for d in (v.directives or ())
             )
             # the policy's action formula, applied in code to the per-directive scores (credited action);

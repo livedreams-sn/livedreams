@@ -1,6 +1,6 @@
 {
   "format": "livecam-validator-manifest/1",
-  "updated": "2027-01-01",
+  "updated": "2027-01-02",
   "subnet": {
     "name": "LiveCam",
     "netuid": 136,
@@ -12,14 +12,23 @@
     "sha256": "f9475a8fcd650f3cb95a83578d89dfc52335c2308e89d899ec176d43091fbf72",
     "scheduled": [
       {
+        "from_window": 3,
+        "version": "launch-2027-01-03-actions",
+        "sha256": "863f46cfa6e7f84b535525e72fb21dda1b17faec90931c24a47af8364dfb0470",
+        "announced": "2027-01-02",
+        "changes": "Requests weigh 0.60 in the rank (was 0.45) and quality 0.40. The king and the former kings are paid for explicit requests only: min(1, explicit / 0.6) of their share. Gates and thresholds stay. Window 3 opens after block 9,864,399, about 2027-01-03 15:40 UTC."
+      },
+      {
         "from_window": 7,
-        "version": "launch-2027-01-15-steps",
-        "sha256": "41a53363b64f9161c322d90b9d9b9f30d7f1d275ef10646710c80fb8bd1f81d1",
+        "version": "launch-2027-01-15-steps-actions",
+        "sha256": "b79b6d7fb540d678bc0af628c45ebbff5b64937eeeae31cddbde4c4f64017c93",
         "announced": "2027-01-01",
-        "changes": "A/V lag <= 3 s (was 8), time to live frame <= 1.5 s (was 3), face quality >= 0.70 of the portrait (was 0.65), every gate on >= 80 % of the calls (was 66 %). Window 7 opens after block 9,950,799, about 2027-01-15 15:40 UTC."
+        "changes": "The thresholds announced on 2027-01-01, on top of the rules of window 3: A/V lag <= 3 s (was 8), time to live frame <= 1.5 s (was 3), face quality >= 0.70 of the portrait (was 0.65), every gate on >= 80 % of the calls (was 66 %). Window 7 opens after block 9,950,799, about 2027-01-15 15:40 UTC."
       }
     ],
     "accepted_sha256": [
+      "b79b6d7fb540d678bc0af628c45ebbff5b64937eeeae31cddbde4c4f64017c93",
+      "863f46cfa6e7f84b535525e72fb21dda1b17faec90931c24a47af8364dfb0470",
       "41a53363b64f9161c322d90b9d9b9f30d7f1d275ef10646710c80fb8bd1f81d1",
       "f9475a8fcd650f3cb95a83578d89dfc52335c2308e89d899ec176d43091fbf72",
       "098ea62439a16c45bca0ae265df278dbcdd0de8d85b547cb96420e6e0d546734",

@@ -54,6 +54,7 @@ from livecam.scoring.policy import PolicyConfig
 from livecam.scoring.session_score import SessionEvidence
 from livecam.storage.store import ObjectStore
 from livecam.tapes.demo_builder import LoadedTape
+from livecam.tapes.profiles import explicit_requests
 
 if TYPE_CHECKING:  # avoid the import cycle with orchestrator.py at runtime
     from livecam.scheduler.orchestrator import CandidateSubmission
@@ -367,7 +368,9 @@ class LaunchWindowRunner:
         raw_verdict: Any = None
         if completed and m.legacy_axes is None:
             if m.verdict is not None:
-                judge_rec = JudgeRecord.from_verdict(m.verdict, attempts=max(1, m.judge_attempts))
+                judge_rec = JudgeRecord.from_verdict(
+                    m.verdict, attempts=max(1, m.judge_attempts), explicit=explicit_requests(tape.meta)
+                )
                 raw_verdict = m.verdict
             if (judge_rec is None or not judge_rec.ok) and self._judge is not None and m.clip is not None:
                 # duels/confirm: the king's verdict on the same tape enables disagreement escalation

@@ -361,10 +361,13 @@ instead of several variants:
 
 ## 5. Pay, capacity and fairness in short
 
-- The king earns up to 80 % of the miner emissions, scaled by the share of requested explicit actions it really
-  performed (`min(1, action / 0.6)`); a king that performs none earns nothing. Former kings
-  earn 15 % / 5 % while they pass every gate. No usable model → the share is burned except a ≤ 10 % consolation for
-  the best honest attempt.
+- The king earns up to 80 % of the miner emissions, scaled by the share of the requests it really performed
+  (`min(1, action / 0.6)`); a king that performs none earns nothing. Former kings earn 15 % / 5 % while they pass every
+  gate. No usable model → the share is burned except a ≤ 10 % consolation for the best honest attempt.
+- **From window 3** only the **explicit** requests are paid, for the king, former kings and the consolation: every act without the `sfw`
+  flag in the catalog (undress, touch the bare body, masturbate, explicit poses, climax). A king that only waves and nods
+  keeps the crown and earns nothing. In the rank the requests, gestures included, weigh 60 % and quality 40 % (45 / 55 in
+  window 2). `explicit_capability` in your report card is the share you are paid for.
 - **Payout cap:** 15 % of every payout is paid and the rest is burned, so miners together receive at most about 5 % of the
   subnet's emission (up to 1,069 alpha per window, the king up to 855). The rate does not rise by itself; a change is
   announced before the window it applies to opens. Details: [scoring policy](../scoring-policy.md), sections 3–5.
@@ -381,10 +384,10 @@ instead of several variants:
 
 ## 6. What happens next
 
-The validator publishes for every window — shown on [subnet.livedreams.ai](https://subnet.livedreams.ai) → Miners tab
-(being built); the raw files are already public at `https://arena.livedreams.ai/windows/<id>/`:
+The validator publishes for every window — shown on [subnet.livedreams.ai](https://subnet.livedreams.ai) → Miners tab;
+the raw files are public at `https://arena.livedreams.ai/windows/<id>/`:
 - [`windows/queue.json`](https://arena.livedreams.ai/windows/queue.json) (not per window, refreshed every 10 minutes) — every commitment we have read: accepted and
-  waiting, already evaluated, or invalid and why. **Check it about 15 minutes after you commit.** An invalid
+  waiting, already evaluated, or invalid and why, with the miners' `uids`. **Check it about 15 minutes after you commit.** An invalid
   commitment does not use up your hotkey: fix it and commit again. An accepted one is final;
 - `seed_commitment.json` — the hash of the window's secret seed, published before the cut-off and revealed
   in the bundle, so the validator cannot swap the calls after it has seen the models;

@@ -80,5 +80,6 @@ Nothing private. Miners commit public Hugging Face revisions, so every validator
 The code, the policy hash and the models are in this repository. The primary's window bundles are served at
 `https://arena.livedreams.ai/windows/<id>/`.
 
-Watch the repository releases: a new scoring policy is announced at least 14 days ahead with a new manifest. A
+Watch the repository releases: a new scoring policy comes with a new manifest, tighter thresholds at least 14 days ahead,
+weights and pay before the window they apply to opens. A
 signer with an old manifest refuses the new policy and keeps its last weights until you update it.

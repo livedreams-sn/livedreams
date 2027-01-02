@@ -53,7 +53,7 @@ from livecam.scoring.launch import (
     LadderRecord,
     StreamCheck,
 )
-from livecam.scoring.policy import LAUNCH_POLICY
+from livecam.scoring.policy import policy_for_new_models
 from livecam.tapes.demo_builder import LoadedTape, build_demo_tape, load_tape_bundle
 from miner_kit.dummy_artifact.server import serve as serve_dummy
 
@@ -287,6 +287,7 @@ class ArenaLiteReport(BaseModel):
     axes: dict[str, float]
     score_quality: float  # non-action quality Q_non_action (failed sessions count 0)
     action: float
+    explicit: float | None = None  # share of the explicit requests performed: what the king is paid for
     score_total: float  # the ranking value incl. the cost term (0 when the gate rule fails)
     cost_penalty: float
     clean_session_share: float | None = None
@@ -464,7 +465,7 @@ def _score(
     out_dir: Path,
 ) -> None:
     """Measure the tapes with `evaluator`, score them under the launch policy, write and print the report."""
-    policy = LAUNCH_POLICY
+    policy = policy_for_new_models()
     price_table = PriceTable(
         window_id=0,
         cutoff_block=0,
@@ -507,7 +508,7 @@ def _score(
         except ValueError as exc:
             typer.echo(f"Error: the judge needs its API keys in the environment or .env: {exc}", err=True)
             raise typer.Exit(code=1) from exc
-        judge_client = JudgeV3Adapter(cascade, face_closeups=LAUNCH_POLICY.gates.face_closeup_min is not None)
+        judge_client = JudgeV3Adapter(cascade, face_closeups=policy.gates.face_closeup_min is not None)
         judge_name = f"validator cascade (rubric {cascade.config.rubric})"
 
     cand = CandidateSubmission(
@@ -600,6 +601,7 @@ def _score(
         axes=dict(agg.axes) if agg is not None else dict.fromkeys("ABCDEF", 0.0),
         score_quality=agg.q_non_action if agg is not None else 0.0,
         action=agg.action if agg is not None else 0.0,
+        explicit=agg.explicit if agg is not None else None,
         score_total=agg.rank if agg is not None else 0.0,
         cost_penalty=setup_q.cost_penalty,
         clean_session_share=agg.clean_share if agg is not None and agg.n_counted else None,
@@ -819,7 +821,7 @@ def overlay(
     except (ValueError, FileNotFoundError, RuntimeError) as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
-    gates = LAUNCH_POLICY.gates
+    gates = policy_for_new_models().gates
     out = {
         **rep.to_dict(),
         "lip_sync_ok": None  # not measured: no transcript, or fewer than 5 p, b, m on a visible face

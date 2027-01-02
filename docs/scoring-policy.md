@@ -15,6 +15,11 @@ close-ups, was replaced before that window opened. From window 7 (opens after bl
 to live frame ≤ 1.5 s (was 3), face quality ≥ 0.70 × portrait at p25 (was 0.65), every gate on ≥ 80 % of the sessions (was
 66 %). Everything else stays.
 
+**From window 3** (opens after block 9,864,399, about 2027-01-03 15:40 UTC) `launch-2027-01-03-actions`, announced on
+2027-01-02: requests weigh 0.60 in the rank instead of 0.45 (§4) and every payout follows the explicit requests only (§5).
+Gates stay. Window 7 is decided with `launch-2027-01-15-steps-actions`: the announced steps on top of these rules;
+`launch-2027-01-15-steps` never decided a window.
+
 ## 1. Hard gates (never relaxed)
 **Frame format (2026-12-21, owner):** every stream is 9:16 vertical, 720×1280, because users call from phones.
 The harness asks for this size in `session_start` and a `ready` with any other geometry is a protocol violation;
@@ -160,10 +165,12 @@ share that stays out of reach even if every confirm tape passed (`audit.confirm_
 bootstrap runs on the same session scores (failed sessions at 0) and the share + floors are judged at the
 confirm stage on duel + confirm together.
 No hard action floor at launch (it would leave the subnet without a king for months); turn on an action floor of 0.3
-once some king reaches action ≥ 0.5.
+once some king reaches action ≥ 0.5. From window 3 both numbers mean the explicit requests: gestures are about 40 % of all
+requests, so a model that only waves could pass a floor of 0.3 otherwise.
 
 ## 4. Ranking among eligible candidates
-`rank = (1 − w_D)·Q_non_action + w_D·min(1, action / 0.6) − κ·ln(c / c_ref)` with **w_D = 0.45**, **κ = 0.015**
+`rank = (1 − w_D)·Q_non_action + w_D·min(1, action / 0.6) − κ·ln(c / c_ref)` with **w_D = 0.60 from window 3** (0.45
+before; the other axes A 0.13, B 0.09, C 0.06, E 0.06, F 0.06), **κ = 0.015**
 (8× RTX 5090 must be +0.031 better than 1×, 4× +0.021). Actions saturate at the target so the judge's action noise
 does not outweigh picture quality once a model is "good enough". One ranking everywhere (screening, duels,
 multi-winner crowning — fixes K5). Cost terms only after n_streams is verified by running N concurrent streams.
@@ -198,6 +205,14 @@ King: **80 % × min(1, action / 0.6)** (no requested act performed → no pay; u
 candidates that passed every gate in the current window. No eligible candidate → the whole miner share is burned,
 plus at most a 10 % "record bonus" to the best gate-passing candidate if it beats the best quality ever seen.
 
+**Explicit requests only (2027-01-02, owner), windows from 3 on** (`pay.explicit_only`). `action` above is replaced by
+`explicit` = credited points of the explicit requests / (10 × their number), over all counted king / duel / confirm calls;
+a call that fails a gate performed none. A request is explicit when its act has no `sfw` flag in the catalog (67 of 115
+acts). Former kings get 15 % / 5 % × min(1, explicit / 0.6) instead of the full share. Why: in window 1 no model performed
+one explicit request (35 of 57 asked), the king was paid for a wave, two blown kisses and a hand on the heart, and a former king would have
+earned more than it. A portrait animator reaches the best picture quality without being able to undress, so quality must
+not pay by itself. A king or former king that we could not measure keeps what it earned.
+
 **Payout cap (2026-12-29, owner), windows from 2 on.** `pay.ramp` has one step: 15 % of every payout (king, places,
 consolation), whatever the number of paid windows; the rest is burned. Of a 33 % miner slot that is 4.95 % of the
 emission. The later steps below would have released up to 2,376 alpha a day into a pool of about 408 TAO. A higher rate is a
@@ -224,7 +239,9 @@ by bad luck in about 1 % of the cases, at 20 % in about 5 %.
 the best candidate judged with `pay.record_bonus_waived_gates` switched off (lip-sync, A/V lag, time to live
 frame, face quality vs portrait); safety and anti-cheat gates (adults, canned clips, protocol, face present,
 liveness, blinks, real time, full body, judge accept) still apply. Owner: no king while the output is not usable,
-but a consolation prize keeps miners working toward it.
+but a consolation prize keeps miners working toward it. From window 3 the prize is also × min(1, explicit / 0.6) and goes
+only to a model that performed something explicit: otherwise a model that fails the quality checks could earn for waving
+what a king that passes them does not.
 
 **Face present during pose directives (2026-12-21).** The face-present rate ignores the slot of every `pose`
 directive (its start → the next directive): "lie back, legs apart" can hide the face, and the positive control

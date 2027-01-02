@@ -34,6 +34,15 @@ def window_cutoff(
     return first_block + window_id * window_blocks - 1
 
 
+_ANCHOR_BLOCK, _ANCHOR_TIME = 9_854_546, datetime(2027, 1, 2, 6, 50, 39, tzinfo=UTC)
+
+
+def window_open_at(when: datetime | None = None) -> int:
+    """The open window, from the clock instead of the chain (12 s a block): for a miner's local tools only."""
+    passed = ((when or datetime.now(UTC)) - _ANCHOR_TIME).total_seconds()
+    return max(1, window_id_for_block(max(0, _ANCHOR_BLOCK + int(passed // 12))))
+
+
 def window_bounds(window_id: int) -> tuple[int, int]:
     """Return inclusive [start_block, cutoff_block] for a window."""
     return 0 if window_id == 0 else window_cutoff(window_id - 1) + 1, window_cutoff(window_id)
