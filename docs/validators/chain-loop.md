@@ -148,7 +148,8 @@ immutable: anchoring the same window with another hash, or an older window over 
 
 If a verdict turns out to be the validator's own mistake, the window stays as published and the model is evaluated
 again in the next one, without a new commitment. `--first` lets a model that would have won meet the king first; the
-reason is shown in the public queue. Without `--execute` it only prints what would change:
+reason is shown in the public queue. A newer model of the same miner goes before it but does not drop it. Without
+`--execute` it only prints what would change:
 
 ```
 livecam window requeue <hotkey> --first --reason "window 1: ..." --execute

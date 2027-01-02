@@ -419,6 +419,12 @@ def requeue(cfg: LoopConfig, hotkey: str, *, reason: str, first: bool, execute: 
     }
 
 
+def _owed(rec: CandidateRecord) -> bool:
+    """Put back by `requeue` after our own mistake: only then does a pending artifact have an outcome. A newer
+    model of the same miner goes first but does not drop it: it waits for the next window."""
+    return rec.status == "pending" and bool(rec.outcome)
+
+
 def _under_fair_rules(rec: CandidateRecord, cfg: LoopConfig) -> bool:
     """Made after the last window without them: an earlier commitment could not know what model.json needs."""
     return rec.commit_block > cutoff_block(cfg.fair_queue_from - 1, cfg)
@@ -656,7 +662,9 @@ def prepare_adapters(
             busy.update(_keys(state, rec, proven=rec.names_hotkey) if plan.fair else ())
             plan.waiting.pop(rec.hotkey, None)
             for old in group[i + 1 :]:
-                if not old.priority and (old.commit_block, old.hotkey) < (rec.commit_block, rec.hotkey):
+                if old.priority or _owed(old):
+                    continue
+                if (old.commit_block, old.hotkey) < (rec.commit_block, rec.hotkey):
                     plan.superseded[old.hotkey] = rec.hotkey
             return
 

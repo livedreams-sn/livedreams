@@ -348,7 +348,7 @@ instead of several variants:
 
 - The same coldkey or the same Hugging Face account is the same miner. Of several commitments of one coldkey the
   **newest** is evaluated and the older ones are dropped. If the newest cannot be read or breaks the contract, the next
-  older one runs instead.
+  older one runs instead. A model we put back in line after a mistake of ours is not dropped: it waits for the next window.
 - `model.json` must hold the `hotkey` you commit from. It proves that the repository is yours, so nobody can use up your
   turn by committing it. Without the field you are last in line; with somebody else's hotkey the commitment is rejected.
 - Hugging Face accounts and organisations younger than 30 days, or renamed after the commitment, are last in line too:
